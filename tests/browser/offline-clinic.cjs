@@ -174,14 +174,12 @@ async function main() {
       }
     }, { user, foreignClinic, secret });
 
-    if (engine === webkit) {
-      // WebKit's protocol-level offline emulation aborts navigation before dispatching the worker.
-      // Return a server outage during reopening to exercise the worker's actual cached response.
-      unavailable = true;
-      await context.setOffline(false);
-    }
+    // An HTTP outage makes the service worker serve the cached shell during
+    // reload even in engines that abort navigations in protocol offline mode.
+    unavailable = true;
+    await context.setOffline(false);
     await page.reload();
-    if (engine === webkit) await page.getByRole('button', { name: 'Acesso offline', exact: true }).click();
+    await page.getByRole('button', { name: 'Acesso offline', exact: true }).click();
     await page.getByRole('heading', { name: 'Desbloquear acesso offline' }).waitFor();
     await page.locator('#cloudEmail').fill(user.email);
     await page.locator('#cloudPassword').fill('ffffffffffffffffffffffffffffffff');
@@ -197,7 +195,7 @@ async function main() {
     loseReply = true;
     unavailable = false;
     await context.setOffline(false);
-    if (engine === webkit) await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.waitForFunction(() => navigator.onLine);
     await page.waitForFunction(() => !OralCloudSync.dirty, null, { timeout: 30000 });
     assert.equal(submitted.length, 2);
