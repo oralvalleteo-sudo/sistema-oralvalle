@@ -57,7 +57,7 @@ function atHtml(p){
   ${st.edited?'<button class="ghost sm" data-act="atreset" style="margin-top:8px">Voltar ao texto padrão</button>':''}
   <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="sm" data-act="atsign">✍ Assinar documento</button><button class="ghost sm" data-act="aticp">🔐 Preparar para ICP-Brasil</button><button class="sm" data-act="atpdf">Baixar PDF</button><button class="ghost sm" data-act="atprint">Abrir para imprimir</button><button class="ghost sm" data-act="atsave">Salvar no prontuário</button></div></section>`;
 }
-async function atDoc(p){
+async function atDoc(p,{assinaturaPredefinida=true}={}){
   const st={...atState(p)},comparecimento=st.tipo==='comparecimento';
   if(comparecimento&&(!st.inicio||!st.fim||st.inicio>st.fim)){
     toast('Informe os horários de chegada e saída em ordem.',3500);return null;
@@ -100,6 +100,10 @@ async function atDoc(p){
     const cro=atCro(dd,comparecimento);
     if(cro){y+=5;font('normal',10);doc.text(S(cro),105,y,{align:'center'})}
     if(comparecimento){y+=5;font('normal',10);doc.text(S('Assinatura do(a) profissional'),105,y,{align:'center'})}
+  }
+  if(assinaturaPredefinida&&dentistSignaturePdf(doc,dd,assinatura)){
+    ensure(8);y+=8;font('normal',8,[90,90,90]);
+    doc.text('Imagem de assinatura cadastrada',105,y,{align:'center'});
   }
   if(String(cl.atRodape||'').trim()){y+=12;font('normal',9.5,[90,90,90]);doc.splitTextToSize(S(cl.atRodape),W).forEach(x=>{ensure(5);doc.text(x,L,y);y+=4.6})}
   const nome=S(p.nome).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_')||'paciente';

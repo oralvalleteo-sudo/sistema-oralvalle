@@ -71,7 +71,7 @@ function rxHtml(p){
   <div class="row" style="margin-top:10px"><button type="button" class="ghost sm" data-act="rximportpdf">📄 Importar PDF e coletar assinaturas</button></div>
   <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="ghost sm" data-act="rxmodel">Salvar como meu modelo</button>${custom?'<button class="ghost sm" data-act="rxreset">Voltar ao modelo original</button>':''}</div></section>`;
 }
-async function rxDoc(p){
+async function rxDoc(p,{assinaturaPredefinida=true}={}){
   if(!(await ensureJsPDF())){toast('Não foi possível carregar o gerador de PDF. Verifique a conexão e tente novamente.',3500);return null}
   const st=rxState(p);
   if(!String(st.texto||'').trim()){toast('Selecione um modelo ou preencha a prescrição antes de emitir.',3500);return null}
@@ -116,6 +116,10 @@ async function rxDoc(p){
   else{
     y+=5;font('bold',10.5);doc.text(S(dd?dd.nome:cl.nome),105,y,{align:'center'});
     if(dd&&dd.cro){y+=5;font('normal',10);doc.text(S(dd.cro.toUpperCase().startsWith('CRO')?dd.cro:'CRO: '+dd.cro),105,y,{align:'center'})}
+  }
+  if(assinaturaPredefinida&&dentistSignaturePdf(doc,dd,assinatura)){
+    ensure(8);y+=8;font('normal',8,[90,90,90]);
+    doc.text('Imagem de assinatura cadastrada',105,y,{align:'center'});
   }
   if(String(cl.rxRodape||'').trim()){y+=12;font('normal',9.5,[90,90,90]);doc.splitTextToSize(S(cl.rxRodape),W).forEach(x=>{ensure(5);doc.text(x,L,y);y+=4.6})}
   const N=doc.getNumberOfPages();if(N>1)for(let i=1;i<=N;i++){doc.setPage(i);font('normal',9,[119,119,119]);doc.text('página '+i+' de '+N,R,290,{align:'right'})}

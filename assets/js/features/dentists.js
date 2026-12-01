@@ -9,7 +9,7 @@ function dtHtml(){
     return `<details class="dt-card dt-collapsible${d.ativo===false?' off':''}" data-dentist-id="${esc(d.id)}"${openCards.has(String(d.id))?' open':''}><summary class="dt-head"><div class="dt-nm">${esc(d.nome||'Sem nome')}<small>${d.cro?esc(d.cro):'CRO não informado'}</small></div><span class="badge ${d.ativo===false?'':'stt-ok'}">${d.ativo===false?'Arquivado':'Ativo'}</span><span class="ov-patient-arrow dt-chevron" aria-hidden="true">›</span></summary>
     <div class="row" style="align-items:flex-start"><div><label style="margin-top:8px">Nome</label><input data-d="${esc(d.id)}" data-f="nome" value="${esc(d.nome)}"></div><div><label style="margin-top:8px">Percentual (%)</label><input data-d="${esc(d.id)}" data-f="pct" inputmode="decimal" value="${esc(d.pct)}"></div></div>
     <label>CRO (aparece no receituário)</label><input data-d="${esc(d.id)}" data-f="cro" value="${esc(d.cro||'')}" placeholder="Ex.: CRO-MG 12345" autocomplete="off"><label>Como é a comissão</label><select data-d="${esc(d.id)}" data-f="modo">${selOpts(MODOS,d.modo)}</select><label>Base de cálculo do percentual</label><select data-d="${esc(d.id)}" data-f="base">${selOpts(BASES,d.base)}</select>
-    ${dentistStampControls(d)}
+    ${dentistStampControls(d)}${dentistSignatureControls(d)}
     ${ME?.admin && window.OralCloud?.enabled && window.OralCloud?.clinicId && d.ativo!==false ? `<div class="card" style="margin-top:12px;border:1px solid var(--ac);padding:12px"><strong>🔐 Vínculo profissional</strong><p class="note">Vincule este dentista à sua própria conta autenticada. Não altera evoluções existentes.</p><button type="button" class="sm" data-nexo-link-self="${esc(d.id)}">Vincular à minha conta</button></div>` : ''}
     <div class="row dt-act"><button class="ghost sm" data-act="dtarq" data-id="${esc(d.id)}">${d.ativo===false?'Reativar':'Arquivar'}</button>${mv?'':`<button class="danger sm" data-act="rmdt" data-id="${esc(d.id)}">${delArm===d.id?'Toque de novo para excluir':'Excluir'}</button>`}</div>${mv?'<p class="note" style="margin:8px 0 0">Tem movimento registrado: só pode ser arquivado.</p>':''}</details>`}).join(''):'<div class="empty">Nenhum dentista cadastrado.</div>')+
   '<p class="note">Mudar a regra de um dentista vale só para as próximas vendas. As vendas já lançadas mantêm a comissão que foi calculada na hora.</p>';
@@ -48,9 +48,19 @@ document.addEventListener('click', async function nexodentLinkMyDentist(event) {
 
 /* O carimbo pertence ao cadastro do dentista e usa a sincronização desse registro. */
 const dentistStampFile = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
-function dentistStampImage(dentist){
-  const image=dentist?.carimbo;
+function dentistDocumentImage(image){
   return typeof image==='string'&&image.length<=350000&&dentistStampFile.test(image)?image:'';
+}
+function dentistStampImage(dentist){return dentistDocumentImage(dentist?.carimbo)}
+function dentistSignatureControls(dentist){
+  if(!ME?.admin)return '';
+  const image=dentistDocumentImage(dentist.assinaturaPredefinida);
+  return `<div style="margin:12px 0"><strong>Assinatura predefinida</strong>
+    <p class="note">Com autorização do dentista, a imagem é inserida nos atestados e receituários emitidos em seu nome.</p>
+    ${image?`<img src="${esc(image)}" alt="Assinatura cadastrada de ${esc(dentist.nome)}" style="display:block;max-width:min(240px,100%);max-height:80px">`:''}
+    <label>Arquivo da assinatura (PNG ou JPEG)
+    <input type="file" data-signature-dentist="${esc(dentist.id)}" accept="image/png,image/jpeg"></label>
+    ${image?`<button type="button" class="ghost sm" data-signature-reset="${esc(dentist.id)}">Remover assinatura</button>`:''}</div>`;
 }
 function dentistStampCro(dentist){
   const cro=String(dentist?.cro||'').trim();
@@ -67,15 +77,16 @@ function dentistStampControls(dentist){
       ${image?`<button type="button" class="ghost sm" data-stamp-reset="${esc(dentist.id)}">Voltar ao carimbo automático</button>`:''}`:''}</div>`;
 }
 document.addEventListener('click',event=>{
-  const id=event.target.closest('[data-stamp-reset]')?.dataset.stampReset;
+  const button=event.target.closest('[data-stamp-reset],[data-signature-reset]');
+  const signatureId=button?.dataset.signatureReset,id=signatureId||button?.dataset.stampReset;
   if(!id||!ME?.admin)return;
   const dentist=db.dt.find(item=>String(item.id)===id);
   if(!dentist)return;
-  delete dentist.carimbo;
-  save();render();toast('Carimbo automático ativado.');
+  delete dentist[signatureId?'assinaturaPredefinida':'carimbo'];
+  save();render();toast(signatureId?'Assinatura removida.':'Carimbo automático ativado.');
 });
 document.addEventListener('change',async event=>{
-  const input=event.target,id=input.dataset?.stampDentist;
+  const input=event.target,signatureId=input.dataset?.signatureDentist,id=signatureId||input.dataset?.stampDentist;
   if(!id||!ME?.admin)return;
   const dentist=db.dt.find(item=>String(item.id)===id),account=ME,clinic=window.OralCloud?.clinicId;
   if(!dentist)return;
@@ -90,19 +101,28 @@ document.addEventListener('change',async event=>{
       image=new Image();
       image.src=url;
       await image.decode();
-      if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>16000000)throw Error('Use uma imagem menor para o carimbo.');
+      if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>16000000)throw Error('Use uma imagem menor.');
       const scale=Math.min(1,600/image.naturalWidth,240/image.naturalHeight);
       const canvas=document.createElement('canvas');
       canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
       canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
-      canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+      const context=canvas.getContext('2d');
+      context.drawImage(image,0,0,canvas.width,canvas.height);
+      if(signatureId){
+        const pixels=context.getImageData(0,0,canvas.width,canvas.height);
+        for(let i=0;i<pixels.data.length;i+=4){
+          if(Math.min(pixels.data[i],pixels.data[i+1],pixels.data[i+2])>=240)pixels.data[i+3]=0;
+        }
+        context.putImageData(pixels,0,0);
+      }
       const png=canvas.toDataURL('image/png');
-      if(png.length>350000||!dentistStampFile.test(png))throw Error('O carimbo ficou muito grande. Escolha uma imagem mais simples.');
+      if(png.length>350000||!dentistStampFile.test(png))throw Error('A imagem ficou muito grande. Escolha uma imagem mais simples.');
       if(!ME?.admin||ME!==account||window.OralCloud?.clinicId!==clinic||!db.dt.includes(dentist))return;
-      dentist.carimbo=png;
-      save();render();toast('Carimbo atualizado.');
+      if(signatureId&&!confirm('O profissional autorizou o uso desta imagem nos atestados e receituários emitidos em seu nome?'))return;
+      dentist[signatureId?'assinaturaPredefinida':'carimbo']=png;
+      save();render();toast(signatureId?'Assinatura cadastrada.':'Carimbo atualizado.');
     }finally{URL.revokeObjectURL(url)}
-  }catch(error){toast(error.message||'Não foi possível ler a imagem do carimbo.')}
+  }catch(error){toast(error.message||'Não foi possível ler a imagem.')}
   finally{input.value='';input.disabled=false}
 });
 function dentistStampArtwork(dentist){
@@ -135,4 +155,14 @@ function dentistStampPdf(pdf,dentist,top,center=105,maxWidth=58,maxHeight=20){
     console.warn('Não foi possível inserir o arquivo do carimbo.',error);
     return false;
   }
+}
+
+
+function dentistSignaturePdf(pdf,dentist,slot){
+  const image=dentistDocumentImage(dentist?.assinaturaPredefinida);
+  if(!image)return false;
+  const {width,height}=pdf.getImageProperties(image);
+  const scale=Math.min(slot.w/width,slot.h/height);
+  pdf.addImage(image,'PNG',slot.x+(slot.w-width*scale)/2,slot.y+slot.h-height*scale,width*scale,height*scale,undefined,'FAST');
+  return true;
 }

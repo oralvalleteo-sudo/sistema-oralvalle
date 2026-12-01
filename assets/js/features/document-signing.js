@@ -1,6 +1,9 @@
 /* NexoDent: assinatura manuscrita visual em PDF; NÃO é ICP-Brasil. */
 (()=>{
- const getDoc=async(type,p)=>type==='rx'?rxDoc(p):atDoc(p);
+ const getDoc=(type,p)=>{
+   const options={assinaturaPredefinida:false};
+   return type==='rx'?rxDoc(p,options):atDoc(p,options);
+ };
  const dentist=(type)=>{const st=type==='rx'?rxState(cur()):atState(cur());return db.dt.find(x=>x.id===st.dt)};
  async function exportForIcp(type,p){
    const d=dentist(type);
