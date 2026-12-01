@@ -130,7 +130,7 @@ function dentistStampPdf(pdf,dentist,top,center=105,maxWidth=58,maxHeight=20){
     const {width,height}=pdf.getImageProperties(image);
     const scale=Math.min(maxWidth/width,maxHeight/height);
     pdf.addImage(image,'PNG',center-width*scale/2,top,width*scale,height*scale,undefined,'FAST');
-    return true;
+    return {top,height:height*scale};
   }catch(error){
     console.warn('Não foi possível inserir o arquivo do carimbo.',error);
     return false;

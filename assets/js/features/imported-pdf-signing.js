@@ -50,14 +50,14 @@ async function open(patient){
  const stamp=new Date().toISOString();text('Registro: '+stamp,40,680,10);
  text('Assinatura do dentista',40,620,12);
  const dentistImage=await pdf.embedPng(box.querySelector('[data-draw="dentist"]').toDataURL('image/png'));
- page.drawImage(dentistImage,{x:40,y:475,width:480,height:125});
  if(typeof dentistStampArtwork==='function'){
    const artwork=dentistStampArtwork(dentist);
    if(artwork){
      const stampImage=await pdf.embedPng(artwork),size=stampImage.scaleToFit(170,33);
-     page.drawImage(stampImage,{x:280-size.width/2,y:440,width:size.width,height:size.height});
+     page.drawImage(stampImage,{x:280-size.width/2,y:486-size.height,width:size.width,height:size.height});
    }
  }
+ page.drawImage(dentistImage,{x:40,y:475,width:480,height:125});
  text('Assinatura do paciente',40,435,12);
  const patientImage=await pdf.embedPng(box.querySelector('[data-draw="patient"]').toDataURL('image/png'));
  page.drawImage(patientImage,{x:40,y:290,width:480,height:125});

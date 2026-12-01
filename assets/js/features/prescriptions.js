@@ -106,8 +106,13 @@ async function rxDoc(p){
   const cidade=String(cl.rxCidade||'').trim()||String(cl.end||'').split(',').pop().trim(),dl=new Date(st.data+'T12:00:00').toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'});
   ensure(64);y+=12;font('normal',10.5);doc.text(S((cidade?cidade+', ':'')+dl+'.'),L,y);
   y+=24;doc.setDrawColor(60,60,60);doc.setLineWidth(.3);doc.line(105-40,y,105+40,y);
-  const assinatura={pagina:doc.getNumberOfPages(),x:75,y:y-17,w:60,h:17};
-  if(dentistStampPdf(doc,dd,y+2))y+=23;
+  const carimbo=dentistStampPdf(doc,dd,y+2);
+  const assinatura={
+    pagina:doc.getNumberOfPages(),x:75,
+    y:carimbo?carimbo.top+Math.min(8,carimbo.height*.45)-18:y-17,
+    w:60,h:carimbo?18:17
+  };
+  if(carimbo)y+=23;
   else{
     y+=5;font('bold',10.5);doc.text(S(dd?dd.nome:cl.nome),105,y,{align:'center'});
     if(dd&&dd.cro){y+=5;font('normal',10);doc.text(S(dd.cro.toUpperCase().startsWith('CRO')?dd.cro:'CRO: '+dd.cro),105,y,{align:'center'})}

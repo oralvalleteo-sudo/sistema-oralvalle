@@ -74,8 +74,13 @@ async function atDoc(p){
   });
   ensure(64);y+=14;font('normal',11);doc.text(S(atLocalData(cl,emissao)),L,y);
   y+=24;doc.setDrawColor(60,60,60);doc.setLineWidth(.3);doc.line(105-40,y,105+40,y);
-  const assinatura={pagina:doc.getNumberOfPages(),x:75,y:y-17,w:60,h:17};
-  if(dentistStampPdf(doc,dd,y+2))y+=23;
+  const carimbo=dentistStampPdf(doc,dd,y+2);
+  const assinatura={
+    pagina:doc.getNumberOfPages(),x:75,
+    y:carimbo?carimbo.top+Math.min(8,carimbo.height*.45)-18:y-17,
+    w:60,h:carimbo?18:17
+  };
+  if(carimbo)y+=23;
   else{
     y+=5;font('bold',10.5);doc.text(S(dd?dd.nome:cl.nome),105,y,{align:'center'});
     const cro=atCro(dd,comparecimento);

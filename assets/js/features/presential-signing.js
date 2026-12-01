@@ -16,9 +16,9 @@ async function prepare(input){
  const write=(text,size=10)=>{pdf.setFontSize(size);for(const line of pdf.splitTextToSize(safe(text),180)){if(y>275){pdf.addPage();y=20;}pdf.text(line,15,y);y+=size*.45+2;}};
  write('Tipo: '+type);write('Paciente: '+patient.nome);write('Profissional: '+dentist.nome+' | CRO: '+(dentist.cro||'não informado'));y+=6;write(body,11);
  pdf.addPage();y=20;write('REGISTRO DE ASSINATURA PRESENCIAL',15);write(title);write('Paciente: '+patient.nome);write('Profissional: '+dentist.nome+' | CRO: '+(dentist.cro||'não informado'));write('Concordância: as pessoas identificadas revisaram o documento e autorizaram suas assinaturas.');
- for(const role of ['dentista','paciente']){y+=8;write('Assinatura do '+role);pdf.addImage(signatures[role],'PNG',15,y,160,37);
-  if(role==='dentista'&&typeof dentistStampPdf==='function'&&dentistStampPdf(pdf,dentist,y+37,95))y+=20;
-  y+=42;write('Capturada em: '+signedAt[role],9);}
+ for(const role of ['dentista','paciente']){y+=8;write('Assinatura do '+role);const carimbo=role==='dentista'&&typeof dentistStampPdf==='function'&&dentistStampPdf(pdf,dentist,y+29,95);
+  pdf.addImage(signatures[role],'PNG',15,y,160,37);
+  y+=carimbo?Math.max(42,34+carimbo.height):42;write('Capturada em: '+signedAt[role],9);}
  y+=4;write('Documento gerado em: '+now,9);write('Registro: '+fileId,9);write('Resumo SHA-256 do conteúdo e identificação: '+contentHash,8);write('Assinaturas eletrônicas simples inseridas como imagens. Não é assinatura digital ICP-Brasil. Datas de captura informadas pelo aparelho. O hash detecta alterações em relação ao registro salvo e não comprova identidade.',8);
  const bytes=new Uint8Array(pdf.output('arraybuffer'));if(bytes.length>1500000)throw Error('O PDF excedeu o limite do prontuário. Reduza o conteúdo e colete novamente as assinaturas.');
  const digest=await hash(bytes),filename='Documento_assinado_'+String(fileId).replace(/[^a-zA-Z0-9_-]/g,'')+'.pdf';
