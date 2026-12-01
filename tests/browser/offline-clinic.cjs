@@ -23,12 +23,20 @@ async function main() {
   const submitted = [];
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
-    if (unavailable && (url.pathname.startsWith('/test-supabase/') || url.pathname.endsWith('/index.html')))
+    if (unavailable)
       return response.writeHead(503).end();
     if (url.pathname.startsWith('/test-supabase/')) {
       const reply = (status, value) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
       try {
         if (url.pathname.endsWith('/auth/v1/user')) return reply(200, user);
+        if (url.pathname.endsWith('/auth/v1/token') && url.searchParams.get('grant_type') === 'password') {
+          const chunks = [];
+          for await (const chunk of request) chunks.push(chunk);
+          const { email, password } = JSON.parse(Buffer.concat(chunks).toString());
+          if (email !== user.email || password !== 'synthetic-test-password')
+            return reply(400, { message: 'Senha incorreta no teste' });
+          return reply(200, { user, access_token: 'synthetic', refresh_token: 'synthetic', expires_in: 3600 });
+        }
         if (url.pathname.endsWith('/auth/v1/logout')) return reply(200, {});
         const name = url.pathname.split('/').at(-1);
         const chunks = [];
@@ -111,10 +119,13 @@ async function main() {
     } : {});
     const context = await browser.newContext(process.env.NEXODENT_BROWSER === 'webkit' ? devices['iPhone 15']
       : process.env.NEXODENT_BROWSER === 'android' ? devices['Pixel 7'] : {});
-    await context.addInitScript(user => sessionStorage.setItem('oralvalle_cloud_session', JSON.stringify({
-      user, access_token: 'synthetic', refresh_token: 'synthetic',
-      expires_at: Math.floor(Date.now() / 1000) + 3600,
-    })), user);
+    await context.addInitScript(user => {
+      if (!sessionStorage.getItem('nexo-test-cold-start'))
+        sessionStorage.setItem('oralvalle_cloud_session', JSON.stringify({
+          user, access_token: 'synthetic', refresh_token: 'synthetic',
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+        }));
+    }, user);
     await context.addInitScript(() => {
       // Exercise the app's device-unlock flow with an emulated WebAuthn PRF.
       const rawId = Uint8Array.of(7, 8, 9).buffer;
@@ -207,6 +218,10 @@ async function main() {
     // An HTTP outage makes the service worker serve the cached shell during
     // reload even in engines that abort navigations in protocol offline mode.
     unavailable = true;
+    await page.evaluate(() => {
+      sessionStorage.setItem('nexo-test-cold-start', '1');
+      sessionStorage.removeItem('oralvalle_cloud_session');
+    });
     await context.setOffline(false);
     await page.reload();
     await page.getByRole('button', { name: 'Acesso offline', exact: true }).click();
@@ -224,12 +239,21 @@ async function main() {
     await page.locator('.ov-content').first().waitFor();
     assert.equal(await page.evaluate(() => db.p.find(p => p.id === 'offline-patient').evol[0].id), 'offline-record');
     assert.ok(await page.evaluate(() => OralCloudData.patientLoaded('offline-patient')));
+    await page.waitForFunction(() => document.querySelector('.nexo-header-symbol')?.naturalWidth > 0);
 
     loseReply = true;
     unavailable = false;
     await context.setOffline(false);
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.waitForFunction(() => navigator.onLine);
+    await page.getByRole('button', { name: 'Entrar para sincronizar', exact: true }).click();
+    assert.equal(submitted.length, 0);
+    await page.getByLabel('Senha do NexoDent').fill('incorrect-password');
+    await page.getByRole('button', { name: 'Entrar e sincronizar' }).click();
+    await page.getByText('Senha incorreta no teste').waitFor();
+    assert.equal(submitted.length, 0);
+    await page.getByLabel('Senha do NexoDent').fill('synthetic-test-password');
+    await page.getByRole('button', { name: 'Entrar e sincronizar' }).click();
     await page.waitForFunction(() => !OralCloudSync.dirty, null, { timeout: 30000 });
     assert.equal(submitted.length, 2);
     assert.deepEqual(submitted[0], submitted[1]);

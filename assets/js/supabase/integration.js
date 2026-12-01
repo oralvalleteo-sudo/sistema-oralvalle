@@ -20,6 +20,8 @@
   let offlineSession = false;
   let offlineExpiry = null;
   let reconnecting = null;
+  let offlineLoginNeeded = false;
+  let offlineLoginDialog = null;
   const OFFLINE_LEASE = 12 * 60 * 60 * 1000;
   const configuredClinic = () => new URLSearchParams(location.search).get('clinic_id') || OralCloud.config.clinicId;
   const networkFailure = error => Boolean(error) && (!navigator.onLine || (error instanceof TypeError && !error.status));
@@ -79,8 +81,12 @@
   async function verifyVaultSession() {
     const expected = vault.record;
     const clinicId = expected.base.clinic;
-    const identity = OralCloud.session?.user?.id ? OralCloud.session.user : (await OralCloud.restoreSession())?.user;
-    if (identity?.id !== expected.member.id) throw Object.assign(new Error('Entre no Supabase com a conta que criou a cópia offline.'), { reauthenticate: true });
+    const identity = OralCloud.session?.user?.id ? OralCloud.session.user : (await OralCloud.restoreSession().catch(error => {
+      if ([400, 401].includes(error.status)) throw Object.assign(error, { reauthenticate: true });
+      throw error;
+    }))?.user;
+    if (!identity) throw Object.assign(new Error('Entre com a senha do NexoDent para sincronizar as alterações deste aparelho.'), { reauthenticate: true });
+    if (identity.id !== expected.member.id) throw Object.assign(new Error('A sessão pertence a outra conta. As alterações locais foram preservadas.'), { status: 403 });
     const clinics = await OralCloud.request('/rest/v1/rpc/clinic_list', { method: 'POST', body: {} });
     if (!clinics.some(clinic => clinic.clinic_id === clinicId && clinic.user_id === identity.id))
       throw Object.assign(new Error('Seu acesso a esta clínica foi revogado.'), { status: 403 });
@@ -95,6 +101,7 @@
   function reconnect() {
     if (!vault || !navigator.onLine || LOCKED) return Promise.resolve();
     if (reconnecting) return reconnecting;
+    if (offlineLoginNeeded) return Promise.resolve();
     const activeVault = vault;
     reconnecting = (async () => {
       try {
@@ -107,15 +114,64 @@
         await flush();
       } catch (error) {
         if (vault !== activeVault) return;
-        if (denied(error) || error.reauthenticate) {
-          await lockVault(denied(error) ? error.message : 'Entre no Supabase e depois desbloqueie a cópia na tela Meu acesso.');
+        if (error.reauthenticate) {
+          offlineLoginNeeded = true;
+          status(error.message, true);
+        } else if (denied(error)) {
+          await lockVault(error.message);
         }
       } finally { updateConnection(); }
     })().finally(() => { reconnecting = null; });
     return reconnecting;
   }
 
+  function requestOfflineLogin() {
+    if (!vault || LOCKED || offlineLoginDialog || !navigator.onLine) return;
+    const activeVault = vault;
+    const dialog = document.createElement('dialog');
+    dialog.style.maxWidth = 'min(440px, calc(100% - 32px))';
+    dialog.innerHTML = `<form><h2>Entre para sincronizar</h2>
+      <p>As alterações ficam neste aparelho até a sincronização.</p>
+      <label for="nexoSyncPassword">Senha do NexoDent</label>
+      <input id="nexoSyncPassword" type="password" autocomplete="current-password" required>
+      <p role="alert"></p>
+      <button type="submit">Entrar e sincronizar</button>
+      <button type="button" class="ghost">Cancelar</button></form>`;
+    offlineLoginDialog = dialog;
+    dialog.addEventListener('close', () => {
+      offlineLoginDialog = null;
+      dialog.remove();
+    }, { once: true });
+    dialog.querySelector('button[type="button"]').onclick = () => dialog.close();
+    dialog.querySelector('form').onsubmit = async event => {
+      event.preventDefault();
+      const password = dialog.querySelector('input');
+      const submit = dialog.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      try {
+        const identity = await OralCloud.login(activeVault.record.member.login, password.value, false);
+        if (vault !== activeVault || LOCKED) return;
+        if (identity?.id !== activeVault.record.member.id) {
+          await lockVault('A sessão pertence a outra conta. As alterações locais foram preservadas.');
+          return;
+        }
+        offlineLoginNeeded = false;
+        dialog.close();
+        await reconnect();
+      } catch (error) {
+        dialog.querySelector('[role="alert"]').textContent = explain(error);
+      } finally {
+        password.value = '';
+        submit.disabled = false;
+      }
+    };
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  }
+
   async function lockVault(message) {
+    offlineLoginNeeded = false;
+    offlineLoginDialog?.close();
     LOCKED = true;
     $('app').inert = true;
     await localWrite.catch(() => {});
@@ -454,11 +510,12 @@
     if (error && vault) {
       const retry = document.createElement('button');
       retry.className = 'sm';
-      retry.textContent = 'Sincronizar novamente';
+      retry.textContent = offlineLoginNeeded ? 'Entrar para sincronizar' : 'Sincronizar novamente';
       retry.onclick = () => {
-        if (!requiresReload(failure)) { failure = null; reconnect().catch(() => {}); }
+        if (offlineLoginNeeded) requestOfflineLogin();
+        else if (!requiresReload(failure)) { failure = null; reconnect().catch(() => {}); }
       };
-      if (!requiresReload(failure)) panel.append(retry);
+      if (offlineLoginNeeded || !requiresReload(failure)) panel.append(retry);
       const recovery = document.createElement('button');
       recovery.className = 'ghost sm';
       recovery.textContent = 'Baixar cópia criptografada';
@@ -587,7 +644,7 @@
     }
     lastSaved = null;
     updSaveStat();
-    if (!failure) status('Gravando alterações no Supabase…');
+    if (!failure && !offlineLoginNeeded) status('Gravando alterações no Supabase…');
     clearTimeout(timer);
     timer = setTimeout(() => flush().catch(() => {}), 350);
   };

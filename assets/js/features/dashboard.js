@@ -83,7 +83,7 @@ function ovTop(){
   const initials=user.trim().split(/\s+/).slice(0,2).map(word=>word[0]||'').join('').toLocaleUpperCase('pt-BR');
   return `<header class="ov-top"><button type="button" class="ov-mobile-menu" aria-label="Abrir menu" aria-expanded="false" aria-controls="oral-mobile-nav">☰ <span>Menu</span></button>
     <div class="ov-brand">
-      <img class="nexo-header-symbol" src="./assets/img/nexodent-symbol.png?v=276" alt="" />
+      <img class="nexo-header-symbol" src="./assets/img/nexodent-symbol.png?v=296" alt="" />
       <div class="nexo-header-name"><strong>Nexodent</strong><small>Sistema de Gestão Odontológica</small></div>
     </div>
     <div class="ov-top-bar">
