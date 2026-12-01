@@ -1,5 +1,14 @@
 /* ===== Atestado ===== */
 function docDtDef(){const id=(db.cl||{}).docDent;return id&&db.dt.some(d=>d.id===id&&d.ativo!==false)?id:(defDt()||'')}
+function atAfastamento(st){
+  const dias=Number(st.dias);
+  if(st.tipo==='comparecimento'||!Number.isSafeInteger(dias)||dias<1)return '';
+  const retorno=new Date(st.data+'T00:00:00Z');
+  retorno.setUTCDate(retorno.getUTCDate()+dias);
+  if(!Number.isFinite(retorno.getTime())||retorno.getUTCFullYear()>9999)return '';
+  return 'Afastamento de '+dias+(dias===1?' dia corrido':' dias corridos')+', a partir de '+fd(st.data)+
+    '. Retorno às atividades em '+fd(retorno.toISOString().slice(0,10))+'.';
+}
 function atFill(p,st){
   const cl=Object.assign({},CL_DEF,db.cl||{});
   if(st.tipo==='comparecimento'){
@@ -7,8 +16,8 @@ function atFill(p,st){
     const inicio=st.inicio||'[horário de chegada]',fim=st.fim||'[horário de saída]';
     return 'Atesto, para os devidos fins, que '+p.nome+' compareceu à '+clinica+' para atendimento odontológico no dia '+fd(st.data)+', das '+inicio+' às '+fim+'.';
   }
-  const n=parseInt(st.dias,10),af=n>0?', necessitando de afastamento de suas atividades por '+n+(n===1?' dia':' dias'):'';
-  return String(cl.atTexto||AT_TXT_DEF).replace(/\{paciente\}/g,p.nome||'').replace(/\{cpf\}/g,p.cpf||'não informado').replace(/\{data\}/g,fd(st.data)).replace(/\{dias\}/g,n>0?String(n):'').replace(/\{afastamento\}/g,af);
+  const modelo=String(cl.atTexto||AT_TXT_DEF),n=Number(st.dias),af=modelo!==AT_TXT_DEF&&n>0?', necessitando de afastamento de suas atividades por '+n+(n===1?' dia':' dias'):'';
+  return modelo.replace(/\{paciente\}/g,p.nome||'').replace(/\{cpf\}/g,p.cpf||'não informado').replace(/\{data\}/g,fd(st.data)).replace(/\{dias\}/g,n>0?String(n):'').replace(/\{afastamento\}/g,af);
 }
 function atState(p){
   if(!view.at||view.at.pid!==p.id){
@@ -42,6 +51,7 @@ function atHtml(p){
   <div class="row" style="align-items:flex-start"><div><label for="atDent">Dentista</label><select id="atDent">${dentOpts(st.dt,'Sem dentista')}</select></div><div><label for="atData">${comparecimento?'Data do comparecimento':'Data'}</label><input id="atData" type="date" value="${esc(st.data)}"></div>${comparecimento?`<div><label for="atInicio">Chegada</label><input id="atInicio" type="time" value="${esc(st.inicio)}" required></div><div><label for="atFim">Saída</label><input id="atFim" type="time" value="${esc(st.fim)}" required></div>`:`<div><label for="atDias">Dias de afastamento</label><input id="atDias" inputmode="numeric" value="${esc(st.dias)}" placeholder="0"></div>`}</div>
   ${comparecimento?'<h3>ATESTADO DE COMPARECIMENTO</h3>':''}
   <label for="atTexto">Texto do atestado - pode editar</label><textarea id="atTexto" rows="6" spellcheck="false">${esc(st.texto)}</textarea>
+  ${comparecimento?'':`<p id="atAfastamento" aria-live="polite">${esc(atAfastamento(st))}</p>`}
   ${comparecimento?`<p>${esc(atLocalData(cl,tdy()))}</p><p><strong>${esc(dd?.nome||'[Nome do(a) cirurgião(ã)-dentista]')}</strong><br>${esc(atCro(dd,true)||'[CRO-UF e número]')}<br>Assinatura do(a) profissional</p>`:''}
   ${dentistStampControls(dd)}
   ${st.edited?'<button class="ghost sm" data-act="atreset" style="margin-top:8px">Voltar ao texto padrão</button>':''}
@@ -51,6 +61,10 @@ async function atDoc(p){
   const st={...atState(p)},comparecimento=st.tipo==='comparecimento';
   if(comparecimento&&(!st.inicio||!st.fim||st.inicio>st.fim)){
     toast('Informe os horários de chegada e saída em ordem.',3500);return null;
+  }
+  const afastamento=atAfastamento(st);
+  if(!comparecimento&&Number(st.dias)>0&&!afastamento){
+    toast('Revise a quantidade de dias de afastamento e a data selecionada.',3500);return null;
   }
   if(!st.edited)st.texto=atFill(p,st);
   const emissao=comparecimento?tdy():st.data;
@@ -68,7 +82,7 @@ async function atDoc(p){
   y+=24;doc.setDrawColor(230,230,230);doc.setLineWidth(.25);doc.line(L,y,R,y);
   y+=16;font('bold',18,ORG);doc.text(S(comparecimento?'ATESTADO DE COMPARECIMENTO':(cl.atTitulo||'ATESTADO ODONTOLÓGICO')),105,y,{align:'center'});
   y+=20;font('normal',12);
-  String(st.texto||'').replace(/\r/g,'').split('\n').forEach(raw=>{
+  [st.texto,afastamento].filter(Boolean).join('\n\n').replace(/\r/g,'').split('\n').forEach(raw=>{
     if(!raw.trim()){y+=4;return}
     const t=doc.splitTextToSize(S(raw.trim()),W);ensure(t.length*7+2);t.forEach(x=>{doc.text(x,L,y);y+=7});y+=2;
   });
@@ -94,24 +108,35 @@ async function atDoc(p){
 }
 document.addEventListener('input',e=>{
   const t=e.target;
-  if(!['atTexto','atInicio','atFim'].includes(t.id))return;
+  if(!['atTexto','atInicio','atFim','atDias'].includes(t.id))return;
   const p=cur();if(!p||view.at?.pid!==p.id)return;
   const st=atState(p);
   if(t.id==='atTexto'){st.texto=t.value;st.edited=true;return}
-  if(st.tipo!=='comparecimento')return;
-  st[t.id==='atInicio'?'inicio':'fim']=t.value;
+  if(t.id==='atDias'){
+    st.dias=t.value=t.value.replace(/\D/g,'');
+    document.getElementById('atAfastamento').textContent=atAfastamento(st);
+  }else{
+    if(st.tipo!=='comparecimento')return;
+    st[t.id==='atInicio'?'inicio':'fim']=t.value;
+  }
   if(!st.edited)document.getElementById('atTexto').value=st.texto=atFill(p,st);
 });
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(!['atTipo','atDent','atData','atDias'].includes(t.id))return;
+  if(!['atTipo','atDent','atData'].includes(t.id))return;
   const p=cur();if(!p||view.at?.pid!==p.id)return;
   const st=atState(p);
   if(t.id==='atTipo'){
     if(Object.hasOwn(view.at.rascunhos,t.value))view.at.tipo=t.value;
   }else if(t.id==='atDent')st.dt=t.value;
-  else if(t.id==='atData')st.data=t.value||tdy();
-  else st.dias=t.value.replace(/\D/g,'');
+  else{
+    st.data=t.value||tdy();
+    t.value=st.data;
+    const resumo=document.getElementById('atAfastamento');
+    if(resumo)resumo.textContent=atAfastamento(st);
+    if(!st.edited)document.getElementById('atTexto').value=st.texto=atFill(p,st);
+    return;
+  }
   render();
 });
 const patientAttachmentGroups = [
