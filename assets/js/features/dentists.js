@@ -9,6 +9,7 @@ function dtHtml(){
     return `<details class="dt-card dt-collapsible${d.ativo===false?' off':''}" data-dentist-id="${esc(d.id)}"${openCards.has(String(d.id))?' open':''}><summary class="dt-head"><div class="dt-nm">${esc(d.nome||'Sem nome')}<small>${d.cro?esc(d.cro):'CRO não informado'}</small></div><span class="badge ${d.ativo===false?'':'stt-ok'}">${d.ativo===false?'Arquivado':'Ativo'}</span><span class="ov-patient-arrow dt-chevron" aria-hidden="true">›</span></summary>
     <div class="row" style="align-items:flex-start"><div><label style="margin-top:8px">Nome</label><input data-d="${esc(d.id)}" data-f="nome" value="${esc(d.nome)}"></div><div><label style="margin-top:8px">Percentual (%)</label><input data-d="${esc(d.id)}" data-f="pct" inputmode="decimal" value="${esc(d.pct)}"></div></div>
     <label>CRO (aparece no receituário)</label><input data-d="${esc(d.id)}" data-f="cro" value="${esc(d.cro||'')}" placeholder="Ex.: CRO-MG 12345" autocomplete="off"><label>Como é a comissão</label><select data-d="${esc(d.id)}" data-f="modo">${selOpts(MODOS,d.modo)}</select><label>Base de cálculo do percentual</label><select data-d="${esc(d.id)}" data-f="base">${selOpts(BASES,d.base)}</select>
+    ${dentistStampControls(d)}
     ${ME?.admin && window.OralCloud?.enabled && window.OralCloud?.clinicId && d.ativo!==false ? `<div class="card" style="margin-top:12px;border:1px solid var(--ac);padding:12px"><strong>🔐 Vínculo profissional</strong><p class="note">Vincule este dentista à sua própria conta autenticada. Não altera evoluções existentes.</p><button type="button" class="sm" data-nexo-link-self="${esc(d.id)}">Vincular à minha conta</button></div>` : ''}
     <div class="row dt-act"><button class="ghost sm" data-act="dtarq" data-id="${esc(d.id)}">${d.ativo===false?'Reativar':'Arquivar'}</button>${mv?'':`<button class="danger sm" data-act="rmdt" data-id="${esc(d.id)}">${delArm===d.id?'Toque de novo para excluir':'Excluir'}</button>`}</div>${mv?'<p class="note" style="margin:8px 0 0">Tem movimento registrado: só pode ser arquivado.</p>':''}</details>`}).join(''):'<div class="empty">Nenhum dentista cadastrado.</div>')+
   '<p class="note">Mudar a regra de um dentista vale só para as próximas vendas. As vendas já lançadas mantêm a comissão que foi calculada na hora.</p>';
@@ -44,3 +45,94 @@ document.addEventListener('click', async function nexodentLinkMyDentist(event) {
     toast('Vínculo não realizado: ' + (error?.message || 'erro desconhecido'));
   } finally { button.disabled = false; }
 }, true);
+
+/* O carimbo pertence ao cadastro do dentista e usa a sincronização desse registro. */
+const dentistStampFile = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+function dentistStampImage(dentist){
+  const image=dentist?.carimbo;
+  return typeof image==='string'&&image.length<=350000&&dentistStampFile.test(image)?image:'';
+}
+function dentistStampCro(dentist){
+  const cro=String(dentist?.cro||'').trim();
+  return !cro||/^CRO/i.test(cro)?cro:'CRO'+(/^[A-Z]{2}(?![A-Z])/i.test(cro)?'-':' ')+cro;
+}
+function dentistStampControls(dentist){
+  if(!dentist)return '';
+  const image=dentistStampImage(dentist),cro=dentistStampCro(dentist);
+  return `<div style="margin:12px 0"><strong>Carimbo profissional</strong>
+    ${image?`<div><img src="${esc(image)}" alt="Carimbo de ${esc(dentist.nome)}" style="display:block;width:auto;max-width:min(240px,100%);max-height:90px;object-fit:contain"></div>`:
+    `<p class="note"><strong style="font-family:'Brush Script MT','Segoe Script',cursive;font-size:1.25em">${esc(dentist.nome)}</strong><br>— CIRURGIÃO - DENTISTA —<br>${esc(cro||'Informe o CRO para gerar o carimbo automático.')}</p>`}
+    ${ME?.admin?`<label>Arquivo do carimbo (PNG ou JPEG)
+      <input type="file" data-stamp-dentist="${esc(dentist.id)}" accept="image/png,image/jpeg"></label>
+      ${image?`<button type="button" class="ghost sm" data-stamp-reset="${esc(dentist.id)}">Voltar ao carimbo automático</button>`:''}`:''}</div>`;
+}
+document.addEventListener('click',event=>{
+  const id=event.target.closest('[data-stamp-reset]')?.dataset.stampReset;
+  if(!id||!ME?.admin)return;
+  const dentist=db.dt.find(item=>String(item.id)===id);
+  if(!dentist)return;
+  delete dentist.carimbo;
+  save();render();toast('Carimbo automático ativado.');
+});
+document.addEventListener('change',async event=>{
+  const input=event.target,id=input.dataset?.stampDentist;
+  if(!id||!ME?.admin)return;
+  const dentist=db.dt.find(item=>String(item.id)===id),account=ME,clinic=window.OralCloud?.clinicId;
+  if(!dentist)return;
+  const file=input.files?.[0];
+  if(!file)return;
+  input.disabled=true;
+  try{
+    if(!['image/png','image/jpeg'].includes(file.type)||file.size>2*1024*1024)throw Error('Escolha um PNG ou JPEG de até 2 MB.');
+    const url=URL.createObjectURL(file);
+    let image;
+    try{
+      image=new Image();
+      image.src=url;
+      await image.decode();
+      if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>16000000)throw Error('Use uma imagem menor para o carimbo.');
+      const scale=Math.min(1,600/image.naturalWidth,240/image.naturalHeight);
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+      canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+      const png=canvas.toDataURL('image/png');
+      if(png.length>350000||!dentistStampFile.test(png))throw Error('O carimbo ficou muito grande. Escolha uma imagem mais simples.');
+      if(!ME?.admin||ME!==account||window.OralCloud?.clinicId!==clinic||!db.dt.includes(dentist))return;
+      dentist.carimbo=png;
+      save();render();toast('Carimbo atualizado.');
+    }finally{URL.revokeObjectURL(url)}
+  }catch(error){toast(error.message||'Não foi possível ler a imagem do carimbo.')}
+  finally{input.value='';input.disabled=false}
+});
+function dentistStampArtwork(dentist){
+  const image=dentistStampImage(dentist);
+  if(image)return image;
+  const cro=dentistStampCro(dentist);
+  if(!dentist?.nome||!cro)return '';
+  const canvas=document.createElement('canvas');
+  canvas.width=600;canvas.height=190;
+  const ink=canvas.getContext('2d');
+  ink.fillStyle='#111';ink.strokeStyle='#111';ink.textAlign='center';
+  ink.font='italic 64px "Brush Script MT", "Segoe Script", cursive';
+  ink.fillText(dentist.nome,300,72,560);
+  ink.font='bold 24px sans-serif';
+  ink.fillText('CIRURGIÃO - DENTISTA',300,116,385);
+  ink.lineWidth=3;ink.beginPath();ink.moveTo(53,108);ink.lineTo(135,108);ink.moveTo(465,108);ink.lineTo(547,108);ink.stroke();
+  ink.font='bold 27px sans-serif';
+  ink.fillText(cro,300,154,550);
+  return canvas.toDataURL('image/png');
+}
+function dentistStampPdf(pdf,dentist,top,center=105,maxWidth=58,maxHeight=20){
+  const image=dentistStampArtwork(dentist);
+  if(!image)return false;
+  try{
+    const {width,height}=pdf.getImageProperties(image);
+    const scale=Math.min(maxWidth/width,maxHeight/height);
+    pdf.addImage(image,'PNG',center-width*scale/2,top,width*scale,height*scale,undefined,'FAST');
+    return true;
+  }catch(error){
+    console.warn('Não foi possível inserir o arquivo do carimbo.',error);
+    return false;
+  }
+}

@@ -67,6 +67,7 @@ function rxHtml(p){
   <label for="rxTexto">Prescrição${custom?' (seu modelo salvo)':''} - pode editar</label><textarea id="rxTexto" rows="10" spellcheck="false" placeholder="Selecione um modelo acima ou escreva uma prescrição personalizada.">${esc(st.texto)}</textarea>
   <p class="note" style="margin:6px 0 0">Doses sugeridas de uso comum. Confira e ajuste conforme o caso antes de emitir.</p>
   <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="sm" data-act="rxsign">✍ Assinar documento</button><button class="ghost sm" data-act="rxicp">🔐 Preparar para ICP-Brasil</button><button class="sm" data-act="rxpdf">Baixar PDF</button><button class="ghost sm" data-act="rxprint">Abrir para imprimir</button><button class="ghost sm" data-act="rxsave">Salvar no prontuário</button></div>
+  ${dentistStampControls(dd)}
   <div class="row" style="margin-top:10px"><button type="button" class="ghost sm" data-act="rximportpdf">📄 Importar PDF e coletar assinaturas</button></div>
   <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="ghost sm" data-act="rxmodel">Salvar como meu modelo</button>${custom?'<button class="ghost sm" data-act="rxreset">Voltar ao modelo original</button>':''}</div></section>`;
 }
@@ -103,13 +104,17 @@ async function rxDoc(p){
     ensure(t.length*4.8+1);t.forEach(x=>{doc.text(x,L+ind,y);y+=4.8});
   });
   const cidade=String(cl.rxCidade||'').trim()||String(cl.end||'').split(',').pop().trim(),dl=new Date(st.data+'T12:00:00').toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'});
-  ensure(46);y+=12;font('normal',10.5);doc.text(S((cidade?cidade+', ':'')+dl+'.'),L,y);
+  ensure(64);y+=12;font('normal',10.5);doc.text(S((cidade?cidade+', ':'')+dl+'.'),L,y);
   y+=24;doc.setDrawColor(60,60,60);doc.setLineWidth(.3);doc.line(105-40,y,105+40,y);
-  y+=5;font('bold',10.5);doc.text(S(dd?dd.nome:cl.nome),105,y,{align:'center'});
-  if(dd&&dd.cro){y+=5;font('normal',10);doc.text(S(dd.cro.toUpperCase().startsWith('CRO')?dd.cro:'CRO: '+dd.cro),105,y,{align:'center'})}
+  const assinatura={pagina:doc.getNumberOfPages(),x:75,y:y-17,w:60,h:17};
+  if(dentistStampPdf(doc,dd,y+2))y+=23;
+  else{
+    y+=5;font('bold',10.5);doc.text(S(dd?dd.nome:cl.nome),105,y,{align:'center'});
+    if(dd&&dd.cro){y+=5;font('normal',10);doc.text(S(dd.cro.toUpperCase().startsWith('CRO')?dd.cro:'CRO: '+dd.cro),105,y,{align:'center'})}
+  }
   if(String(cl.rxRodape||'').trim()){y+=12;font('normal',9.5,[90,90,90]);doc.splitTextToSize(S(cl.rxRodape),W).forEach(x=>{ensure(5);doc.text(x,L,y);y+=4.6})}
   const N=doc.getNumberOfPages();if(N>1)for(let i=1;i<=N;i++){doc.setPage(i);font('normal',9,[119,119,119]);doc.text('página '+i+' de '+N,R,290,{align:'right'})}
   const nome=S(p.nome).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_')||'paciente';
   const md=(RX_MODELOS.find(m=>m[0]===st.model)||['','Receita'])[1].replace(/[^\w]+/g,'_');
-  return {doc,fname:'Receituario_'+nome+'_'+md+'.pdf'};
+  return {doc,assinatura,fname:'Receituario_'+nome+'_'+md+'.pdf'};
 }

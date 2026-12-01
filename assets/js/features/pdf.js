@@ -163,6 +163,9 @@ function cfgHtml(){
     <p class="note" style="margin:4px 0 0">Vem selecionado no receituário e no atestado; o CRO sai junto, conforme o cadastro do dentista.</p></div>
     ${f('rxCidade','Cidade da data e assinatura','placeholder="Ex.: Teófilo Otoni/MG"','Se ficar em branco, usa a cidade do endereço da clínica.')}</div>
   </section>
+  <section class="cfg-card card"><h2>Carimbos dos dentistas</h2>
+    ${db.dt.filter(d=>d.ativo!==false).map(d=>`<details><summary>${esc(d.nome)}</summary>${dentistStampControls(d)}</details>`).join('')||'<p class="note">Cadastre um dentista para configurar o carimbo.</p>'}
+  </section>
   <section class="cfg-card card"><h2>Receituário</h2>
     ${f('rxTitulo','Título do documento')}
     <label for="cl_rxRodape">Texto fixo no final (opcional)</label><textarea id="cl_rxRodape" data-cl="rxRodape" rows="3" placeholder="Ex.: Receita válida por 30 dias. Em caso de dúvida, ligue para a clínica.">${esc(cl.rxRodape)}</textarea>

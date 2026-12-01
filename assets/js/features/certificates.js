@@ -1,11 +1,13 @@
 /* ===== Atestado ===== */
 function docDtDef(){const id=(db.cl||{}).docDent;return id&&db.dt.some(d=>d.id===id&&d.ativo!==false)?id:(defDt()||'')}
 function atFill(p,st){
+  const cl=Object.assign({},CL_DEF,db.cl||{});
   if(st.tipo==='comparecimento'){
-    const periodo=st.inicio&&st.fim?' das '+st.inicio+' às '+st.fim:'';
-    return 'Atesto, para os devidos fins, que '+p.nome+' compareceu a esta clínica para atendimento odontológico em '+fd(st.data)+periodo+'.';
+    const clinica=String(cl.nome||'').trim()||'[nome da clínica]';
+    const inicio=st.inicio||'[horário de chegada]',fim=st.fim||'[horário de saída]';
+    return 'Atesto, para os devidos fins, que '+p.nome+' compareceu à '+clinica+' para atendimento odontológico no dia '+fd(st.data)+', das '+inicio+' às '+fim+'.';
   }
-  const cl=Object.assign({},CL_DEF,db.cl||{}),n=parseInt(st.dias,10),af=n>0?', necessitando de afastamento de suas atividades por '+n+(n===1?' dia':' dias'):'';
+  const n=parseInt(st.dias,10),af=n>0?', necessitando de afastamento de suas atividades por '+n+(n===1?' dia':' dias'):'';
   return String(cl.atTexto||AT_TXT_DEF).replace(/\{paciente\}/g,p.nome||'').replace(/\{cpf\}/g,p.cpf||'não informado').replace(/\{data\}/g,fd(st.data)).replace(/\{dias\}/g,n>0?String(n):'').replace(/\{afastamento\}/g,af);
 }
 function atState(p){
@@ -19,14 +21,29 @@ function atState(p){
   }
   return view.at.rascunhos[view.at.tipo];
 }
+function atLocalData(cl,emissao){
+  const cidade=String(cl.rxCidade||'').trim()||String(cl.end||'').split(',').pop().trim();
+  const data=new Date(emissao+'T12:00:00').toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'});
+  return (cidade?cidade+', ':'')+data+'.';
+}
+function atCro(dentista,comparecimento){
+  const cro=String(dentista?.cro||'').trim();
+  if(!cro)return '';
+  if(cro.toUpperCase().startsWith('CRO'))return cro;
+  return (comparecimento?(/^([A-Z]{2})(?![A-Z])/i.test(cro)?'CRO-':'CRO '):'CRO: ')+cro;
+}
 function atHtml(p){
   const st=atState(p);if(!st.edited)st.texto=atFill(p,st);
   const comparecimento=st.tipo==='comparecimento';
+  const cl=Object.assign({},CL_DEF,db.cl||{}),dd=db.dt.find(d=>d.id===st.dt);
   return `<section class="card rx-card"><h2>Atestado</h2>
   <label for="atTipo">Tipo de atestado</label><select id="atTipo"><option value="odontologico"${comparecimento?'':' selected'}>Atestado odontológico</option><option value="comparecimento"${comparecimento?' selected':''}>Atestado de comparecimento</option></select>
   <p class="sub">${comparecimento?'Informe a data e o período em que o paciente esteve na clínica.':'Nome, CPF, data e dentista entram automaticamente. O texto padrão é definido em Configurações.'}</p>
   <div class="row" style="align-items:flex-start"><div><label for="atDent">Dentista</label><select id="atDent">${dentOpts(st.dt,'Sem dentista')}</select></div><div><label for="atData">${comparecimento?'Data do comparecimento':'Data'}</label><input id="atData" type="date" value="${esc(st.data)}"></div>${comparecimento?`<div><label for="atInicio">Chegada</label><input id="atInicio" type="time" value="${esc(st.inicio)}" required></div><div><label for="atFim">Saída</label><input id="atFim" type="time" value="${esc(st.fim)}" required></div>`:`<div><label for="atDias">Dias de afastamento</label><input id="atDias" inputmode="numeric" value="${esc(st.dias)}" placeholder="0"></div>`}</div>
+  ${comparecimento?'<h3>ATESTADO DE COMPARECIMENTO</h3>':''}
   <label for="atTexto">Texto do atestado - pode editar</label><textarea id="atTexto" rows="6" spellcheck="false">${esc(st.texto)}</textarea>
+  ${comparecimento?`<p>${esc(atLocalData(cl,tdy()))}</p><p><strong>${esc(dd?.nome||'[Nome do(a) cirurgião(ã)-dentista]')}</strong><br>${esc(atCro(dd,true)||'[CRO-UF e número]')}<br>Assinatura do(a) profissional</p>`:''}
+  ${dentistStampControls(dd)}
   ${st.edited?'<button class="ghost sm" data-act="atreset" style="margin-top:8px">Voltar ao texto padrão</button>':''}
   <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="sm" data-act="atsign">✍ Assinar documento</button><button class="ghost sm" data-act="aticp">🔐 Preparar para ICP-Brasil</button><button class="sm" data-act="atpdf">Baixar PDF</button><button class="ghost sm" data-act="atprint">Abrir para imprimir</button><button class="ghost sm" data-act="atsave">Salvar no prontuário</button></div></section>`;
 }
@@ -55,15 +72,20 @@ async function atDoc(p){
     if(!raw.trim()){y+=4;return}
     const t=doc.splitTextToSize(S(raw.trim()),W);ensure(t.length*7+2);t.forEach(x=>{doc.text(x,L,y);y+=7});y+=2;
   });
-  const cidade=String(cl.rxCidade||'').trim()||String(cl.end||'').split(',').pop().trim(),dl=new Date(emissao+'T12:00:00').toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'});
-  ensure(46);y+=14;font('normal',11);doc.text(S((cidade?cidade+', ':'')+dl+'.'),L,y);
+  ensure(64);y+=14;font('normal',11);doc.text(S(atLocalData(cl,emissao)),L,y);
   y+=24;doc.setDrawColor(60,60,60);doc.setLineWidth(.3);doc.line(105-40,y,105+40,y);
-  y+=5;font('bold',10.5);doc.text(S(dd?dd.nome:cl.nome),105,y,{align:'center'});
-  if(dd&&dd.cro){y+=5;font('normal',10);doc.text(S(dd.cro.toUpperCase().startsWith('CRO')?dd.cro:'CRO: '+dd.cro),105,y,{align:'center'})}
+  const assinatura={pagina:doc.getNumberOfPages(),x:75,y:y-17,w:60,h:17};
+  if(dentistStampPdf(doc,dd,y+2))y+=23;
+  else{
+    y+=5;font('bold',10.5);doc.text(S(dd?dd.nome:cl.nome),105,y,{align:'center'});
+    const cro=atCro(dd,comparecimento);
+    if(cro){y+=5;font('normal',10);doc.text(S(cro),105,y,{align:'center'})}
+    if(comparecimento){y+=5;font('normal',10);doc.text(S('Assinatura do(a) profissional'),105,y,{align:'center'})}
+  }
   if(String(cl.atRodape||'').trim()){y+=12;font('normal',9.5,[90,90,90]);doc.splitTextToSize(S(cl.atRodape),W).forEach(x=>{ensure(5);doc.text(x,L,y);y+=4.6})}
   const nome=S(p.nome).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_')||'paciente';
   const categoria=comparecimento?'Atestado de comparecimento':'Atestado';
-  return {doc,categoria,fname:(comparecimento?'Atestado_de_comparecimento_':'Atestado_')+nome+'.pdf'};
+  return {doc,categoria,assinatura,fname:(comparecimento?'Atestado_de_comparecimento_':'Atestado_')+nome+'.pdf'};
 }
 document.addEventListener('input',e=>{
   const t=e.target;
