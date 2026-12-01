@@ -51,6 +51,18 @@ await p.getByRole('button',{name:'Atualizar dados financeiros'}).click();
 await annualCard('Laboratórios pagos').filter({hasText:/^500\.00$/}).waitFor();
 assert.doesNotMatch(await annualCard('Resultado operacional').innerText(),/Indisponível|Carregando/);
 assert.equal(await annualCard('Laboratórios pagos').innerText(),'500.00');
+assert.equal(await p.locator('[data-nx-balance-monthly]').count(),20);
+await p.getByRole('button',{name:/Laboratórios pagos/}).click();
+const monthly=p.getByRole('dialog',{name:/Laboratórios pagos/});
+assert.equal(await monthly.locator('tbody tr').count(),12);
+assert.match(await monthly.getByRole('row',{name:/novembro/}).innerText(),/500\.00/);
+assert.match(await monthly.getByRole('row',{name:/outubro/}).innerText(),/0\.00/);
+await monthly.getByRole('button',{name:'Fechar'}).click();
+await p.getByRole('button',{name:/Saldo de caixa registrado hoje/}).click();
+const snapshot=p.getByRole('dialog',{name:/Saldo de caixa registrado hoje/});
+assert.match(await snapshot.getByRole('row',{name:/dezembro/}).innerText(),/—/);
+await snapshot.getByRole('button',{name:'Fechar'}).click();
+
 await p.locator('#nx-r-type').selectOption('balancemonthly');
 assert.equal(await p.locator('.nx-report-table tbody tr').count(),13);
 assert.doesNotMatch(await p.locator('.nx-report-table').innerText(),/Indisponível/);

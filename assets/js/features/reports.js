@@ -128,8 +128,9 @@
   }
   return counts;
  }
- function annualIndicators(sales,sources,a,b,ready){
-  const now=today();
+ function annualIndicators(sales,sources,a,b,ready,asOf){
+  const current=today();
+  const now=asOf||current;
   const date=new Date(now+'T12:00:00Z');
   date.setUTCDate(date.getUTCDate()+30);
   const horizon=date.toISOString().slice(0,10);
@@ -174,7 +175,7 @@
     return movements-sum(receipts,p=>dateOK(p.data,from,to)?fee(p):0);
    };
    cashBalance=net('0001-01-01',now);
-   const outgoing=sum(expenses,e=>!e.paid_at&&dateOK(e.planned_paid_at||e.due_date,now,horizon)?amount(e.amount):0);
+   const outgoing=sum(expenses,e=>(!e.paid_at||(now<current&&e.paid_at>now))&&dateOK(e.planned_paid_at||e.due_date,now,horizon)?amount(e.amount):0);
    projection=cashBalance+incoming-outgoing;
    netFlow=net(a,b<now?b:now);
    const received=sum(ledger.rows,row=>row.direction>0&&dateOK(row.date,a,b<now?b:now)?row.cents:0);
@@ -195,7 +196,7 @@
    ['Variação do fluxo líquido vs. mês anterior',money(monthChange)]
   ];
  }
- function rows(type,a,b){
+ function rows(type,a,b,asOf){
   const accounting=salesForAccounting();
   const sales=accounting.filter(v=>dateOK(v.data,a,b));
   // Recebimentos do período devem considerar TODAS as vendas carregadas,
@@ -457,7 +458,7 @@
     warnings=ledger.warnings.length;
    }
    const year=a.slice(0,4);
-   const indicators=annualIndicators(sales,sources,a,b,ready);
+   const indicators=annualIndicators(sales,sources,a,b,ready,asOf);
    const display=v=>v===null?'Indisponível':cash(v);
    return {heads:['Indicador','Total do ano'],items:[
     ['Vendas realizadas',cash(sold)],['Recebimentos de pacientes',cash(received)],
@@ -686,6 +687,65 @@
   const metrics=[['Entradas recebidas',d.entries],['Despesas gerais pagas',d.other],['Laboratório no livro auxiliar',d.labor],['Repasses não vinculados',d.repasses],['Resultado operacional estimado',d.result],['Contas a pagar até o fim do período',d.unpaidAmount],['Vencidas hoje',d.overdueAmount]];
   return `<section aria-label="Painel financeiro" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px;margin:14px 0">${metrics.map(([label,value])=>`<div style="padding:13px;border:1px solid var(--nexo-action-primary-border,#cbd5e1);border-radius:10px;background:var(--nexo-action-primary,#f1f3f5)"><div style="font-size:12px">${safe(label)}</div><strong style="font-size:20px;color:#a34e00">${safe(cash(value))}</strong></div>`).join('')}</section><p class="note" role="status"><strong>Conferência:</strong> ${d.pendingLab} parcela(s) laboratoriais sem conciliação · ${d.conflicts} alerta(s) de divergência/sobreposição · ${d.overdueCount} conta(s) vencida(s). ${d.limited?'Atenção: limite de consulta de despesas atingido; totais podem estar incompletos. ':''}Resultado estimado, não saldo bancário. Revise os vínculos antes de tomar decisões.</p>`;
  }
+ const annualMoneyCards=[
+  ['Vendas do ano','sold'],['Recebimentos','received'],['Despesas gerais pagas','general'],
+  ['Marketing digital','marketing'],['Laboratórios pagos','lab'],['Dentistas pagos','dentists'],
+  ['Taxas','fees'],['Resultado operacional','result'],
+ ];
+ const unavailableBalance='Indisponível';
+ function annualCards(report){
+  const cards=annualMoneyCards.map(([label,key])=>[label,report.dashboard[key]===null
+   ?(balanceState().loading?'Carregando…':unavailableBalance):cash(report.dashboard[key])]).concat(report.indicators);
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px;margin:16px 0">
+   ${cards.map(([label,value],index)=>`<button type="button" class="ghost" aria-haspopup="dialog" data-nx-balance-monthly="${index}"
+    style="min-height:88px;text-align:left;white-space:normal;border:1px solid var(--bd,#e7eaf0);border-radius:14px;padding:12px;background:${index===7?'#fff6ed':'var(--sf,#fff)'}">
+    <span style="display:block;font-size:.85rem;margin-bottom:6px">${safe(label)}</span><strong style="font-size:clamp(1.15rem,3vw,1.55rem);overflow-wrap:anywhere">${safe(value)}</strong>
+    <span style="display:block;font-size:.75rem;margin-top:6px">Ver por mês</span></button>`).join('')}
+   </div><dialog id="nx-balance-monthly-dialog" aria-labelledby="nx-balance-monthly-title"
+    style="width:min(480px,calc(100% - 28px));max-height:85vh;overflow:auto;border:1px solid var(--bd,#e7eaf0);border-radius:14px;padding:18px;background:var(--sf,#fff);color:var(--tx,#182230)"></dialog>`;
+ }
+ function showAnnualCard(index){
+  if(!clinicReady() || view.reportType!=='balanceannual' || !allowed('balanceannual'))return;
+  const dialog=document.getElementById('nx-balance-monthly-dialog');
+  const year=String(view.balanceYear&&view.balanceYear!=='all'?view.balanceYear:today().slice(0,4));
+  if(!dialog || !/^\d{4}$/.test(year) || !Number.isInteger(index) || index<0)return;
+  const annual=rows('balanceannual',year+'-01-01',year+'-12-31');
+  const measure=annualMoneyCards[index];
+  const indicator=index-annualMoneyCards.length;
+  const label=measure?.[0]||annual.indicators[indicator]?.[0];
+  if(!label)return;
+  const now=today();
+  const snapshots=[4,5,6,7,8,9,10,11];
+  const rowsByMonth=Array.from({length:12},(_,offset)=>{
+   const month=year+'-'+String(offset+1).padStart(2,'0');
+   const from=month+'-01';
+   const to=new Date(Date.UTC(Number(year),offset+1,0)).toISOString().slice(0,10);
+   const asOf=to<now?to:now;
+   const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',timeZone:'UTC'}).format(new Date(from+'T12:00:00Z'));
+   let value=unavailableBalance;
+   if(!measure && snapshots.includes(indicator) && from>now)return [monthLabel,'—'];
+   const report=rows('balanceannual',from,to,asOf);
+   if(measure){
+    const amount=report.dashboard[measure[1]];
+    value=amount===null?(balanceState().loading?'Carregando…':unavailableBalance):cash(amount);
+   }else{
+    const monthlyIndicator=indicator===2?0:indicator===3?1:indicator;
+    value=report.indicators[monthlyIndicator][1];
+   }
+   return [monthLabel,value];
+  });
+  const note=indicator===2||indicator===3
+   ?'O cartão inclui todo o histórico. Esta tabela mostra apenas os meses do ano selecionado.'
+   :snapshots.includes(indicator)
+    ?'Indicadores de caixa usam os dados disponíveis hoje até o fim de cada mês. O mês atual vai até hoje. Projeções são estimativas recalculadas com os dados disponíveis.'
+    :'Os valores seguem os mesmos critérios do Balanço Geral.';
+  dialog.innerHTML=`<h2 id="nx-balance-monthly-title">${safe(label)} · ${safe(year)}</h2><p class="note">${safe(note)}</p>
+   <table class="nx-report-table" style="width:100%;border-collapse:collapse">
+    <thead><tr><th scope="col" style="text-align:left">Mês</th><th scope="col" style="text-align:right">Valor</th></tr></thead>
+    <tbody>${rowsByMonth.map(([month,value])=>`<tr><th scope="row" style="padding:8px;text-transform:capitalize;text-align:left">${safe(month)}</th><td style="padding:8px;text-align:right">${safe(value)}</td></tr>`).join('')}</tbody>
+   </table><form method="dialog" style="margin-top:14px"><button autofocus>Fechar</button></form>`;
+  dialog.showModal();
+ }
  const kinds={balancedentists:'Balanço por dentista — conferência',balanceannual:'Balanço Geral',balancemonthly:'Balanço Mensal',cashcomplete:'Fluxo de caixa consolidado — despesas gerais e laboratório',generalexpenses:'Despesas gerais — contas a pagar',cashcontrol:'Caixa operacional — entradas e saídas conciliadas',cashverified:'Conciliação integrada de saídas (sem duplicidades)',labposting:'Livro auxiliar de despesas laboratoriais',labmatching:'Conciliação de parcelas com despesas manuais',cashflow:'Fluxo financeiro integrado (parcial)',labexpenses:'Razão auxiliar de saídas laboratoriais',labreconcile:'Conferência de custos e parcelas laboratoriais',labhistory:'Histórico individual de pagamentos laboratoriais',labcash:'Conciliação de saídas laboratoriais',labpayments:'Pagamentos aos laboratórios',finance:'Financeiro',dentists:'Dentistas e comissões',procedures:'Procedimentos',patients:'Novos pacientes',laboratory:'Custos do laboratório',labledger:'Obrigações laboratoriais'};
  function allowed(type){
   if(!can('reports') || !commercial() || !Object.prototype.hasOwnProperty.call(kinds,type))return false;
@@ -759,7 +819,7 @@
     ${(isBalance(type)||type==='laboratory'||type==='labledger'||type==='labpayments'||type==='labcash'||type==='labhistory'||type==='labreconcile'||type==='labexpenses'||type==='cashflow'||type==='labmatching'||type==='labposting'||type==='cashverified'||type==='cashcomplete')?'<button type="button" class="ghost" id="nx-r-load-lab" style="flex:1 1 180px;min-height:44px;border-radius:10px">Atualizar dados financeiros</button>':''}
     <button type="button" class="ghost" id="nx-r-pdf" style="flex:1 1 180px;min-height:44px;border-radius:10px">Imprimir / salvar PDF</button>
    </div>
-  </div>${usesFinancialSources(type)&&ledgerStatus(balanceState())?`<p class="note" role="status">${safe(ledgerStatus(balanceState()))}</p>`:''}${type==='labposting'&&labPostedError?`<p class="note">${safe(labPostedError)}</p>`:''}${type==='labmatching'&&labMatchesError?`<p class="note">Erro: ${safe(labMatchesError)}</p>`:''}${type==='labexpenses'&&labExpenseError?`<p class="note">${safe(labExpenseError)}</p>`:''}${type==='labcash'&&labCashError?`<p class="note">${safe(labCashError)}</p>`:''}${type==='generalexpenses'?(window.NexoGeneralExpenses?.html()||'<div class="card">Carregando módulo de despesas.</div>'):type==='labpayments'?labPaymentHtml(a,b):`<div class="card"><h2>${safe(kinds[type])}</h2>${type==='balanceannual'&&report.dashboard?`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:16px 0">${[['Vendas do ano','sold'],['Recebimentos','received'],['Despesas gerais pagas','general'],['Marketing digital','marketing'],['Laboratórios pagos','lab'],['Dentistas pagos','dentists'],['Taxas','fees'],['Resultado operacional','result']].map(([label,key])=>`<div style="border:1px solid #e7eaf0;border-radius:14px;padding:16px;background:${key==='result'?'#fff6ed':'#fff'}"><div style="font-size:.85rem;color:#667085;margin-bottom:8px">${label}</div><strong style="font-size:clamp(1.15rem,3vw,1.55rem);overflow-wrap:anywhere;color:${key==='result'?'#b85c13':'#182230'}">${report.dashboard[key]===null?(balanceState().loading?'Carregando…':'Indisponível'):cash(report.dashboard[key])}</strong></div>`).join('')}${report.indicators.map(([label,value])=>`<div style="border:1px solid #e7eaf0;border-radius:14px;padding:16px;background:#fff"><div style="font-size:.85rem;color:#667085;margin-bottom:8px">${safe(label)}</div><strong style="font-size:clamp(1.15rem,3vw,1.55rem);overflow-wrap:anywhere;color:#182230">${safe(value)}</strong></div>`).join('')}</div>`:''}${type==='cashcomplete'&&report.dashboard?financeDashboard(report.dashboard):''}<p class="note">${safe(report.summary)}</p>${type==='balanceannual'?'':`<p class="note">${report.items.length} registro(s) · ${safe(a)} a ${safe(b)}</p>`}
+  </div>${usesFinancialSources(type)&&ledgerStatus(balanceState())?`<p class="note" role="status">${safe(ledgerStatus(balanceState()))}</p>`:''}${type==='labposting'&&labPostedError?`<p class="note">${safe(labPostedError)}</p>`:''}${type==='labmatching'&&labMatchesError?`<p class="note">Erro: ${safe(labMatchesError)}</p>`:''}${type==='labexpenses'&&labExpenseError?`<p class="note">${safe(labExpenseError)}</p>`:''}${type==='labcash'&&labCashError?`<p class="note">${safe(labCashError)}</p>`:''}${type==='generalexpenses'?(window.NexoGeneralExpenses?.html()||'<div class="card">Carregando módulo de despesas.</div>'):type==='labpayments'?labPaymentHtml(a,b):`<div class="card"><h2>${safe(kinds[type])}</h2>${type==='balanceannual'&&report.dashboard?annualCards(report):''}${type==='cashcomplete'&&report.dashboard?financeDashboard(report.dashboard):''}<p class="note">${safe(report.summary)}</p>${type==='balanceannual'?'':`<p class="note">${report.items.length} registro(s) · ${safe(a)} a ${safe(b)}</p>`}
   ${type==='balanceannual'?'':`<div style="overflow:auto"><table class="nx-report-table" style="width:100%;border-collapse:collapse"><thead><tr>${report.heads.map(x=>`<th style="text-align:left;padding:10px;border-bottom:1px solid #ddd">${safe(x)}</th>`).join('')}</tr></thead><tbody>${report.items.map(r=>`<tr>${r.map(x=>`<td style="padding:9px;border-bottom:1px solid #eee">${safe(x)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${report.heads.length}" style="padding:14px">Nenhum registro encontrado.</td></tr>`}</tbody></table></div>`}${type==='labposting'&&labEventsClinic===window.OralCloud?.clinicId&&labMatchesClinic===window.OralCloud?.clinicId&&labPostedClinic===window.OralCloud?.clinicId?`<p class="note">Confira despesas manuais antes de registrar. O lançamento é somente no livro auxiliar; não altera o caixa geral.</p>${labEvents.filter(x=>x.kind!=='opening'&&dateOK(x.paid_at,a,b)&&!labPosted.some(z=>String(z.event_id)===String(x.id))&&labMatches[String(x.id)]?.status!=='manual').map(x=>`<button type="button" data-nx-post="${safe(x.id)}" style="margin:4px">Registrar ${safe(String(x.id).slice(0,8))} · ${safe(cash(x.amount))}</button>`).join('')}`:''}${type==='labmatching'&&labMatchesClinic===window.OralCloud?.clinicId?`<p class="note">Para vincular uma parcela a uma despesa manual existente, use o botão correspondente. Referências repetidas são bloqueadas no Supabase.</p>${labEvents.filter(x=>x.kind!=='opening'&&dateOK(x.paid_at,a,b)).map(x=>`<button type="button" data-nx-match="${safe(x.id)}" style="margin:4px">Conciliar ${safe(String(x.id).slice(0,8))} · ${safe(cash(x.amount))}</button>`).join('')}`:''}</div>`}`;
  };
  // Reavaliar relatórios já exibidos quando o administrador alterar o plano ou
@@ -788,6 +848,8 @@
   render();
  },true);
  document.addEventListener('click',e=>{
+  const monthlyCard=e.target.closest('[data-nx-balance-monthly]');
+  if(monthlyCard){e.preventDefault();showAnnualCard(Number(monthlyCard.dataset.nxBalanceMonthly));return;}
   const apply=e.target.closest('#nx-r-apply'),pdf=e.target.closest('#nx-r-pdf'),load=e.target.closest('#nx-r-load-lab');if(!apply&&!pdf&&!load)return;
   e.preventDefault();e.stopImmediatePropagation();
   if(!clinicReady() || !commercial())return;
