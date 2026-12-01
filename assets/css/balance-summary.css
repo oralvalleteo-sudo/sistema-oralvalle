@@ -1,0 +1,70 @@
+.nx-balance-toolbar.card {
+  flex-flow: row wrap !important;
+  align-items: end;
+}
+.nx-balance-toolbar > label { flex: 1 1 180px; }
+.nx-balance-toolbar > div:last-child { flex: 1 1 280px; }
+.nx-balance-year { display: flex; align-items: end; gap: 8px; }
+.nx-balance-year label { display: grid; gap: 5px; font-weight: 650; }
+.nx-balance-year select, .nx-balance-year button { min-height: 44px; }
+.nx-balance-toolbar #nx-r-pdf { background: #ad4c19; color: #fff; border-color: #ad4c19; }
+.nx-balance-report.card { padding: clamp(14px, 2vw, 24px); }
+.nx-balance-layout { display: grid; gap: 20px; align-items: start; }
+.nx-balance-groups { min-width: 0; display: grid; gap: 22px; }
+.nx-balance-groups h3 { margin: 0 0 10px; color: var(--tx,#182230); font-size: 1.1rem; }
+.nx-balance-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,132px),1fr)); gap: 10px; }
+.nx-balance-grid .nx-balance-tile {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  min-height: 79px;
+  padding: 11px 24px 11px 11px;
+  border: 1px solid var(--bd,#dbe2e8);
+  border-radius: 12px;
+  background: var(--sf,#fff);
+  color: var(--tx,#182230);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.nx-balance-tile strong { font-size: clamp(1rem,1.3vw,1.35rem); font-variant-numeric: tabular-nums; }
+.nx-balance-tile span:not(.nx-balance-chevron) { font-size: .81rem; line-height: 1.25; font-weight: 500; }
+.nx-balance-chevron { position: absolute; right: 10px; top: 50%; translate: 0 -50%; font-size: 1.3rem; }
+.nx-balance-grid .nx-balance-tile[aria-expanded="true"], .nx-balance-grid .nx-balance-tile:hover {
+  border-color: #ad4c19; background: #fff4e9; color: #352115;
+}
+.nx-balance-grid .nx-balance-tile:focus-visible { outline: 2px solid #ad4c19; outline-offset: 2px; }
+.nx-balance-monthly {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--bd,#dbe2e8);
+  border-radius: 12px;
+  background: var(--sf,#fff);
+  color: var(--tx,#182230);
+  scroll-margin-top: 70px;
+}
+.nx-balance-monthly[hidden] { display: none; }
+.nx-balance-panel-head { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.nx-balance-panel-head h3 { margin: 0; font-size: 1.05rem; }
+.nx-balance-panel-head p { margin: 3px 0 8px; }
+.nx-balance-panel-head button { min-width: 44px; min-height: 44px; padding: 4px; font-size: 1.35rem; }
+.nx-balance-bars { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .82rem; }
+.nx-balance-bars th, .nx-balance-bars td { padding: 6px 0; }
+.nx-balance-bars th:first-child { text-align: left; width: 6.1em; text-transform: capitalize; }
+.nx-balance-bars th:last-child { text-align: right; }
+.nx-balance-bars td > div { display: flex; justify-content: end; align-items: center; gap: 7px; }
+.nx-balance-bars td > div > span:last-child { min-width: 7.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.nx-balance-bar { flex: 1; min-width: 0; display: block; height: 8px; background: #dbe2e8; border-radius: 3px; overflow: hidden; }
+.nx-balance-bar i { display: block; width: var(--nx-bar); height: 100%; background: #bd5925; }
+.nx-balance-bar i.is-negative { background: #9b3940; }
+.nx-balance-panel-total { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--bd,#dbe2e8); margin-top: 10px; padding-top: 10px; }
+.nx-balance-panel-total strong { font-size: 1.15rem; overflow-wrap: anywhere; }
+.nx-balance-report > .note { margin-top: 18px; }
+@media (min-width: 1100px) {
+  .nx-balance-layout.is-detail-open { grid-template-columns: minmax(0,2.1fr) minmax(295px,1fr); }
+  .nx-balance-monthly { position: sticky; top: 12px; }
+}
+@media (max-width: 1099px) {
+  .nx-balance-monthly { grid-row: 1; }
+}
