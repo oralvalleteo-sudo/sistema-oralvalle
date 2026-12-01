@@ -40,7 +40,7 @@
      const button=box.querySelector('[data-save]');button.disabled=true;button.textContent='Salvando no prontuário...';
      try{
        const data=pdf.output('datauristring');
-       const file={id:uid(),nome:filename,tipo:'application/pdf',categoria:'Documento assinado - '+(type==='rx'?'Receituário':'Atestado'),data,dataEnvio:hojeBR(),
+       const file={id:uid(),nome:filename,tipo:'application/pdf',categoria:'Documento assinado - '+(type==='rx'?'Receituário':result.categoria),data,dataEnvio:hojeBR(),
          assinaturaTipo:'imagem manuscrita (não ICP-Brasil)',dentistaNome:d.nome||'',dentistaCro:d.cro||'',assinadoEm:new Date().toISOString()};
        await OralCloudSync.fileOperation(p.id,'append',{file});
        pdf.save(filename);

@@ -1,27 +1,44 @@
 /* ===== Atestado ===== */
 function docDtDef(){const id=(db.cl||{}).docDent;return id&&db.dt.some(d=>d.id===id&&d.ativo!==false)?id:(defDt()||'')}
 function atFill(p,st){
+  if(st.tipo==='comparecimento'){
+    const periodo=st.inicio&&st.fim?' das '+st.inicio+' às '+st.fim:'';
+    return 'Atesto, para os devidos fins, que '+p.nome+' compareceu a esta clínica para atendimento odontológico em '+fd(st.data)+periodo+'.';
+  }
   const cl=Object.assign({},CL_DEF,db.cl||{}),n=parseInt(st.dias,10),af=n>0?', necessitando de afastamento de suas atividades por '+n+(n===1?' dia':' dias'):'';
   return String(cl.atTexto||AT_TXT_DEF).replace(/\{paciente\}/g,p.nome||'').replace(/\{cpf\}/g,p.cpf||'não informado').replace(/\{data\}/g,fd(st.data)).replace(/\{dias\}/g,n>0?String(n):'').replace(/\{afastamento\}/g,af);
 }
 function atState(p){
   if(!view.at||view.at.pid!==p.id){
     const cl=Object.assign({},CL_DEF,db.cl||{});
-    view.at={pid:p.id,dt:docDtDef(),data:tdy(),dias:String(cl.atDias||''),texto:'',edited:false};
+    const base={dt:docDtDef(),data:tdy(),texto:'',edited:false};
+    view.at={pid:p.id,tipo:'odontologico',rascunhos:{
+      odontologico:{...base,tipo:'odontologico',dias:String(cl.atDias||'')},
+      comparecimento:{...base,tipo:'comparecimento',inicio:'',fim:''}
+    }};
   }
-  return view.at;
+  return view.at.rascunhos[view.at.tipo];
 }
 function atHtml(p){
   const st=atState(p);if(!st.edited)st.texto=atFill(p,st);
-  return `<section class="card rx-card"><h2>Atestado</h2><p class="sub">Nome, CPF, data e dentista entram automaticamente. O texto padrão é definido em Configurações.</p>
-  <div class="row" style="align-items:flex-start"><div><label for="atDent">Dentista</label><select id="atDent">${dentOpts(st.dt,'Sem dentista')}</select></div><div><label for="atData">Data</label><input id="atData" type="date" value="${esc(st.data)}"></div><div><label for="atDias">Dias de afastamento</label><input id="atDias" inputmode="numeric" value="${esc(st.dias)}" placeholder="0"></div></div>
+  const comparecimento=st.tipo==='comparecimento';
+  return `<section class="card rx-card"><h2>Atestado</h2>
+  <label for="atTipo">Tipo de atestado</label><select id="atTipo"><option value="odontologico"${comparecimento?'':' selected'}>Atestado odontológico</option><option value="comparecimento"${comparecimento?' selected':''}>Atestado de comparecimento</option></select>
+  <p class="sub">${comparecimento?'Informe a data e o período em que o paciente esteve na clínica.':'Nome, CPF, data e dentista entram automaticamente. O texto padrão é definido em Configurações.'}</p>
+  <div class="row" style="align-items:flex-start"><div><label for="atDent">Dentista</label><select id="atDent">${dentOpts(st.dt,'Sem dentista')}</select></div><div><label for="atData">${comparecimento?'Data do comparecimento':'Data'}</label><input id="atData" type="date" value="${esc(st.data)}"></div>${comparecimento?`<div><label for="atInicio">Chegada</label><input id="atInicio" type="time" value="${esc(st.inicio)}" required></div><div><label for="atFim">Saída</label><input id="atFim" type="time" value="${esc(st.fim)}" required></div>`:`<div><label for="atDias">Dias de afastamento</label><input id="atDias" inputmode="numeric" value="${esc(st.dias)}" placeholder="0"></div>`}</div>
   <label for="atTexto">Texto do atestado - pode editar</label><textarea id="atTexto" rows="6" spellcheck="false">${esc(st.texto)}</textarea>
   ${st.edited?'<button class="ghost sm" data-act="atreset" style="margin-top:8px">Voltar ao texto padrão</button>':''}
   <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="sm" data-act="atsign">✍ Assinar documento</button><button class="ghost sm" data-act="aticp">🔐 Preparar para ICP-Brasil</button><button class="sm" data-act="atpdf">Baixar PDF</button><button class="ghost sm" data-act="atprint">Abrir para imprimir</button><button class="ghost sm" data-act="atsave">Salvar no prontuário</button></div></section>`;
 }
 async function atDoc(p){
+  const st={...atState(p)},comparecimento=st.tipo==='comparecimento';
+  if(comparecimento&&(!st.inicio||!st.fim||st.inicio>st.fim)){
+    toast('Informe os horários de chegada e saída em ordem.',3500);return null;
+  }
+  if(!st.edited)st.texto=atFill(p,st);
+  const emissao=comparecimento?tdy():st.data;
   if(!(await ensureJsPDF())){toast('Não foi possível carregar o gerador de PDF. Verifique a conexão e tente novamente.',3500);return null}
-  const st=atState(p),cl=Object.assign({},CL_DEF,db.cl||{}),dd=db.dt.find(d=>d.id===st.dt);
+  const cl=Object.assign({},CL_DEF,db.cl||{}),dd=db.dt.find(d=>d.id===st.dt);
   const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:'a4'});
   const S=v=>String(v==null?'':v).replace(/[−–—]/g,'-').replace(/[^\u0000-\u00FF]/g,'?');
   const ORG=[217,106,0],L=15,R=195,W=R-L,MAXY=278;
@@ -32,27 +49,43 @@ async function atDoc(p){
   let iy=y+5;font('bold',13);doc.text(S(cl.nome),L+35,iy);iy+=5;font('normal',9);
   [cl.end,[cl.email,cl.tel].filter(Boolean).join(' / '),cl.cnpj&&('CNPJ '+cl.cnpj)].filter(Boolean).forEach(t=>{doc.text(S(t),L+35,iy);iy+=4});
   y+=24;doc.setDrawColor(230,230,230);doc.setLineWidth(.25);doc.line(L,y,R,y);
-  y+=16;font('bold',18,ORG);doc.text(S(cl.atTitulo||'ATESTADO ODONTOLÓGICO'),105,y,{align:'center'});
+  y+=16;font('bold',18,ORG);doc.text(S(comparecimento?'ATESTADO DE COMPARECIMENTO':(cl.atTitulo||'ATESTADO ODONTOLÓGICO')),105,y,{align:'center'});
   y+=20;font('normal',12);
   String(st.texto||'').replace(/\r/g,'').split('\n').forEach(raw=>{
     if(!raw.trim()){y+=4;return}
     const t=doc.splitTextToSize(S(raw.trim()),W);ensure(t.length*7+2);t.forEach(x=>{doc.text(x,L,y);y+=7});y+=2;
   });
-  const cidade=String(cl.rxCidade||'').trim()||String(cl.end||'').split(',').pop().trim(),dl=new Date(st.data+'T12:00:00').toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'});
+  const cidade=String(cl.rxCidade||'').trim()||String(cl.end||'').split(',').pop().trim(),dl=new Date(emissao+'T12:00:00').toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'});
   ensure(46);y+=14;font('normal',11);doc.text(S((cidade?cidade+', ':'')+dl+'.'),L,y);
   y+=24;doc.setDrawColor(60,60,60);doc.setLineWidth(.3);doc.line(105-40,y,105+40,y);
   y+=5;font('bold',10.5);doc.text(S(dd?dd.nome:cl.nome),105,y,{align:'center'});
   if(dd&&dd.cro){y+=5;font('normal',10);doc.text(S(dd.cro.toUpperCase().startsWith('CRO')?dd.cro:'CRO: '+dd.cro),105,y,{align:'center'})}
   if(String(cl.atRodape||'').trim()){y+=12;font('normal',9.5,[90,90,90]);doc.splitTextToSize(S(cl.atRodape),W).forEach(x=>{ensure(5);doc.text(x,L,y);y+=4.6})}
   const nome=S(p.nome).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_')||'paciente';
-  return {doc,fname:'Atestado_'+nome+'.pdf'};
+  const categoria=comparecimento?'Atestado de comparecimento':'Atestado';
+  return {doc,categoria,fname:(comparecimento?'Atestado_de_comparecimento_':'Atestado_')+nome+'.pdf'};
 }
-document.addEventListener('input',e=>{const t=e.target;if(t.id==='atTexto'&&view.at){view.at.texto=t.value;view.at.edited=true}});
-document.addEventListener('change',e=>{const t=e.target,p=cur();
-  if(!p||!view.at)return;
-  if(t.id==='atDent'){view.at.dt=t.value;render()}
-  else if(t.id==='atData'){view.at.data=t.value||tdy();render()}
-  else if(t.id==='atDias'){view.at.dias=t.value.replace(/\D/g,'');render()}
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(!['atTexto','atInicio','atFim'].includes(t.id))return;
+  const p=cur();if(!p||view.at?.pid!==p.id)return;
+  const st=atState(p);
+  if(t.id==='atTexto'){st.texto=t.value;st.edited=true;return}
+  if(st.tipo!=='comparecimento')return;
+  st[t.id==='atInicio'?'inicio':'fim']=t.value;
+  if(!st.edited)document.getElementById('atTexto').value=st.texto=atFill(p,st);
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(!['atTipo','atDent','atData','atDias'].includes(t.id))return;
+  const p=cur();if(!p||view.at?.pid!==p.id)return;
+  const st=atState(p);
+  if(t.id==='atTipo'){
+    if(Object.hasOwn(view.at.rascunhos,t.value))view.at.tipo=t.value;
+  }else if(t.id==='atDent')st.dt=t.value;
+  else if(t.id==='atData')st.data=t.value||tdy();
+  else st.dias=t.value.replace(/\D/g,'');
+  render();
 });
 const patientAttachmentGroups = [
   ['Radiografias', /radiograf/i],
