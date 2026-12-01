@@ -150,7 +150,7 @@
     const dialog = document.createElement('dialog');
     dialog.style.maxWidth = 'min(440px, calc(100% - 32px))';
     dialog.innerHTML = `<form method="dialog">
-      ${generated ? '<p>Guarde este código em um gerenciador de senhas. Você precisará dele para abrir a clínica sem internet.</p>' : ''}
+      ${generated ? '<p>Copie e guarde o código. Depois toque em Ativar cópia offline e aguarde a confirmação antes de sair.</p>' : ''}
       ${replacing ? '<p>A cópia anterior ficará criptografada neste aparelho. Alterações que estavam pendentes nela só poderão ser recuperadas com o código antigo.</p>' : ''}
       <label for="nexoVaultCode">Código offline desta clínica</label>
       <input id="nexoVaultCode" autocomplete="off" autocapitalize="none" spellcheck="false" required>
@@ -199,7 +199,8 @@
     });
     if (protocol !== 1) throw new Error('Protocolo de sincronização offline indisponível.');
     const existing = await NexoOfflineVault.exists(email, clinicId);
-    if (clinicId !== OralCloud.clinicId || LOCKED || pending || running || syncBusy || membersPending) return;
+    if (clinicId !== OralCloud.clinicId || LOCKED || pending || running || syncBusy || membersPending)
+      throw new Error('A sessão ou os dados mudaram. Abra novamente a configuração do acesso offline.');
     let generated = existing ? null : NexoOfflineVault.code();
     let secret = await askOfflineCode(generated, { allowReplacement: existing });
     const replacing = secret === LOST_OFFLINE_CODE;
@@ -210,7 +211,8 @@
     if (!secret) return;
     if (generated && secret !== generated) throw new Error('Confirme o código gerado pelo NexoDent.');
     if (clinicId !== OralCloud.clinicId || OralCloud.session?.user?.id !== actor || LOCKED ||
-      pending || running || syncBusy || membersPending || !navigator.onLine) return;
+      pending || running || syncBusy || membersPending || !navigator.onLine)
+      throw new Error('A configuração foi interrompida. Conecte-se e tente novamente. O novo código ainda não foi ativado.');
     $('app').inert = true;
     stopSync();
     try {
@@ -260,6 +262,7 @@
       startLease();
       idleReset();
       render();
+      if (generated) localToast('Cópia offline ativada. O novo código já pode ser usado neste aparelho.', 6500);
       reconnect().catch(() => {});
     } catch (error) {
       if (!vault) OralCloudData.restoreCheckpoint(previous);
@@ -273,6 +276,7 @@
   // Sincronização entre abas e aparelhos: consulta apenas a revisão, sem baixar
   // os dados completos a cada ciclo. Nunca substitui um formulário em edição.
   let syncTimer = null;
+  let offlineSetup = false;
   let syncBusy = false;
   let syncRevision = null;
   let syncClinic = null;
@@ -291,7 +295,7 @@
     syncDueAt = 0;
   }
   function scheduleSync(delay = syncDelay()) {
-    if (!syncClinic || document.hidden) return;
+    if (!syncClinic || document.hidden || offlineSetup) return;
     const due = Date.now() + delay;
     if (syncTimer !== null && syncDueAt <= due) return;
     cancelSyncTimer();
@@ -867,7 +871,17 @@
     if (!ME) return '';
     return `<section class="card"><h2>Meu acesso</h2><p>Conectado como <strong>${esc(ME.nome)}</strong> (${esc(ME.login)}).</p><p class="note">Dados compartilhados no Supabase. Novas contas são criadas na tela de cadastro e aprovadas pelo administrador em Configurações → Acessos, onde também são ajustadas as permissões.</p><button class="ghost" data-act="logout">Sair do sistema</button>${!vault ? ' <button class="ghost" data-act="offlineenable">Configurar ou abrir cópia offline</button>' : ' <button class="ghost" data-act="offlinedisable">Fechar cópia offline</button>' + (navigator.onLine && !offlineSession && window.NexoOfflineVault?.deviceAvailable() ? ' <button class="ghost" data-act="offlinedevice">Configurar Face ID, digital ou PIN</button>' : '')}<h2 style="margin-top:18px">Alterar minha senha</h2><label for="acp0">Senha atual</label><input id="acp0" type="password" autocomplete="current-password"><label for="acp1">Nova senha</label><input id="acp1" type="password" autocomplete="new-password"><label for="acp2">Repita a nova senha</label><input id="acp2" type="password" autocomplete="new-password"><button data-act="acpw" style="margin-top:12px">Alterar senha</button></section>`;
   };
-  A.offlineenable = () => enableOffline().catch(error => localToast(error.message, 6000));
+  A.offlineenable = async () => {
+    if (offlineSetup) return;
+    offlineSetup = true;
+    cancelSyncTimer();
+    try { await enableOffline(); }
+    catch (error) { localToast(error.message, 6000); }
+    finally {
+      offlineSetup = false;
+      scheduleSync();
+    }
+  };
   A.offlinedevice = async button => {
     if (!vault || LOCKED || offlineSession || !navigator.onLine || !OralCloud.session?.user?.email) return;
     const email = OralCloud.session.user.email;

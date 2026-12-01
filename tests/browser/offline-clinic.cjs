@@ -272,7 +272,10 @@ async function main() {
     const newCode = await page.locator('#nexoVaultCode').inputValue();
     assert.match(newCode, /^\d{4}(?:-\d{4}){4}$/);
     assert.notEqual(newCode, secret);
+    // Returning from a password manager can fire focus and request a sync while the dialog is open.
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.getByRole('button', { name: 'Ativar cópia offline' }).click();
+    await page.getByText(/Cópia offline ativada\. O novo código/).waitFor();
     await page.locator('#nexoOfflineStatus').getByText(/sem alterações pendentes/).waitFor();
     const archive = await page.evaluate(async ({ email, clinic, newCode }) => {
       const active = await NexoOfflineVault.open(email, clinic, newCode);
