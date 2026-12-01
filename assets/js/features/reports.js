@@ -52,7 +52,7 @@
    if(balanceSources===state){state[key]=null;state.errors.push(label+': '+error.message);}
   });
   Promise.all([
-   read('expenses','Despesas gerais',fetchAllFinancial('/rest/v1/nexodent_general_expenses?select=id,description,category,amount,reference_month,created_at,due_date,paid_at,voided_at,external_reference'+filter,state.clinic)),
+   read('expenses','Despesas gerais',fetchAllFinancial('/rest/v1/nexodent_general_expenses?select=id,description,category,amount,reference_month,created_at,due_date,planned_paid_at,paid_at,voided_at,external_reference'+filter,state.clinic)),
    read('lab','Laboratório',Promise.all([
     fetchAllFinancial('/rest/v1/nexodent_lab_payment_events?select=id,source_order_id,amount,paid_at,kind'+filter,state.clinic),
     fetchAllFinancial('/rest/v1/nexodent_lab_settlements?select=source_order_id,paid_amount,paid_at&clinic_id=eq.'+encodeURIComponent(state.clinic)+'&order=source_order_id.asc',state.clinic)
@@ -97,6 +97,104 @@
  const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
  function dates(){const a=document.getElementById('nx-r-from')?.value||view.reportFrom||today().slice(0,7)+'-01';const b=document.getElementById('nx-r-to')?.value||view.reportTo||today();return [a,b]}
  const paymentTotal=(rows,match)=>rows.reduce((sum,row)=>sum+(match(row)?row.cents:0),0);
+ function budgetDate(value){
+  const raw=String(value||'').slice(0,10);
+  return raw.replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/,(_,day,month,year)=>
+   year+'-'+month.padStart(2,'0')+'-'+day.padStart(2,'0'));
+ }
+ function budgetMetrics(sales,a,b){
+  const saleIds=new Map();
+  for(const sale of sales){
+   if(n(sale.valor)<=0)continue;
+   const id=String(sale.pid);
+   if(!saleIds.has(id))saleIds.set(id,new Set());
+   saleIds.get(id).add(String(sale.id));
+  }
+  const counts={year:0,yearBilled:0,total:0,totalBilled:0};
+  for(const patient of db.p||[]){
+   const ids=saleIds.get(String(patient.id));
+   const linkedBudgets=new Set((patient.trat||[]).filter(t=>t.vid&&ids?.has(String(t.vid))).map(t=>String(t.oid)));
+   for(const budget of patient.orcs||[]){
+    if(budget.archivedAt)continue;
+    const day=budgetDate(budget.data);
+    const inYear=validDate(day)&&dateOK(day,a,b);
+    const billed=linkedBudgets.has(String(budget.id))||(budget.itens||[]).some(item=>
+     [item.vid,item.paymentSaleId].some(id=>id&&ids?.has(String(id))));
+    counts.total++;
+    if(inYear)counts.year++;
+    if(billed)counts.totalBilled++;
+    if(inYear&&billed)counts.yearBilled++;
+   }
+  }
+  return counts;
+ }
+ function annualIndicators(sales,sources,a,b,ready){
+  const now=today();
+  const date=new Date(now+'T12:00:00Z');
+  date.setUTCDate(date.getUTCDate()+30);
+  const horizon=date.toISOString().slice(0,10);
+  const month=new Date(now+'T12:00:00Z');
+  month.setUTCDate(1);
+  const currentMonth=month.toISOString().slice(0,10);
+  month.setUTCMonth(month.getUTCMonth()-1);
+  const priorMonth=month.toISOString().slice(0,10);
+  month.setUTCMonth(month.getUTCMonth()+1,0);
+  const priorMonthEnd=month.toISOString().slice(0,10);
+  const amount=v=>Math.max(0,Math.round(n(v)*100));
+  const fee=p=>amount(typeof ovFeeTax==='function'?ovFeeTax(p):p.taxaValor);
+  const percent=(numerator,denominator)=>denominator>0?
+   (numerator/denominator).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:1}):'Indisponível';
+  const money=v=>v===null?'Indisponível':cash(v/100);
+  const sum=(list,fn)=>list.reduce((total,item)=>total+fn(item),0);
+  const counts=budgetMetrics(sales,a,b);
+  let open=0,overdue=0,incoming=0;
+  for(const sale of sales){
+   if(!validDate(sale.data)||sale.data>now)continue;
+   const paid=(sale.pg||[]).filter(p=>validDate(p.data)&&p.data<=now);
+   const paidIds=new Set(paid.filter(p=>p.id).map(p=>String(p.id)));
+   let remaining=Math.max(0,amount(sale.valor)-sum(paid,p=>amount(p.valor)));
+   open+=remaining;
+   const installments=(sale.plano||[]).filter(p=>validDate(p.venc)&&(!p.pgid||!paidIds.has(String(p.pgid))))
+    .sort((x,y)=>x.venc.localeCompare(y.venc));
+   for(const installment of installments){
+    const due=Math.min(remaining,amount(installment.valor));
+    remaining-=due;
+    if(installment.venc<now)overdue+=due;
+    else if(installment.venc<=horizon)incoming+=due;
+   }
+  }
+  let cashBalance=null,projection=null,netFlow=null,margin=null,monthChange=null,plannedRatio='Indisponível';
+  if(ready){
+   const expenses=sources.expenses.filter(e=>!e.voided_at);
+   const ledger=window.NexoCashModel.calculate({sales,commissions:db.cp||[],lab:sources.lab,
+    expenses,from:'0001-01-01',to:'9999-12-31'});
+   const receipts=sales.flatMap(sale=>sale.pg||[]);
+   const net=(from,to)=>{
+    const movements=sum(ledger.rows,row=>dateOK(row.date,from,to)?row.direction*row.cents:0);
+    return movements-sum(receipts,p=>dateOK(p.data,from,to)?fee(p):0);
+   };
+   cashBalance=net('0001-01-01',now);
+   const outgoing=sum(expenses,e=>!e.paid_at&&dateOK(e.planned_paid_at||e.due_date,now,horizon)?amount(e.amount):0);
+   projection=cashBalance+incoming-outgoing;
+   netFlow=net(a,b<now?b:now);
+   const received=sum(ledger.rows,row=>row.direction>0&&dateOK(row.date,a,b<now?b:now)?row.cents:0);
+   margin=percent(netFlow,received);
+   monthChange=net(currentMonth,now)-net(priorMonth,priorMonthEnd);
+   const planned=expenses.filter(e=>dateOK(e.planned_paid_at||e.due_date,a,b));
+   plannedRatio=percent(sum(planned,e=>dateOK(e.paid_at,a,b)&&e.paid_at<=now?amount(e.amount):0),
+    sum(planned,e=>amount(e.amount)));
+  }
+  return [
+   ['Orçamentos no ano',String(counts.year)],['Orçamentos do ano faturados',String(counts.yearBilled)],
+   ['Orçamentos no histórico',String(counts.total)],['Orçamentos faturados no histórico',String(counts.totalBilled)],
+   ['Saldo de caixa registrado hoje',money(cashBalance)],['Fluxo de caixa líquido do ano',money(netFlow)],
+   ['Saldo estimado em 30 dias',money(projection)],['Recebíveis vencidos hoje',money(overdue)],
+   ['Recebíveis vencidos (% do saldo em aberto)',percent(overdue,open)],
+   ['Margem líquida de caixa do ano',margin??'Indisponível'],
+   ['Despesas pagas vs. previstas no ano',plannedRatio],
+   ['Variação do fluxo líquido vs. mês anterior',money(monthChange)]
+  ];
+ }
  function rows(type,a,b){
   const accounting=salesForAccounting();
   const sales=accounting.filter(v=>dateOK(v.data,a,b));
@@ -359,14 +457,15 @@
     warnings=ledger.warnings.length;
    }
    const year=a.slice(0,4);
+   const indicators=annualIndicators(sales,sources,a,b,ready);
    const display=v=>v===null?'Indisponível':cash(v);
    return {heads:['Indicador','Total do ano'],items:[
     ['Vendas realizadas',cash(sold)],['Recebimentos de pacientes',cash(received)],
     ['Despesas gerais pagas',display(general)],['Marketing digital (incluído nas despesas gerais)',display(marketing)],['Laboratórios pagos',display(lab)],
     ['Dentistas pagos',display(dentists)],['Taxas de recebimento',cash(fees)],
-    ['Resultado financeiro operacional',display(result)]
-   ],dashboard:{year,sold,received,general,marketing,lab,dentists,fees,result},
-   summary:'Consolidado de '+year+'. Vendas são registradas pela data da venda; pagamentos e repasses pela data do pagamento. '+(ready?'Fontes financeiras carregadas. ':'O resultado será exibido quando as duas fontes de saídas forem carregadas. ')+(warnings?'Existem '+warnings+' alerta(s) de conciliação a conferir. ':'')+'Marketing digital já faz parte das despesas gerais. As despesas gerais seguem a competência de referência do módulo de caixa. Valores já vinculados a repasses e laboratório não são somados novamente. O resultado é operacional, não lucro contábil.'};
+    ['Resultado financeiro operacional',display(result)],...indicators
+   ],dashboard:{year,sold,received,general,marketing,lab,dentists,fees,result},indicators,
+   summary:'Consolidado de '+year+'. Vendas são registradas pela data da venda; pagamentos e repasses pela data do pagamento. '+(ready?'Fontes financeiras carregadas. ':'O resultado será exibido quando as duas fontes de saídas forem carregadas. ')+(warnings?'Existem '+warnings+' alerta(s) de conciliação a conferir. ':'')+'Marketing digital já faz parte das despesas gerais. As despesas gerais seguem a competência de referência do módulo de caixa. Valores já vinculados a repasses e laboratório não são somados novamente. O resultado é operacional, não lucro contábil. Orçamentos ativos são agrupados pela criação e faturados quando vinculados a uma venda válida. O saldo de caixa acumula movimentações registradas, sem saldo bancário de abertura. A projeção soma parcelas a receber com vencimento e desconta despesas gerais agendadas nos próximos 30 dias. A margem de caixa divide o fluxo líquido pelos recebimentos. A comparação mensal usa o mês atual até hoje e o mês anterior completo. Despesas pagas vs. previstas usa as contas cadastradas com vencimento ou pagamento planejado no ano.'};
   }
   if(type==='balancemonthly'){
    const sales=salesForAccounting();
@@ -660,7 +759,7 @@
     ${(isBalance(type)||type==='laboratory'||type==='labledger'||type==='labpayments'||type==='labcash'||type==='labhistory'||type==='labreconcile'||type==='labexpenses'||type==='cashflow'||type==='labmatching'||type==='labposting'||type==='cashverified'||type==='cashcomplete')?'<button type="button" class="ghost" id="nx-r-load-lab" style="flex:1 1 180px;min-height:44px;border-radius:10px">Atualizar dados financeiros</button>':''}
     <button type="button" class="ghost" id="nx-r-pdf" style="flex:1 1 180px;min-height:44px;border-radius:10px">Imprimir / salvar PDF</button>
    </div>
-  </div>${usesFinancialSources(type)&&ledgerStatus(balanceState())?`<p class="note" role="status">${safe(ledgerStatus(balanceState()))}</p>`:''}${type==='labposting'&&labPostedError?`<p class="note">${safe(labPostedError)}</p>`:''}${type==='labmatching'&&labMatchesError?`<p class="note">Erro: ${safe(labMatchesError)}</p>`:''}${type==='labexpenses'&&labExpenseError?`<p class="note">${safe(labExpenseError)}</p>`:''}${type==='labcash'&&labCashError?`<p class="note">${safe(labCashError)}</p>`:''}${type==='generalexpenses'?(window.NexoGeneralExpenses?.html()||'<div class="card">Carregando módulo de despesas.</div>'):type==='labpayments'?labPaymentHtml(a,b):`<div class="card"><h2>${safe(kinds[type])}</h2>${type==='balanceannual'&&report.dashboard?`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:16px 0">${[['Vendas do ano','sold'],['Recebimentos','received'],['Despesas gerais pagas','general'],['Marketing digital','marketing'],['Laboratórios pagos','lab'],['Dentistas pagos','dentists'],['Taxas','fees'],['Resultado operacional','result']].map(([label,key])=>`<div style="border:1px solid #e7eaf0;border-radius:14px;padding:16px;background:${key==='result'?'#fff6ed':'#fff'}"><div style="font-size:.85rem;color:#667085;margin-bottom:8px">${label}</div><strong style="font-size:clamp(1.15rem,3vw,1.55rem);overflow-wrap:anywhere;color:${key==='result'?'#b85c13':'#182230'}">${report.dashboard[key]===null?(balanceState().loading?'Carregando…':'Indisponível'):cash(report.dashboard[key])}</strong></div>`).join('')}</div>`:''}${type==='cashcomplete'&&report.dashboard?financeDashboard(report.dashboard):''}<p class="note">${safe(report.summary)}</p>${type==='balanceannual'?'':`<p class="note">${report.items.length} registro(s) · ${safe(a)} a ${safe(b)}</p>`}
+  </div>${usesFinancialSources(type)&&ledgerStatus(balanceState())?`<p class="note" role="status">${safe(ledgerStatus(balanceState()))}</p>`:''}${type==='labposting'&&labPostedError?`<p class="note">${safe(labPostedError)}</p>`:''}${type==='labmatching'&&labMatchesError?`<p class="note">Erro: ${safe(labMatchesError)}</p>`:''}${type==='labexpenses'&&labExpenseError?`<p class="note">${safe(labExpenseError)}</p>`:''}${type==='labcash'&&labCashError?`<p class="note">${safe(labCashError)}</p>`:''}${type==='generalexpenses'?(window.NexoGeneralExpenses?.html()||'<div class="card">Carregando módulo de despesas.</div>'):type==='labpayments'?labPaymentHtml(a,b):`<div class="card"><h2>${safe(kinds[type])}</h2>${type==='balanceannual'&&report.dashboard?`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:16px 0">${[['Vendas do ano','sold'],['Recebimentos','received'],['Despesas gerais pagas','general'],['Marketing digital','marketing'],['Laboratórios pagos','lab'],['Dentistas pagos','dentists'],['Taxas','fees'],['Resultado operacional','result']].map(([label,key])=>`<div style="border:1px solid #e7eaf0;border-radius:14px;padding:16px;background:${key==='result'?'#fff6ed':'#fff'}"><div style="font-size:.85rem;color:#667085;margin-bottom:8px">${label}</div><strong style="font-size:clamp(1.15rem,3vw,1.55rem);overflow-wrap:anywhere;color:${key==='result'?'#b85c13':'#182230'}">${report.dashboard[key]===null?(balanceState().loading?'Carregando…':'Indisponível'):cash(report.dashboard[key])}</strong></div>`).join('')}${report.indicators.map(([label,value])=>`<div style="border:1px solid #e7eaf0;border-radius:14px;padding:16px;background:#fff"><div style="font-size:.85rem;color:#667085;margin-bottom:8px">${safe(label)}</div><strong style="font-size:clamp(1.15rem,3vw,1.55rem);overflow-wrap:anywhere;color:#182230">${safe(value)}</strong></div>`).join('')}</div>`:''}${type==='cashcomplete'&&report.dashboard?financeDashboard(report.dashboard):''}<p class="note">${safe(report.summary)}</p>${type==='balanceannual'?'':`<p class="note">${report.items.length} registro(s) · ${safe(a)} a ${safe(b)}</p>`}
   ${type==='balanceannual'?'':`<div style="overflow:auto"><table class="nx-report-table" style="width:100%;border-collapse:collapse"><thead><tr>${report.heads.map(x=>`<th style="text-align:left;padding:10px;border-bottom:1px solid #ddd">${safe(x)}</th>`).join('')}</tr></thead><tbody>${report.items.map(r=>`<tr>${r.map(x=>`<td style="padding:9px;border-bottom:1px solid #eee">${safe(x)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${report.heads.length}" style="padding:14px">Nenhum registro encontrado.</td></tr>`}</tbody></table></div>`}${type==='labposting'&&labEventsClinic===window.OralCloud?.clinicId&&labMatchesClinic===window.OralCloud?.clinicId&&labPostedClinic===window.OralCloud?.clinicId?`<p class="note">Confira despesas manuais antes de registrar. O lançamento é somente no livro auxiliar; não altera o caixa geral.</p>${labEvents.filter(x=>x.kind!=='opening'&&dateOK(x.paid_at,a,b)&&!labPosted.some(z=>String(z.event_id)===String(x.id))&&labMatches[String(x.id)]?.status!=='manual').map(x=>`<button type="button" data-nx-post="${safe(x.id)}" style="margin:4px">Registrar ${safe(String(x.id).slice(0,8))} · ${safe(cash(x.amount))}</button>`).join('')}`:''}${type==='labmatching'&&labMatchesClinic===window.OralCloud?.clinicId?`<p class="note">Para vincular uma parcela a uma despesa manual existente, use o botão correspondente. Referências repetidas são bloqueadas no Supabase.</p>${labEvents.filter(x=>x.kind!=='opening'&&dateOK(x.paid_at,a,b)).map(x=>`<button type="button" data-nx-match="${safe(x.id)}" style="margin:4px">Conciliar ${safe(String(x.id).slice(0,8))} · ${safe(cash(x.amount))}</button>`).join('')}`:''}</div>`}`;
  };
  // Reavaliar relatórios já exibidos quando o administrador alterar o plano ou
