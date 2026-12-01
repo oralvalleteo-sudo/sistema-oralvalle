@@ -115,6 +115,28 @@ async function main() {
       user, access_token: 'synthetic', refresh_token: 'synthetic',
       expires_at: Math.floor(Date.now() / 1000) + 3600,
     })), user);
+    await context.addInitScript(() => {
+      // Exercise the app's device-unlock flow with an emulated WebAuthn PRF.
+      const rawId = Uint8Array.of(7, 8, 9).buffer;
+      const result = new Uint8Array(32).fill(23).buffer;
+      const extensions = () => ({ prf: { enabled: true, results: { first: result } } });
+      Object.defineProperty(navigator, 'credentials', { value: {
+        async create({ publicKey }) {
+          if (publicKey.authenticatorSelection.userVerification !== 'required' ||
+            publicKey.authenticatorSelection.authenticatorAttachment !== 'platform')
+            throw new Error('Device enrollment must require platform verification');
+          return { rawId, getClientExtensionResults: extensions };
+        },
+        async get({ publicKey }) {
+          if (publicKey.userVerification !== 'required' || !publicKey.extensions.prf.eval.first)
+            throw new Error('Device unlock must request verified PRF output');
+          const authenticatorData = new Uint8Array(37);
+          authenticatorData[32] = window.offlineTestUnverifiedDevice ? 1 : 5;
+          return { rawId, response: { authenticatorData: authenticatorData.buffer },
+            getClientExtensionResults: extensions };
+        },
+      } });
+    });
     await context.route('https://**/*', route => route.fulfill({ status: 204 }));
 
     const page = await context.newPage();
@@ -135,7 +157,7 @@ async function main() {
       console.error('Configuração offline:', await page.evaluate(() => offlineTestMessages));
       throw error;
     });
-    assert.match(secret, /^[a-f0-9]{32}$/);
+    assert.match(secret, /^\d{4}(?:-\d{4}){4}$/);
     await page.getByRole('button', { name: 'Ativar cópia offline' }).click();
     try { await page.locator('#nexoOfflineStatus').getByText(/sem alterações pendentes/).waitFor(); }
     catch (error) {
@@ -143,7 +165,15 @@ async function main() {
       throw error;
     }
 
+    await page.evaluate(() => { A.offlinedevice(document.createElement('button')); });
+    await page.locator('#nexoVaultCode').fill(secret.replaceAll('-', ''));
+    await page.getByRole('dialog').getByRole('button', { name: 'Desbloquear', exact: true }).click();
+    await page.getByText('Desbloqueio com o aparelho configurado.', { exact: true }).waitFor();
+
     await context.setOffline(true);
+    await page.locator('#nexoOfflineStatus').getByText(/Sem conexão/).waitFor();
+    assert.equal(await page.locator('.ov-content').first().isVisible(), true);
+    assert.equal(await page.locator('#cloudPassword').count(), 0);
     await page.evaluate(() => {
       db.p.push({
         id: 'offline-patient', nome: 'Paciente sintético offline', olog: [],
@@ -186,8 +216,11 @@ async function main() {
     await page.getByRole('button', { name: 'Desbloquear', exact: true }).click();
     await page.getByRole('alert').getByText(/Código offline inválido/).waitFor();
     await page.locator('#cloudEmail').fill(user.email);
-    await page.locator('#cloudPassword').fill(secret);
-    await page.getByRole('button', { name: 'Desbloquear', exact: true }).click();
+    await page.evaluate(() => { window.offlineTestUnverifiedDevice = true; });
+    await page.getByRole('button', { name: 'Usar Face ID, digital ou PIN' }).click();
+    await page.getByRole('alert').getByText(/Confirme a autenticação do aparelho/).waitFor();
+    await page.evaluate(() => { window.offlineTestUnverifiedDevice = false; });
+    await page.getByRole('button', { name: 'Usar Face ID, digital ou PIN' }).click();
     await page.locator('.ov-content').first().waitFor();
     assert.equal(await page.evaluate(() => db.p.find(p => p.id === 'offline-patient').evol[0].id), 'offline-record');
     assert.ok(await page.evaluate(() => OralCloudData.patientLoaded('offline-patient')));
@@ -231,7 +264,41 @@ async function main() {
     await page.getByText(/As permissões da clínica mudaram/).waitFor();
     assert.equal(await page.locator('.ov-content').count(), 0);
     assert.equal((await db.query('select count(*)::int n from private.offline_write_receipts')).rows[0].n, 1);
-    console.log('Abertura offline, código inválido, criptografia, seis grupos de dados, isolamento, replay, conflito e alteração de permissões verificados.');
+    await page.reload();
+    await page.locator('.ov-content').first().waitFor();
+    await page.evaluate(() => { A.offlineenable(); });
+    await page.getByRole('button', { name: 'Perdi meu código' }).click();
+    await page.getByText(/A cópia anterior ficará criptografada/).waitFor();
+    const newCode = await page.locator('#nexoVaultCode').inputValue();
+    assert.match(newCode, /^\d{4}(?:-\d{4}){4}$/);
+    assert.notEqual(newCode, secret);
+    await page.getByRole('button', { name: 'Ativar cópia offline' }).click();
+    await page.locator('#nexoOfflineStatus').getByText(/sem alterações pendentes/).waitFor();
+    const archive = await page.evaluate(async ({ email, clinic, newCode }) => {
+      const active = await NexoOfflineVault.open(email, clinic, newCode);
+      if (active.record.dirty || active.record.job) throw new Error('New copy inherited old pending changes');
+      active.close();
+      const database = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('nexodent-offline');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        return await new Promise((resolve, reject) => {
+          const request = database.transaction('clinics').objectStore('clinics')
+            .getAll(IDBKeyRange.bound('archive:', 'archive:\uffff'));
+          request.onsuccess = () => resolve(request.result.map(entry => ({
+            ciphertext: entry.record.ciphertext.byteLength,
+            previousDevice: Boolean(entry.device?.wrapped),
+          })));
+          request.onerror = () => reject(request.error);
+        });
+      } finally { database.close(); }
+    }, { email: user.email, clinic, newCode });
+    assert.equal(archive.length, 1);
+    assert.ok(archive[0].ciphertext > 0 && archive[0].previousDevice);
+    assert.equal((await db.query('select count(*)::int n from private.offline_write_receipts')).rows[0].n, 1);
+    console.log('Abertura offline, criptografia, isolamento, replay, conflito, permissões e substituição de código com cópia anterior preservada verificados.');
   } finally {
     await browser?.close();
     server.close();

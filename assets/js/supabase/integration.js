@@ -27,7 +27,8 @@
 
   function updateConnection() {
     let indicator = $('nexoOfflineStatus');
-    if (LOCKED || !vault) { indicator?.remove(); return; }
+    const offline = !navigator.onLine;
+    if (!offline && (LOCKED || !vault)) { indicator?.remove(); return; }
     if (!indicator) {
       indicator = document.createElement('aside');
       indicator.id = 'nexoOfflineStatus';
@@ -35,10 +36,11 @@
       indicator.style.cssText = 'position:fixed;bottom:max(8px,env(safe-area-inset-bottom));left:8px;z-index:60;padding:6px 10px;border-radius:8px;background:#263f49;color:white;font-size:12px';
       document.body.appendChild(indicator);
     }
-    const queued = localWrites || vault.record?.dirty || vault.record?.job;
-    const label = running ? 'Sincronizando' : !navigator.onLine ? 'Sem conexão'
+    const queued = localWrites || vault?.record?.dirty || vault?.record?.job;
+    const label = offline ? 'Sem conexão' : running ? 'Sincronizando'
       : offlineSession ? 'Sessão offline' : 'Conectado';
-    const message = label + (queued ? ' · alterações pendentes' : ' · sem alterações pendentes');
+    const message = !LOCKED && vault
+      ? label + (queued ? ' · alterações pendentes' : ' · sem alterações pendentes') : label;
     if (indicator.textContent !== message) indicator.textContent = message;
   }
 
@@ -48,9 +50,10 @@
       Math.max(0, vault.record.expires - Date.now()));
   }
 
-  async function unlockOffline(email, secret) {
+  async function unlockOffline(email, secret, device = false) {
     const clinicId = await NexoOfflineVault.clinic(email, configuredClinic());
-    const candidate = await NexoOfflineVault.open(email, clinicId, secret);
+    const candidate = await (device ? NexoOfflineVault.openWithDevice(email, clinicId)
+      : NexoOfflineVault.open(email, clinicId, secret));
     const record = candidate.record;
     if (record.expires <= Date.now() || record.issued > Date.now()) {
       candidate.close();
@@ -141,24 +144,40 @@
     updateConnection();
   }
 
-  function askOfflineCode(generated) {
+  const LOST_OFFLINE_CODE = Symbol();
+
+  function askOfflineCode(generated, { allowReplacement = false, replacing = false } = {}) {
     const dialog = document.createElement('dialog');
     dialog.style.maxWidth = 'min(440px, calc(100% - 32px))';
     dialog.innerHTML = `<form method="dialog">
       ${generated ? '<p>Guarde este código em um gerenciador de senhas. Você precisará dele para abrir a clínica sem internet.</p>' : ''}
+      ${replacing ? '<p>A cópia anterior ficará criptografada neste aparelho. Alterações que estavam pendentes nela só poderão ser recuperadas com o código antigo.</p>' : ''}
       <label for="nexoVaultCode">Código offline desta clínica</label>
       <input id="nexoVaultCode" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      ${generated ? '<button type="button" class="ghost" data-copy-offline-code>Copiar código</button><p role="status" data-copy-result></p>' : ''}
       <div class="row"><button value="unlock">${generated ? 'Ativar cópia offline' : 'Desbloquear'}</button>
+      ${allowReplacement ? '<button value="lost" class="ghost" formnovalidate>Perdi meu código</button>' : ''}
       <button value="cancel" class="ghost" formnovalidate>Cancelar</button></div></form>`;
     const input = dialog.querySelector('input');
     if (generated) {
       input.value = generated;
       input.readOnly = true;
+      dialog.querySelector('[data-copy-offline-code]').addEventListener('click', async () => {
+        const result = dialog.querySelector('[data-copy-result]');
+        try {
+          await navigator.clipboard.writeText(generated);
+          result.textContent = 'Código copiado.';
+        } catch (_) {
+          input.select();
+          result.textContent = 'Código selecionado. Copie pelo menu do aparelho.';
+        }
+      });
     } else input.type = 'password';
     document.body.appendChild(dialog);
     dialog.showModal();
     return new Promise(resolve => dialog.addEventListener('close', () => {
-      const code = dialog.returnValue === 'unlock' ? input.value.trim() : null;
+      const code = dialog.returnValue === 'unlock' ? input.value.trim()
+        : dialog.returnValue === 'lost' ? LOST_OFFLINE_CODE : null;
       dialog.remove();
       resolve(code);
     }, { once: true }));
@@ -181,18 +200,24 @@
     if (protocol !== 1) throw new Error('Protocolo de sincronização offline indisponível.');
     const existing = await NexoOfflineVault.exists(email, clinicId);
     if (clinicId !== OralCloud.clinicId || LOCKED || pending || running || syncBusy || membersPending) return;
-    const generated = existing ? null : NexoOfflineVault.code();
-    const secret = await askOfflineCode(generated);
+    let generated = existing ? null : NexoOfflineVault.code();
+    let secret = await askOfflineCode(generated, { allowReplacement: existing });
+    const replacing = secret === LOST_OFFLINE_CODE;
+    if (replacing) {
+      generated = NexoOfflineVault.code();
+      secret = await askOfflineCode(generated, { replacing: true });
+    }
     if (!secret) return;
     if (generated && secret !== generated) throw new Error('Confirme o código gerado pelo NexoDent.');
-    if (clinicId !== OralCloud.clinicId || LOCKED || pending || running || syncBusy || membersPending) return;
+    if (clinicId !== OralCloud.clinicId || OralCloud.session?.user?.id !== actor || LOCKED ||
+      pending || running || syncBusy || membersPending || !navigator.onLine) return;
     $('app').inert = true;
     stopSync();
     try {
       const members = await OralCloudData.members();
       const member = members.find(value => value.id === actor && value.active);
       if (!member) throw new Error('Sua conta não tem acesso ativo a esta clínica.');
-      if (existing) {
+      if (existing && !replacing) {
         const savedVault = await NexoOfflineVault.open(email, clinicId, secret.trim());
         const record = savedVault.record;
         const permissionsChanged = record.member.admin !== member.admin ||
@@ -222,8 +247,10 @@
         const raw = migrate(await OralCloudData.load({ full: true }));
         OralCloudData.prepareDefaults(raw);
         const issued = Date.now();
-        vault = await NexoOfflineVault.create(email, clinicId, secret.trim(), { member, issued, expires: issued + OFFLINE_LEASE,
-          base: OralCloudData.checkpoint(), data: OralCloudData.snapshot(raw), dirty: false, job: null });
+        const record = { member, issued, expires: issued + OFFLINE_LEASE,
+          base: OralCloudData.checkpoint(), data: OralCloudData.snapshot(raw), dirty: false, job: null };
+        vault = replacing ? await NexoOfflineVault.replaceLostCode(email, clinicId, secret, record)
+          : await NexoOfflineVault.create(email, clinicId, secret, record);
         db = raw;
       }
       OralCloud.bindActor(member.id);
@@ -677,7 +704,7 @@
     else if (mode === 'signup') body = `<h1>Criar conta</h1><p class="lk-t">Cadastre seu acesso. O administrador precisará autorizar sua entrada na clínica.</p>${warning}${legalNotice}<label for="cloudName">Nome completo</label><input id="cloudName" autocomplete="name" required>${email}<label for="cloudPassword">Senha (mínimo 6 caracteres)</label><input id="cloudPassword" type="password" autocomplete="new-password" minlength="6" required><label for="cloudRepeat">Repita a senha</label><input id="cloudRepeat" type="password" autocomplete="new-password" minlength="6" required><button type="submit">Cadastrar</button><button type="button" class="lk-link" data-cloud-back>Já tenho conta. Entrar</button>`;
     else if (mode === 'recover') body = `<h1>Redefinir senha</h1><p class="lk-t">Enviaremos um link para o e-mail cadastrado no Supabase.</p>${warning}${email}<button type="submit">Enviar link</button><button type="button" class="lk-link" data-cloud-back>Voltar</button>`;
     else if (mode === 'password') body = `<h1>Definir senha</h1>${warning}<label for="cloudPassword">Nova senha</label><input id="cloudPassword" type="password" autocomplete="new-password" minlength="6" required><label for="cloudRepeat">Repita a senha</label><input id="cloudRepeat" type="password" autocomplete="new-password" minlength="6" required><button type="submit">Salvar senha</button>`;
-    else if (mode === 'offline') body = `<h1>Desbloquear acesso offline</h1>${warning}${email}<label for="cloudPassword">Código offline</label><input id="cloudPassword" type="password" autocomplete="off" required><button type="submit">Desbloquear</button><button type="button" class="lk-link" data-cloud-back>Voltar</button>`;
+    else if (mode === 'offline') body = `<h1>Desbloquear acesso offline</h1>${warning}${email}<label for="cloudPassword">Código offline</label><input id="cloudPassword" type="password" autocomplete="off" required><button type="submit">Desbloquear</button>${window.NexoOfflineVault?.deviceAvailable() ? '<button type="button" class="lk-link" data-cloud-device>Usar Face ID, digital ou PIN</button>' : ''}<button type="button" class="lk-link" data-cloud-back>Voltar</button>`;
     else body = `<h1>Entrar</h1><p class="lk-t">Entre com seu acesso da clínica no Supabase.</p>${warning}${email}<label for="cloudPassword">Senha</label><input id="cloudPassword" type="password" autocomplete="current-password" required><label class="lk-chk"><input id="cloudKeep" type="checkbox"> Manter conectado neste aparelho</label><button type="submit">Entrar</button><button type="button" class="lk-link" data-cloud-signup>Criar conta</button><button type="button" class="lk-link" data-cloud-forgot>Esqueci a senha</button><button type="button" class="lk-link" data-cloud-offline>Acesso offline</button>`;
     lock.innerHTML = `<div class="lk-box"><div class="lk-brand"><strong>${esc(clinic.marca)}</strong><span>${esc(clinic.sub)}</span></div><form>${body}</form>${legalLinks}</div>`;
     // Controle visual de senha: não interfere na autenticação nem no valor digitado.
@@ -712,6 +739,23 @@
     });
     lock.querySelector('[data-cloud-offline]')?.addEventListener('click', () => cloudLock('offline'));
     lock.querySelector('[data-cloud-forgot]')?.addEventListener('click', () => cloudLock('recover'));
+    lock.querySelector('[data-cloud-device]')?.addEventListener('click', async event => {
+      const email = $('cloudEmail');
+      if (!email.reportValidity()) return;
+      const button = event.currentTarget;
+      const form = button.form;
+      for (const control of form.elements) control.disabled = true;
+      try {
+        await unlockOffline(email.value.trim(), null, true);
+      } catch (error) {
+        if (!lock.isConnected || !LOCKED) return;
+        const value = email.value;
+        cloudLock('offline', error.name === 'NotAllowedError'
+          ? 'Desbloqueio cancelado ou indisponível. Tente novamente ou use o código offline.'
+          : error.message);
+        $('cloudEmail').value = value;
+      }
+    });
     lock.querySelector('form').onsubmit = async event => {
       event.preventDefault();
       const button = lock.querySelector('[type="submit"]');
@@ -748,6 +792,7 @@
       } catch (error) { cloudLock(error.clinicLoad ? 'load' : mode === 'load' ? 'login' : mode, explain(error)); }
     };
     (lock.querySelector('input') || lock.querySelector('[type="submit"]'))?.focus();
+    updateConnection();
   }
 
   function explain(error) {
@@ -820,9 +865,26 @@
 
   acHtml = function () {
     if (!ME) return '';
-    return `<section class="card"><h2>Meu acesso</h2><p>Conectado como <strong>${esc(ME.nome)}</strong> (${esc(ME.login)}).</p><p class="note">Dados compartilhados no Supabase. Novas contas são criadas na tela de cadastro e aprovadas pelo administrador em Configurações → Acessos, onde também são ajustadas as permissões.</p><button class="ghost" data-act="logout">Sair do sistema</button>${!vault ? ' <button class="ghost" data-act="offlineenable">Configurar ou abrir cópia offline</button>' : ' <button class="ghost" data-act="offlinedisable">Fechar cópia offline</button>'}<h2 style="margin-top:18px">Alterar minha senha</h2><label for="acp0">Senha atual</label><input id="acp0" type="password" autocomplete="current-password"><label for="acp1">Nova senha</label><input id="acp1" type="password" autocomplete="new-password"><label for="acp2">Repita a nova senha</label><input id="acp2" type="password" autocomplete="new-password"><button data-act="acpw" style="margin-top:12px">Alterar senha</button></section>`;
+    return `<section class="card"><h2>Meu acesso</h2><p>Conectado como <strong>${esc(ME.nome)}</strong> (${esc(ME.login)}).</p><p class="note">Dados compartilhados no Supabase. Novas contas são criadas na tela de cadastro e aprovadas pelo administrador em Configurações → Acessos, onde também são ajustadas as permissões.</p><button class="ghost" data-act="logout">Sair do sistema</button>${!vault ? ' <button class="ghost" data-act="offlineenable">Configurar ou abrir cópia offline</button>' : ' <button class="ghost" data-act="offlinedisable">Fechar cópia offline</button>' + (navigator.onLine && !offlineSession && window.NexoOfflineVault?.deviceAvailable() ? ' <button class="ghost" data-act="offlinedevice">Configurar Face ID, digital ou PIN</button>' : '')}<h2 style="margin-top:18px">Alterar minha senha</h2><label for="acp0">Senha atual</label><input id="acp0" type="password" autocomplete="current-password"><label for="acp1">Nova senha</label><input id="acp1" type="password" autocomplete="new-password"><label for="acp2">Repita a nova senha</label><input id="acp2" type="password" autocomplete="new-password"><button data-act="acpw" style="margin-top:12px">Alterar senha</button></section>`;
   };
   A.offlineenable = () => enableOffline().catch(error => localToast(error.message, 6000));
+  A.offlinedevice = async button => {
+    if (!vault || LOCKED || offlineSession || !navigator.onLine || !OralCloud.session?.user?.email) return;
+    const email = OralCloud.session.user.email;
+    const actor = OralCloud.session.user.id;
+    const clinic = OralCloud.clinicId;
+    button.disabled = true;
+    try {
+      const secret = await askOfflineCode();
+      if (!secret || LOCKED || !vault || OralCloud.clinicId !== clinic || OralCloud.session?.user?.id !== actor) return;
+      await NexoOfflineVault.enableDevice(email, clinic, secret, actor);
+      localToast('Desbloqueio com o aparelho configurado.', 4500);
+    } catch (error) {
+      localToast(error.name === 'NotAllowedError'
+        ? 'Configuração cancelada ou indisponível. O código offline continua disponível.'
+        : error.message, 6000);
+    } finally { button.disabled = false; }
+  };
   A.offlinedisable = async () => {
     try {
       await localWrite;
