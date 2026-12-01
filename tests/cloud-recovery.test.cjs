@@ -90,7 +90,7 @@ test('a failed clinic load keeps the app locked and retries reads without anothe
     },
     $: name => elements.get(name), toast() {}, pmCardHtml() {}, bkHtml() {},
     clearTimeout() {}, setTimeout() { return 1; }, idleT: null, topCl: () => ({ marca: 'Synthetic', sub: '' }),
-    esc: text => text, URLSearchParams, location: { hash: '', search: '' }, window: { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} },
+    esc: text => text, URLSearchParams, navigator: { onLine: true }, location: { hash: '', search: '' }, window: { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} },
     CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
     A: {}, AUTH: { users: [] }, lastSaved: null, LOCKED: true, db: { initial: true }, migrate: value => value,
     unlock() { context.LOCKED = false; calls.push('unlock'); },
