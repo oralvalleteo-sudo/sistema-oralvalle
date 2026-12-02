@@ -27,8 +27,8 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 // O shell contém apenas arquivos públicos. Respostas clínicas nunca entram no Cache Storage.
-const STATIC_CACHE = 'nexodent-public-static-450';
-const SHELL_CACHE = 'nexodent-public-shell-450';
+const STATIC_CACHE = 'nexodent-public-static-451';
+const SHELL_CACHE = 'nexodent-public-shell-451';
 const publicPath = /^(?:assets\/|legal\/)[a-zA-Z0-9_./-]+\.(?:js|css|woff2?|png|webp|svg|ico|mp3|wav)$|^(?:favicon[^/]*|apple-touch-icon\.png|icon-(?:192|512)\.png|manifest\.webmanifest)$/;
 function shellAsset(value, base) {
   const url = new URL(value, base);
