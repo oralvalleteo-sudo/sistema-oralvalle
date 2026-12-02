@@ -118,7 +118,7 @@ if(writable&&!r.linked){
  action.onclick=()=>openEvolution(i-(linkedRecords[selected]||[]).length,r.procedureName||label?.[1]||r.tool);
  item.append(action);
 }
-$('entries').append(item)});$('notes').value=selectionActive?(notes[selected]||''):'';$('history').replaceChildren();history.slice(-8).reverse().forEach(h=>{let p=document.createElement('p');p.textContent=h;$('history').append(p)})}function log(msg){history.push(new Date().toLocaleString('pt-BR')+' — '+msg);if(history.length>200)history.shift()}tools.forEach(([id,label,color])=>{let b=document.createElement('button');b.className='tool';b.dataset.tool=id;b.innerHTML=`<span class="swatch" style="background:${color}"></span><span>${label}</span>`;b.onclick=()=>{tool=id;applyProcedure()};$('tools').append(b)});
+$('entries').append(item)});$('notes').value=selectionActive?(notes[selected]||''):'';$('history').replaceChildren();history.slice(-8).reverse().forEach(h=>{let p=document.createElement('p');p.textContent=h;$('history').append(p)})}function log(msg){history.push(new Date().toLocaleString('pt-BR')+' — '+msg);if(history.length>200)history.shift()}tools.forEach(([id,label,color])=>{let b=document.createElement('button');b.className='tool';b.dataset.tool=id;b.innerHTML=`<span class="swatch" style="background:${color}"></span><span>${label}</span>`;b.onclick=()=>applyProcedure(id);$('tools').append(b)});
 function currentRestoration() {
  const record = selectionActive ? records[selected]?.at(-1) : undefined;
  return record?.tool === 'restauracao' ? record : undefined;
@@ -171,7 +171,25 @@ function openEvolution(index,label){
  if(writable&&selectionActive)window.parent.postMessage({type:'nexodent:odontograma:evolution',tooth:selected,index,label},location.origin);
 }
 $('evolveTooth').onclick=()=>openEvolution();
-function applyProcedure(){if(!selectionActive){notify('Selecione um dente antes de aplicar um procedimento');return}snapshot();(records[selected]??=[]).push({tool,surface:[...selectedSurfaces].join(', '),status:$('status').value});log('Aplicou '+tools.find(t=>t[0]===tool)[1]+' ao dente '+selected);persist();render();notify('Dente '+selected+' atualizado automaticamente')}$('saveNotes').onclick=()=>{if(!selectionActive){notify('Selecione um dente antes de salvar');return}snapshot();notes[selected]=$('notes').value;log('Salvou observação do dente '+selected);persist();render();notify('Observação salva')};$('clearSelection').onclick=()=>{if(!selectionActive){notify('Selecione um dente para remover os tratamentos');return}if(!(records[selected]||[]).length){notify((linkedRecords[selected]||[]).length?'Altere os procedimentos vinculados no orçamento ou na Evolução.':'Este dente não possui marcações manuais');return}if(!window.confirm('Remover todas as marcações do dente '+selected+'? Esta ação não apaga evoluções clínicas finalizadas.'))return;snapshot();delete records[selected];selectedSurfaces.clear();log('Removeu todas as marcações do dente '+selected);persist();render();notify('Tratamentos removidos do dente '+selected)};function restore(from,to){if(!from.length)return;to.push(JSON.stringify({records,notes,history}));let s=JSON.parse(from.pop());records=s.records;notes=s.notes;history=s.history;persist();render()}function switchDentition(nextMode){
+function applyProcedure(procedure) {
+ if (!selectionActive) {
+  notify('Selecione um dente antes de aplicar um procedimento');
+  return;
+ }
+ const label = tools.find(([id]) => id === procedure)[1];
+ if (records[selected]?.some(record => record.tool === procedure)) {
+  notify('Procedimento já registrado neste dente: '+label);
+  return;
+ }
+ tool = procedure;
+ snapshot();
+ (records[selected] ??= []).push({tool, surface:[...selectedSurfaces].join(', '), status:$('status').value});
+ log('Aplicou '+label+' ao dente '+selected);
+ persist();
+ render();
+ notify('Dente '+selected+' atualizado automaticamente');
+}
+$('saveNotes').onclick=()=>{if(!selectionActive){notify('Selecione um dente antes de salvar');return}snapshot();notes[selected]=$('notes').value;log('Salvou observação do dente '+selected);persist();render();notify('Observação salva')};$('clearSelection').onclick=()=>{if(!selectionActive){notify('Selecione um dente para remover os tratamentos');return}if(!(records[selected]||[]).length){notify((linkedRecords[selected]||[]).length?'Altere os procedimentos vinculados no orçamento ou na Evolução.':'Este dente não possui marcações manuais');return}if(!window.confirm('Remover todas as marcações do dente '+selected+'? Esta ação não apaga evoluções clínicas finalizadas.'))return;snapshot();delete records[selected];selectedSurfaces.clear();log('Removeu todas as marcações do dente '+selected);persist();render();notify('Tratamentos removidos do dente '+selected)};function restore(from,to){if(!from.length)return;to.push(JSON.stringify({records,notes,history}));let s=JSON.parse(from.pop());records=s.records;notes=s.notes;history=s.history;persist();render()}function switchDentition(nextMode){
  mode=nextMode;selectionActive=false;selectedSurfaces.clear();
  if(embedded)window.parent.postMessage({type:'nexodent:odontograma:select',tooth:''},location.origin);
  render();
