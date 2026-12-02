@@ -381,7 +381,17 @@ const A={
     const evolution=p?.evol?.find(item=>item.id===d.id);
     if(!evolution||evolution.maintenanceCancellation)return;
     if(!isOrthoMaintenance(evolution)){
-      arm(d.id,()=>{p.evol=p.evol.filter(x=>x.id!==d.id);save();render()});
+      arm(d.id,()=>{
+        p.evol=p.evol.filter(x=>x.id!==d.id);
+        for(const records of Object.values(p.odo?.__nexoVisual?.records||{})){
+          for(const record of records){
+            if(record.evolutionId!==d.id)continue;
+            delete record.evolutionId;
+            record.status='a_realizar';
+          }
+        }
+        save();render();
+      });
       return;
     }
     if(!ME?.admin){toast('Somente administradores podem cancelar manutenções.');return;}
@@ -496,16 +506,19 @@ const A={
     if(!p)return;
     const o=(p.orcs||[]).find(x=>String(x.id)===String(d.o));if(!o||o.archivedAt)return;
     arm('orc:'+o.id,()=>{
-      const vinculados=(p.trat||[]).filter(t=>String(t.oid)===String(o.id));
+      const treatmentIds=new Set((o.itens||[]).map(item=>item.tid).filter(Boolean).map(String));
+      const vinculados=(p.trat||[]).filter(t=>String(t.oid)===String(o.id)||(!t.oid&&treatmentIds.has(String(t.id))));
       const hasFinancial=(o.itens||[]).some(i=>i.vid||i.paymentSaleId)||vinculados.some(t=>t.vid);
       const message=hasFinancial
         ? 'Retirar este orçamento da lista? Vendas, recebimentos, taxas, comissões e saldos vinculados sairão dos totais. O histórico ficará em Arquivados e poderá ser restaurado.'
-        : 'Excluir definitivamente este orçamento e sua proposta financeira? Os tratamentos vinculados serão mantidos, mas sem vínculo com a proposta.';
+        : 'Excluir definitivamente este orçamento e sua proposta financeira? Os tratamentos não concluídos vinculados também serão excluídos. Os concluídos ficam no prontuário.';
       if(!confirm(message))return;
       if(hasFinancial){
         o.archivedAt=new Date().toISOString();
       }else{
-        vinculados.forEach(t=>{t.oid=null;t.oiid=null});
+        const excluir=new Set(vinculados.filter(t=>t.status!=='Concluído'));
+        if(excluir.size)p.trat=p.trat.filter(t=>!excluir.has(t));
+        vinculados.filter(t=>!excluir.has(t)).forEach(t=>{t.oid=null;t.oiid=null});
         p.orcs=p.orcs.filter(x=>String(x.id)!==String(o.id));
       }
       if(view.orcOpen)delete view.orcOpen[o.id];
