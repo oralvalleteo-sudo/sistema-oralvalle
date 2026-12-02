@@ -193,12 +193,12 @@ $('saveNotes').onclick=()=>{if(!selectionActive){notify('Selecione um dente ante
  if(!selectionActive){notify('Selecione um dente para remover os tratamentos');return}
  if(embedded&&!writable)return;
  if(!toothRecords(selected).length){notify('Este dente não possui tratamentos marcados');return}
- if(!window.confirm('Remover todos os tratamentos do dente '+selected+' no odontograma? As evoluções clínicas, os valores e os outros dentes dos tratamentos vinculados serão preservados.'))return;
- selectedSurfaces.clear();
  if(embedded){
   window.parent.postMessage({type:'nexodent:odontograma:clear-tooth',tooth:selected},location.origin);
   return;
  }
+ if(!window.confirm('Remover todos os tratamentos do dente '+selected+' no odontograma?'))return;
+ selectedSurfaces.clear();
  snapshot();
  delete records[selected];
  log('Removeu as marcações do dente '+selected);
