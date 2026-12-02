@@ -262,6 +262,36 @@ function vdCard(x,snapshot){
   ${!snapshot&&sd>0?`<div data-rcv-row style="margin-top:8px"><div class="row"><input data-rcv="${esc(x.id)}" inputmode="decimal" value="${sd.toFixed(2)}" aria-label="Valor recebido"><select data-rcvf="${esc(x.id)}" aria-label="Forma de pagamento">${ovFeeOptions()}</select><button class="sm" data-act="rcv" data-id="${esc(x.id)}">Receber</button></div><p class="note" role="status" data-rcv-fee style="margin:4px 0 0">${esc(ovFeeReceiptPreview('Pix',sd))}</p></div>`:''}
   ${snapshot?'':`<button class="danger sm" data-act="rmvd" data-id="${esc(x.id)}" style="margin-top:8px">${delArm===x.id?'Toque de novo para excluir':'Excluir venda'}</button>`}</div>`;
 }
+function salesMonthSelector(period,today){
+  const [year,month]=period.split('-').map(Number);
+  const currentYear=Number(today.slice(0,4));
+  const currentMonth=Number(today.slice(5,7));
+  let firstYear=Math.min(year,currentYear-1);
+  for(const sale of db.vd||[]){
+    for(const date of [sale.data,...(sale.pg||[]).map(receipt=>receipt.data)]){
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))continue;
+      const recordedYear=Number(date.slice(0,4));
+      if(recordedYear>0)firstYear=Math.min(firstYear,recordedYear);
+    }
+  }
+  const format=new Intl.DateTimeFormat('pt-BR',{month:'long',timeZone:'UTC'});
+  const months=Array.from({length:12},(_,index)=>{
+    const value=String(index+1).padStart(2,'0');
+    const label=format.format(new Date(Date.UTC(2000,index,1)));
+    return `<option value="${value}"${index+1===month?' selected':''}${year===currentYear&&index+1>currentMonth?' disabled':''}>${label}</option>`;
+  }).join('');
+  const years=Array.from({length:currentYear-firstYear+1},(_,index)=>{
+    const value=currentYear-index;
+    return `<option value="${value}"${value===year?' selected':''}>${value}</option>`;
+  }).join('');
+  return `<section class="card" data-ro-ok style="margin:0 0 12px" aria-labelledby="sales-period-title">
+    <h3 id="sales-period-title" style="margin:0 0 8px">Mês de referência</h3>
+    <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;max-width:360px">
+      <div><label for="sales-month" style="margin-top:0">Mês</label><select id="sales-month">${months}</select></div>
+      <div><label for="sales-year" style="margin-top:0">Ano</label><select id="sales-year">${years}</select></div>
+    </div>
+  </section>`;
+}
 function vdHtml(){
   const {today:t,month:m,todaySales:dia,monthly:mes,payments,pending,historical}=salesPeriod(), sv=view.sv||'dia';
   let pre={};
@@ -270,7 +300,7 @@ function vdHtml(){
   const aRec=pending.reduce((total,item)=>total+item.balance,0);
   const taxasMes=payments.reduce((total,{p})=>total+ovFeeTax(p),0);
   const feesToReview=payments.filter(({p})=>ovFeeNeedsReview(p)).length;
-  let h=`<div class="card" data-ro-ok style="margin:0 0 12px"><label for="sales-month">Mês de referência</label><input id="sales-month" type="month" max="${t.slice(0,7)}" value="${esc(m)}"></div>`+
+  let h=salesMonthSelector(m,t)+
     '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px">'+ovFinCard('Vendas de hoje',sum(dia,'valor'),dia.length+' atendimento(s)','today')+ovFinCard('Vendas do mês',sum(mes,'valor'),mes.length+' atendimento(s)','month')+ovFinCard('Recebido no mês',recMes,'','received')+ovFinCard(historical?'A receber no fim do mês':'A receber de pacientes',aRec,'','pending')+ovFinCard('Comissões do mês',sum(mes,'rep'),'','commission')+ovFinCard('Sobra após comissões (mês)',sum(mes,'valor')-sum(mes,'rep'),'','net')+'</div>';
   h+=`<div class="card" style="margin:10px 0"><b>Taxas da operadora no mês: ${brl(taxasMes)}</b><br><b>Recebimento líquido do mês: ${brl(r2(recMes-taxasMes))}</b><p class="note" style="margin:4px 0 0">Recebido bruto menos taxas registradas.</p>
     ${feesToReview?`<p class="note">${feesToReview} recebimento(s) de Pix ou cartão com taxa zero ou sem taxa confirmada.</p>`:''}

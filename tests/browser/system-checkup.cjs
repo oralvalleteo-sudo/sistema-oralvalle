@@ -256,7 +256,8 @@ await page.locator('#vfm').selectOption('Crédito 2x');
 await page.locator('#ovFeeOverride').fill('4');
 await page.locator('#vdt').fill('2025-09-18');
 await page.getByRole('button',{name:'Dar baixa e lançar venda'}).click();
-await page.locator('#sales-month').fill('2025-09');
+await page.locator('#sales-year').selectOption('2025');
+await page.locator('#sales-month').selectOption('09');
 await page.getByText('Taxas da operadora no mês: R$ 5,40').waitFor();
 await page.getByText('Recebimento líquido do mês: R$ 129,60').waitFor();
 await page.getByText('Conferência mensal de comissões',{exact:true}).click();
@@ -291,7 +292,8 @@ for(const [method,expected] of [['Pix','1,50'],['Débito','2,00'],['Crédito à 
  await page.getByRole('button',{name:'Dar baixa e lançar venda'}).click();
  await page.waitForFunction(proc=>db.vd.some(sale=>sale.proc===proc&&sale.data==='2025-10-18'&&sale.pg[0]?.valor===100),'Taxa teste '+method);
 }
-await page.locator('#sales-month').fill('2025-10');
+await page.locator('#sales-year').selectOption('2025');
+await page.locator('#sales-month').selectOption('10');
 await page.getByText('Taxas da operadora no mês: R$ 6,75').waitFor();
 await page.getByRole('button',{name:'Conferir taxas dos recebimentos'}).click();
 const confirmFee=dialog=>dialog.accept(dialog.type()==='prompt'?'2,50':undefined);
@@ -355,7 +357,8 @@ assert.equal(mix.reduce((sum,receipt)=>sum+Math.round(receipt.taxaValor*100),0),
 const grouped=await page.evaluate(()=>ovBudgetReceiptGroups(db.vd.flatMap(v=>(v.pg||[]).filter(p=>p.data==='2025-10-19').map(p=>({v,p})))).map(({method,gross,indices})=>[method,gross,indices.length]));
 assert.deepEqual(grouped,[['Pix',400,2],['Crédito 2x',1000,3]]);
 await menu.locator('[data-t="vd"]').first().click();
-await page.locator('#sales-month').fill('2025-10');
+await page.locator('#sales-year').selectOption('2025');
+await page.locator('#sales-month').selectOption('10');
 await page.getByRole('button',{name:'Conferir taxas dos recebimentos'}).click();
 const receiptReport=page.locator('#ov-fin-detail-dialog');
 assert.match(await receiptReport.locator('tbody > tr').filter({hasText:'Orçamento · total por forma'}).allTextContents().then(rows=>rows.join(' ')),/Pix.*400,00.*Crédito 2x.*1\.000,00/);
@@ -380,7 +383,8 @@ const fullPaid=await db.query("select dados from receipts where kind='object' an
 assert.deepEqual(fullPaid.rows.map(({dados})=>[dados.forma,dados.valor,dados.taxaValor]),[['Débito',120,2.4],['Débito',180,3.6]]);
 assert.equal(await fullBudget.getByText('Quitar saldo em uma única forma').count(),0);
 await menu.locator('[data-t="vd"]').first().click();
-await page.locator('#sales-month').fill('2025-10');
+await page.locator('#sales-year').selectOption('2025');
+await page.locator('#sales-month').selectOption('10');
 await page.getByText('Taxas da operadora no mês: R$ 60,80').waitFor();
 await page.getByRole('button',{name:'Conferir taxas dos recebimentos'}).click();
 await receiptReport.getByText('2 lançamentos por procedimento').last().click();

@@ -160,9 +160,14 @@ document.addEventListener('change',e=>{
     save();
     return;
   }
-  if(t.id==='sales-month'){
-    if(!t.validity.valid||!t.value){t.value=view.salesMonth||tdy().slice(0,7);return}
-    view.salesMonth=t.value;view.sv='mes';view.vPage=0;render();return;
+  if(t.id==='sales-month'||t.id==='sales-year'){
+    const field=t.id;
+    const year=$('sales-year').value,month=$('sales-month').value;
+    const requested=year+'-'+month,current=tdy().slice(0,7);
+    view.salesMonth=requested>current?current:requested;
+    view.sv='mes';view.vPage=0;render();
+    $(field)?.focus({preventScroll:true});
+    return;
   }
   if(t.dataset&&t.dataset.dup==='1'&&cur()){t.value=cur()[t.dataset.k]||'';t.dataset.dup='';t.style.borderColor='';toast('Valor duplicado desfeito. Mantido o dado original.',3000);return}
   if(t.dataset&&(t.dataset.k||t.dataset.a||t.dataset.c||t.dataset.tr)&&cur()){save();toastSaved('✓ Alterações salvas')}
