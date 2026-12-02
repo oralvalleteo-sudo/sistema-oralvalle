@@ -4,15 +4,23 @@ function stat(l,v,n){return `<div class="card" style="margin:0"><div class="note
 function ovFinCard(label,value,sub,type){
   return `<button type="button" data-act="ovFinDetail" data-t="${type}" aria-haspopup="dialog" title="Ver detalhes: ${esc(label)}" class="card" style="margin:0;display:block;text-align:left;width:100%;color:inherit;font:inherit;cursor:pointer"><span class="note" style="display:block;margin:0">${esc(label)} ↗</span><strong style="font-size:20px">${brl(value)}</strong>${sub?`<span class="note" style="display:block;margin:0">${esc(sub)}</span>`:''}</button>`;
 }
+function salesReferenceDate(sale) {
+  // Os lançamentos financeiros do orçamento nascem com o primeiro recebimento.
+  // A data de uma venda avulsa e as datas de execução clínica são independentes.
+  if(typeof sale.clinicalPending!=='boolean')return sale.data;
+  const dates=(sale.pg||[]).map(receipt=>receipt.data).filter(date=>typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date));
+  return dates.sort()[0]||sale.data;
+}
 function salesPeriod() {
   const today=tdy(), current=today.slice(0,7), month=view.salesMonth||current;
   const all=salesForAccounting();
-  const monthly=all.filter(v=>String(v.data||'').slice(0,7)===month);
-  const todaySales=all.filter(v=>v.data===today);
+  const monthly=all.filter(v=>String(salesReferenceDate(v)||'').slice(0,7)===month);
+  const todaySales=all.filter(v=>salesReferenceDate(v)===today);
   const payments=all.flatMap(v=>(v.pg||[]).filter(p=>String(p.data||'').slice(0,7)===month).map(p=>({v,p})));
   const historical=month<current;
   const pending=all.flatMap(v=>{
-    if(historical&&(!v.data||v.data.slice(0,7)>month))return [];
+    const date=salesReferenceDate(v);
+    if(historical&&(!date||date.slice(0,7)>month))return [];
     const paid=historical?(v.pg||[]).filter(p=>p.data&&p.data.slice(0,7)<=month).reduce((sum,p)=>sum+num(p.valor),0):recebido(v);
     const balance=historical?Math.max(0,r2(num(v.valor)-paid)):saldoV(v);
     return balance>0?[{v,paid,balance}]:[];
@@ -54,17 +62,17 @@ function ovFinDetail(type){
   const reportRows=items.map(item=>{
     const v=kind==='payment'||kind==='pending'?item.v:item;
     if(kind==='payment')return [fd(item.p.data),pName(v.pid),v.proc||'Atendimento',item.p.forma||'—',brl(item.p.valor),brl(ovFeeTax(item.p)),brl(ovFeeNet(item.p))];
-    if(kind==='pending')return [fd(v.data),pName(v.pid),v.proc||'Atendimento',brl(item.paid),brl(item.balance)];
-    if(kind==='commission')return [fd(v.data),pName(v.pid),dName(v.dt),v.proc||'Atendimento',brl(v.rep)];
-    if(kind==='net')return [fd(v.data),pName(v.pid),brl(v.valor),brl(v.rep),brl(num(v.valor)-num(v.rep))];
-    return [fd(v.data),pName(v.pid),v.proc||'Atendimento',brl(v.valor)];
+    if(kind==='pending')return [fd(salesReferenceDate(v)),pName(v.pid),v.proc||'Atendimento',brl(item.paid),brl(item.balance)];
+    if(kind==='commission')return [fd(salesReferenceDate(v)),pName(v.pid),dName(v.dt),v.proc||'Atendimento',brl(v.rep)];
+    if(kind==='net')return [fd(salesReferenceDate(v)),pName(v.pid),brl(v.valor),brl(v.rep),brl(num(v.valor)-num(v.rep))];
+    return [fd(salesReferenceDate(v)),pName(v.pid),v.proc||'Atendimento',brl(v.valor)];
   });
   const canEditFees=kind==='payment'&&ME?.admin;
   const cells=row=>row.map((value,i)=>`<td data-label="${esc(headers[i])}">${esc(value)}</td>`).join('');
   const rows=reportRows.map((row,index)=>{
     const payment=canEditFees?payments[index]:null;
     const action=payment&&ovFeeApplies(payment.p.forma)?`<button type="button" class="ghost sm" data-act="ovFeeEdit" data-id="${esc(payment.v.id)}" data-pg="${esc(payment.p.id)}">Corrigir taxa</button>`:'';
-    return `<tr>${cells(row)}${canEditFees?`<td>${payment?`<button type="button" class="ghost sm" data-act="ovPaymentMethodEdit" data-id="${esc(payment.v.id)}" data-pg="${esc(payment.p.id)}">Corrigir forma</button> `:''}${action}</td>`:''}</tr>`;
+    return `<tr>${cells(row)}${canEditFees?`<td>${payment?`<button type="button" class="ghost sm" data-act="ovPaymentMethodEdit" data-id="${esc(payment.v.id)}" data-pg="${esc(payment.p.id)}">Corrigir forma ou data</button> `:''}${action}</td>`:''}</tr>`;
   });
   let exportRows=reportRows;
   let visibleRows=rows;
@@ -110,13 +118,14 @@ function ovEditReceiptMethod(saleId,receiptId,wholeGroup=false){
   dialog.className='ov-fin-detail-dialog';
   dialog.innerHTML=`<form><h2 id="ov-payment-method-title">Corrigir forma do recebimento</h2>
     <p>${esc(pName(sale.pid))} · ${esc(fd(receipt.data))} · ${brl(gross)}${wholeGroup?` · ${parts.length} lançamentos por procedimento`:''}</p>
+    <label>Data do recebimento<input name="date" type="date" required max="${tdy()}" value="${esc(receipt.data||'')}"></label>
     <label>Forma de pagamento<select name="first" required><option value="">Selecione</option>${ovFeeOptions(ovFeeMethod(receipt.forma))}</select></label>
     ${linked?'':`<details><summary>Dividir em duas formas</summary>
       <label>Valor na segunda forma (R$)<input name="split" inputmode="decimal" placeholder="0,00"></label>
       <label>Segunda forma<select name="second">${ovFeeOptions('Crédito à vista')}</select></label>
     </details>`}
     <label>Taxa efetiva (%) <input name="rate" type="number" min="0" max="100" step="0.01" placeholder="Opcional"></label>
-    <p class="note">A correção mantém a data e o total pago. Ao trocar a forma, a taxa configurada é aplicada ao recebimento e ao total do mês.</p>
+    <p class="note">A data define o mês do recebimento. Ao trocar a forma, a taxa configurada é aplicada ao recebimento.</p>
     <p data-fee-preview aria-live="polite"></p><p role="alert" class="note"></p><button type="submit">Salvar correção</button> <button type="button" class="ghost" data-cancel>Cancelar</button></form>`;
   const form=dialog.querySelector('form'), feedback=form.querySelector('[role="alert"]');
   form.querySelector('[data-cancel]').onclick=()=>dialog.close();
@@ -130,14 +139,16 @@ function ovEditReceiptMethod(saleId,receiptId,wholeGroup=false){
     const rawRate=form.elements.rate.value;
     const rate=ovFeeReadRate(rawRate);
     if(rawRate&&rate===null)return {error:'Informe uma taxa entre 0% e 100%.'};
-    const firstReceipt=ovFeeMake(r2(gross-secondValue),first,receipt.data,receipt.id,rate);
+    const date=form.elements.date.value;
+    if(!date||date>tdy())return {error:'Informe uma data de recebimento válida.'};
+    const firstReceipt=ovFeeMake(r2(gross-secondValue),first,date,receipt.id,rate);
     const keepsRate=rate===null&&first===ovFeeMethod(receipt.forma)&&(!secondValue||!ovFeeNeedsReview(receipt));
     if(keepsRate){
       const fee=r2(previousFee*firstReceipt.valor/gross);
       Object.assign(firstReceipt,{taxaPct:ovFeeReadRate(receipt.taxaPct)??0,taxaValor:fee,
         taxaOrigem:receipt.taxaOrigem||'manual',liquido:r2(firstReceipt.valor-fee)});
     }
-    const secondReceipt=secondValue>0?ovFeeMake(secondValue,second,receipt.data,receipt.id):null;
+    const secondReceipt=secondValue>0?ovFeeMake(secondValue,second,date,receipt.id):null;
     return {firstReceipt,secondReceipt,keepsRate};
   }
   function showFeePreview(){
@@ -156,18 +167,24 @@ function ovEditReceiptMethod(saleId,receiptId,wholeGroup=false){
     if(LOCKED||!ME?.admin||parts.some(({v,p})=>!db.vd.includes(v)||!v.pg.includes(p)))return;
     const {error,firstReceipt,secondReceipt,keepsRate}=calculate();
     if(error){feedback.textContent=error;return}
-    if(!secondReceipt&&keepsRate){dialog.close();return}
+    const dateChanged=firstReceipt.data!==receipt.data;
+    const onlyDate=keepsRate&&!secondReceipt;
+    if(onlyDate&&!dateChanged){dialog.close();return}
     if(secondReceipt)secondReceipt.id=uid();
     const em=new Date().toISOString();
     let allocated=0;
     for(const {v,p} of parts){
-      const before={forma:p.forma,valor:p.valor,taxaPct:p.taxaPct,taxaValor:p.taxaValor,taxaOrigem:p.taxaOrigem};
+      const before={data:p.data,forma:p.forma,valor:p.valor,taxaPct:p.taxaPct,taxaValor:p.taxaValor,taxaOrigem:p.taxaOrigem};
       (p.taxaAjustes??=[]).push({em,por:ME.id,anterior:before,divididoEm:secondReceipt?.id});
+      if(onlyDate){
+        p.data=firstReceipt.data;
+        continue;
+      }
       if(wholeGroup){
         const value=num(p.valor);
         const next=r2(allocated+value);
         const fee=r2(r2(firstReceipt.taxaValor*next/gross)-r2(firstReceipt.taxaValor*allocated/gross));
-        Object.assign(p,{forma:firstReceipt.forma,taxaPct:firstReceipt.taxaPct,taxaOrigem:firstReceipt.taxaOrigem,taxaValor:fee,liquido:r2(value-fee)});
+        Object.assign(p,{data:firstReceipt.data,forma:firstReceipt.forma,taxaPct:firstReceipt.taxaPct,taxaOrigem:firstReceipt.taxaOrigem,taxaValor:fee,liquido:r2(value-fee)});
         allocated=next;
       }else{
         Object.assign(p,firstReceipt);
@@ -177,7 +194,7 @@ function ovEditReceiptMethod(saleId,receiptId,wholeGroup=false){
     save();dialog.close();render();ovFinDetail('received');
     try{
       await window.OralCloudSync?.flush();
-      toast('Forma, taxa e valor líquido atualizados.');
+      toast(dateChanged?'Recebimento atualizado para '+fd(firstReceipt.data)+'.':'Forma, taxa e valor líquido atualizados.');
     }catch{
       toast('A correção ainda está pendente de gravação. Confira o status de sincronização.');
     }
@@ -239,7 +256,7 @@ function fillRep(src){
 }
 function vdCard(x,snapshot){
   const rc=snapshot?snapshot.paid:recebido(x),sd=snapshot?snapshot.balance:saldoV(x),st=sd<=0?['Pago','stt-ok']:rc>0?['Parcial','']:['A receber','stt-wr'];
-  return `<div class="card"><div class="ag"><span><strong>${fd(x.data)} · ${esc(pName(x.pid))}</strong><br>${esc(x.proc||'Atendimento')} · ${esc(dName(x.dt))}</span><span style="text-align:right"><strong>${brl(x.valor)}</strong><br><span class="note" style="margin:0">Comissão ${brl(x.rep)}</span></span></div>
+  return `<div class="card"><div class="ag"><span><strong>${fd(salesReferenceDate(x))} · ${esc(pName(x.pid))}</strong><br>${esc(x.proc||'Atendimento')} · ${esc(dName(x.dt))}</span><span style="text-align:right"><strong>${brl(x.valor)}</strong><br><span class="note" style="margin:0">Comissão ${brl(x.rep)}</span></span></div>
   <div class="row" style="margin:8px 0 4px;flex-wrap:wrap"><span class="badge ${st[1]}" style="flex:none">${st[0]}</span><span class="note" style="margin:0">Recebido ${brl(rc)} de ${brl(x.valor)}</span></div>
   ${snapshot?'':x.pg.map(p=>`<div class="pg"><span>${fd(p.data)} · ${esc(p.forma)}${ovFeeSummary(p)}</span><span>${brl(p.valor)} <button class="danger sm" data-act="rmpg" data-id="${esc(x.id)}" data-pg="${esc(p.id)}" aria-label="Remover recebimento">${delArm===p.id?'Confirmar':'×'}</button></span></div>`).join('')}
   ${!snapshot&&sd>0?`<div data-rcv-row style="margin-top:8px"><div class="row"><input data-rcv="${esc(x.id)}" inputmode="decimal" value="${sd.toFixed(2)}" aria-label="Valor recebido"><select data-rcvf="${esc(x.id)}" aria-label="Forma de pagamento">${ovFeeOptions()}</select><button class="sm" data-act="rcv" data-id="${esc(x.id)}">Receber</button></div><p class="note" role="status" data-rcv-fee style="margin:4px 0 0">${esc(ovFeeReceiptPreview('Pix',sd))}</p></div>`:''}
