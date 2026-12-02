@@ -191,34 +191,34 @@ function editOdontogramCompletion(patient,action){
     return true;
   });
 }
-function editClinicalCompletion(patient,evolution,label,applyLinkedChanges){
-  if($('odo-completion-edit'))return;
+function editClinicalCompletion(patient,evolution,label,applyLinkedChanges,adminEdit=false){
+  if($('odo-completion-edit')||(adminEdit&&ME?.admin!==true))return;
   const dialog=document.createElement('dialog');
   dialog.id='odo-completion-edit';
   dialog.setAttribute('aria-labelledby','odo-completion-title');
-  dialog.innerHTML=`<form><h2 id="odo-completion-title">Editar baixa</h2>
-    <p>${esc(label)}</p><label>Data da execução<input name="date" type="date" required value="${esc(evolution.data)}" max="${tdy()}"></label>
+  dialog.innerHTML=`<form><h2 id="odo-completion-title">${adminEdit?'Editar evolução':'Editar baixa'}</h2>
+    <p>${esc(label)}</p>${adminEdit?'':`<label>Data da execução<input name="date" type="date" required value="${esc(evolution.data)}" max="${tdy()}"></label>`}
     <label>Descrição da evolução<textarea name="description" required maxlength="3000">${esc(evolution.txt)}</textarea></label>
-    <p class="note" role="status"></p><button type="submit">Salvar baixa</button>
+    <p class="note" role="status"></p><button type="submit">${adminEdit?'Salvar evolução':'Salvar baixa'}</button>
     <button type="button" class="ghost">Cancelar</button></form>`;
   const form=dialog.querySelector('form'),button=form.querySelector('[type="submit"]'),feedback=form.querySelector('[role="status"]');
   form.querySelector('.ghost').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   form.addEventListener('submit',async event=>{
     event.preventDefault();
-    const data=form.elements.date.value,txt=form.elements.description.value.trim(),clinic=window.OralCloud?.clinicId;
+    const data=adminEdit?evolution.data:form.elements.date.value,txt=form.elements.description.value.trim(),clinic=window.OralCloud?.clinicId;
     if(!txt){feedback.textContent='Informe a descrição da evolução.';return}
     button.disabled=true;
     try{
       if(window.OralCloud?.enabled){
         const status=await window.NexoEvolutionFinalization.status(patient.id,evolution.id,true);
-        if(status.is_finalized){feedback.textContent='Esta evolução está finalizada e protegida contra alterações.';return}
+        if(status.is_finalized&&(!adminEdit||!window.NexoEvolutionFinalization.canAdminModify(status))){feedback.textContent='Esta evolução está finalizada e protegida contra alterações.';return}
       }
-      if(!dialog.open||LOCKED||cur()!==patient||pmCur()<2||window.OralCloud?.clinicId!==clinic||
+      if(!dialog.open||LOCKED||(adminEdit&&ME?.admin!==true)||cur()!==patient||pmCur()<2||window.OralCloud?.clinicId!==clinic||
         !(patient.evol||[]).includes(evolution))return;
       if(applyLinkedChanges&&!applyLinkedChanges(data))return;
       evolution.data=data;evolution.txt=txt;
-      save();dialog.close();render();toast('Baixa atualizada.');
+      save();dialog.close();render();toast(adminEdit?'Evolução atualizada.':'Baixa atualizada.');
     }catch(error){feedback.textContent='Não foi possível verificar a proteção da evolução. Tente novamente.'}
     finally{button.disabled=false}
   });

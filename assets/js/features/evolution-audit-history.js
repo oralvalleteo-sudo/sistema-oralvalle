@@ -48,7 +48,7 @@
       if(!rows.length){panel.append(text('p','Nenhum evento de auditoria encontrado para esta evolução.'));return;}
       const first=rows[0];
       const info=document.createElement('div');info.style.cssText='padding:12px;background:rgba(234,112,0,.08);border-radius:8px;margin:14px 0;overflow-wrap:anywhere';
-      for(const [label,value] of [['Dentista vinculado',first.dentist_name||'Não identificado'],['CRO',first.dentist_cro||'Não informado'],['Finalizada em',formatDate(first.finalized_at)],['Hash SHA-256',first.sha256||'Não disponível']]){
+      for(const [label,value] of [['Dentista vinculado',first.dentist_name||'Não identificado'],['CRO',first.dentist_cro||'Não informado'],['Finalizada em',formatDate(first.finalized_at)],['Hash SHA-256 da finalização original',first.sha256||'Não disponível']]){
         const line=document.createElement('div');line.style.margin='5px 0';const strong=text('strong',label+': ');line.append(strong,text('span',value));info.append(line);
       }
       panel.append(info);
