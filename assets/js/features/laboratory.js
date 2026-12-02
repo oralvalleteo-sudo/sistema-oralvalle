@@ -134,11 +134,13 @@ function treatmentSummary(pid){
 }
 function form(o={}){
  const patients=(db.p||[]).filter(p=>!p.arq),where=execution.get(o)||(!o.id?'laboratory':''),internal=where==='clinic';
- return `<section class="${o.id?'':'card '}nxlab-form" tabindex="-1" style="scroll-margin-top:120px;${o.id?'padding:16px 20px':''}"><h3>${o.id?'Editar trabalho':'Novo trabalho'}</h3>
+ return `<section class="${o.id?'':'card '}nxlab-form" tabindex="-1" style="scroll-margin-top:120px;${o.id?'padding:16px 20px':''}"><h3>${o.id?'Editar trabalho':o.related?'Adicionar trabalhos ao paciente':'Novo trabalho'}</h3>
+ ${o.related?'<p class="note">Informe quantos trabalhos novos deseja adicionar. Cada trabalho terá seu próprio registro e custo.</p>':''}
  <div class="nxlab-grid"><label class="nxlab-field"><span>Paciente *</span><select id="nxlab-patient" aria-label="Selecionar paciente">${labPatientOptions(patients,o.patient_id)}</select><small id="nxlab-patient-count">${o.patient_id?'Paciente selecionado':patients.length+' pacientes disponíveis. Escolha um nome na lista.'}</small></label>
 
  <label class="nxlab-field"><span>Local de execução *</span><select id="nxlab-execution"><option value=""${!where?' selected':''}>Selecione o local</option><option value="laboratory"${where==='laboratory'?' selected':''}>Laboratório externo</option><option value="clinic"${internal?' selected':''}>Na clínica</option></select><small>A escolha do local não registra nem quita pagamentos.</small></label>
- ${input('Valor a pagar ao laboratório (se houver)','nxlab-cost',linkFor(o.id).cost||0,'number','min="0" step="0.01"')}
+ ${!o.id?input('Quantidade de trabalhos','nxlab-quantity',1,'number','min="1" max="50" step="1"'):''}
+ ${input(o.id?'Valor a pagar ao laboratório (se houver)':'Valor a pagar por trabalho (se houver)','nxlab-cost',linkFor(o.id).cost||0,'number','min="0" step="0.01"')}
  <label class="nxlab-field"><span id="nxlab-responsible-label">${internal?'Responsável pelo trabalho (opcional)':'Laboratório responsável (opcional)'}</span><input id="nxlab-lab" type="text" maxlength="160" value="${safe(o.laboratory==='A definir'?'':o.laboratory||'')}"><small>Para execução interna sem laboratório externo, deixe o valor a pagar em zero.</small></label>
  ${input('Trabalho a realizar *','nxlab-work',o.work_description,'text','maxlength="240" required')}
  ${input('Cor / escala (ex.: A2)','nxlab-shade',o.shade,'text','maxlength="80"')}
@@ -201,7 +203,7 @@ function card(o){
  ${obs?`<p class="nxlab-note"><b>Em observação:</b> ${safe(o.observation_reason||'Motivo não informado')}</p>`:''}
  ${o.instructions?`<p><b>Instruções:</b> ${safe(o.instructions)}</p>`:''}
  ${window.NexoOrthoPhotos&&db.p?.find(p=>String(p.id)===String(o.patient_id))?NexoOrthoPhotos.gallery(db.p.find(p=>String(p.id)===String(o.patient_id)),'lab:'+o.id):''}
- <div class="nxlab-actions"><button class="ghost sm" data-lab="details" data-id="${safe(o.id)}">Histórico e comentários (${events.length+comments.length})</button>${canEdit()?`<button class="ghost sm" data-lab="edit" data-id="${safe(o.id)}">Editar</button>${stages.length?`<button type="button" class="sm" data-lab="advance" data-id="${safe(o.id)}" aria-expanded="false" aria-controls="nxlab-advance-${safe(o.id)}">Avançar etapa →</button>`:''}<button class="danger sm" data-lab="delete" data-id="${safe(o.id)}">Excluir trabalho</button>`:''}</div>
+ <div class="nxlab-actions"><button class="ghost sm" data-lab="details" data-id="${safe(o.id)}">Histórico e comentários (${events.length+comments.length})</button>${canEdit()?`<button class="ghost sm" data-lab="edit" data-id="${safe(o.id)}">Editar</button><button type="button" class="ghost sm" data-lab="add-related" data-id="${safe(o.id)}">+ Adicionar trabalhos</button>${stages.length?`<button type="button" class="sm" data-lab="advance" data-id="${safe(o.id)}" aria-expanded="false" aria-controls="nxlab-advance-${safe(o.id)}">Avançar etapa →</button>`:''}<button class="danger sm" data-lab="delete" data-id="${safe(o.id)}">Excluir trabalho</button>`:''}</div>
  ${stages.length?advancePanel(o,stages):''}
  ${historicalCompletion(o)}
  ${view.labDetails===o.id?`<div class="nxlab-timeline">${events.slice().reverse().map(h=>`<div><small>${safe(new Date(h.at).toLocaleString('pt-BR'))}</small> · ${safe(h.text)}</div>`).join('')}${comments.map(c=>`<div><small>${safe(new Date(c.at).toLocaleString('pt-BR'))}</small> · 💬 ${safe(c.text)}</div>`).join('')||'<p>Sem comentários.</p>'}${canEdit()?`<label class="nxlab-field"><span>Novo comentário</span><textarea id="nxlab-comment-${safe(o.id)}" maxlength="2000" rows="2" placeholder="Registre orientações, ajustes, ocorrências..."></textarea></label><button class="sm" data-lab="comment" data-id="${safe(o.id)}">Adicionar comentário</button>`:''}</div>`:''}
@@ -280,18 +282,33 @@ window.nexoLabHtml=function(){
  <div class="nxlab-filters"><label>Filtrar por<select id="nxlab-filter"><option value="ativos" ${filter==='ativos'?'selected':''}>Em aberto</option><option value="observacao" ${filter==='observacao'?'selected':''}>Em observação</option><option value="atrasados" ${filter==='atrasados'?'selected':''}>Atrasados</option><option value="proximos" ${filter==='proximos'?'selected':''}>Próximos 7 dias</option><option value="sem-prazo" ${filter==='sem-prazo'?'selected':''}>Sem prazo definido</option><option value="todos" ${filter==='todos'?'selected':''}>Todos</option></select></label><label>Local<select id="nxlab-execution-filter"><option value="all"${executionFilter==='all'?' selected':''}>Todos os locais</option><option value="laboratory"${executionFilter==='laboratory'?' selected':''}>Laboratório externo</option><option value="clinic"${executionFilter==='clinic'?' selected':''}>Na clínica</option></select></label><label>Buscar<input id="nxlab-search" type="search" placeholder="Buscar paciente, laboratório ou trabalho" value="${safe(search)}"></label></div>
  ${careQueue()}<div>${items.length?'<div class="ov-work-columns" aria-hidden="true"><span>Paciente e trabalho</span><span>Etapa atual</span></div>'+items.map(card).join(''):'<div class="card nxlab-empty">Nenhum trabalho encontrado.</div>'}</div></div>`;
 };
-async function persist(o){
+async function persist(o,additional=[]){
+ const records=[o,...additional].map(({_new,...record})=>record);
  if(cloud()){
   const id=clinic();if(!id)throw Error('Clínica não selecionada.');
-  const path='/rest/v1/nexodent_lab_orders'+(o._new?'':'?id=eq.'+encodeURIComponent(o.id)+'&clinic_id=eq.'+encodeURIComponent(id));
-  const body={...o,clinic_id:id};delete body._new;
-  const method=o._new?'POST':'PATCH';
- await OralCloud.request(path,{method,body});
-  const saved={...o};delete saved._new;const ix=orders.findIndex(x=>String(x.id)===String(saved.id));
-  if(ix>=0)orders[ix]={...orders[ix],...saved};else orders.unshift({...saved,clinic_id:id});
+  const base='/rest/v1/nexodent_lab_orders';
+  const body=records.map(record=>({...record,clinic_id:id}));
+  if(o._new){
+   await OralCloud.request(base+'?on_conflict=id',{method:'POST',body:body.length===1?body[0]:body,headers:{Prefer:'resolution=ignore-duplicates'}});
+  }else{
+   await OralCloud.request(base+'?id=eq.'+encodeURIComponent(o.id)+'&clinic_id=eq.'+encodeURIComponent(id),{method:'PATCH',body:body[0]});
+  }
+  if(clinic()!==id)throw Error('A clínica ativa mudou. Confira os trabalhos na clínica de origem.');
+  records.forEach(saved=>{
+   const ix=orders.findIndex(x=>String(x.id)===String(saved.id));
+   if(ix>=0){if(!o._new)orders[ix]={...orders[ix],...saved};}
+   else orders.unshift({...saved,clinic_id:id});
+  });
   publishOrders();
- }else{const ix=orders.findIndex(x=>x.id===o.id);if(ix>=0)orders[ix]=o;else orders.unshift(o);localWrite();}
-orderEpoch++;fetchTask=null;
+ }else{
+  records.forEach(saved=>{
+   const ix=orders.findIndex(x=>x.id===saved.id);
+   if(ix>=0){if(!o._new)orders[ix]=saved;}
+   else orders.unshift(saved);
+  });
+  localWrite();
+ }
+ orderEpoch++;fetchTask=null;
  await fetchOrders(true);
 }
 function readForm(){const v=id=>($id(id)?.value||'').trim();return {patient_id:v('nxlab-patient'),laboratory:v('nxlab-lab'),work_description:v('nxlab-work'),shade:v('nxlab-shade'),teeth:v('nxlab-teeth'),sent_at:v('nxlab-sent')||null,due_at:v('nxlab-due')||null,received_at:v('nxlab-received')||null,stage:v('nxlab-stage'),status:(orders.find(x=>String(x.id)===String(editing))?.status||'Em andamento'),observation_reason:v('nxlab-observation'),instructions:v('nxlab-instructions')};}
@@ -326,7 +343,14 @@ async function execute(action,id,button){
   return;
  }
  if(action==='care-new'){const p=carePatients().find(p=>String(p.id)===String(id));if(!p)return;careDraft={patient_id:String(p.id),work_description:p.protAtivo?'Prótese':'Implante',shade:p.protCor||'',instructions:'Paciente em acompanhamento de '+[p.protAtivo?'prótese':'',p.implAtivo?'implantodontia':''].filter(Boolean).join(' e ')+'. Definir a peça e confirmar a necessidade laboratorial.'};editing='new';renderLab();revealForm();return;}
- if(action==='new'){careDraft=null;editing='new';renderLab();revealForm();return;}
+ if(action==='new'){careDraft={};editing='new';renderLab();revealForm();return;}
+ if(action==='add-related'){
+  const source=orders.find(order=>String(order.id)===String(id));
+  if(!source)return;
+  careDraft={patient_id:source.patient_id,laboratory:source.laboratory,work_description:source.work_description,
+   shade:source.shade,execution_location:execution.get(source),related:true};
+  editing='new';renderLab();revealForm();return;
+ }
  if(action==='cancel'){careDraft=null;editing=null;renderLab();return;}
  if(action==='edit'){editing=id;view.labExpanded=id;renderLab();revealForm();return;}
  if(action==='delete'){
@@ -363,16 +387,26 @@ async function execute(action,id,button){
   }else $id('nxlab-next-'+id).focus();
   return;
  }
- let o,pendingLink,retroPayment;
+ let o,pendingLink,retroPayment,additional=[];
  if(action==='save'){
   const f=readForm(),where=$id('nxlab-execution')?.value;if(!execution.valid(where)){alert('Escolha o local de execução.');return;}if(where==='clinic'&&!f.laboratory)f.laboratory='Na clínica';if(where==='laboratory'&&!f.laboratory)f.laboratory='A definir';if(!f.patient_id||!f.work_description){alert('Informe o paciente e o trabalho a realizar.');return;}
   if(f.status==='Em observação'&&!f.observation_reason){alert('Informe o motivo da observação.');return;}
   const original=editing==='new'?null:orders.find(x=>x.id===editing);
-  const invalid=validateOrder(f,original);if(invalid){if(invalid!=='cancel')alert(invalid);return;}
+  const quantity=original?1:Number($id('nxlab-quantity')?.value);
+  if(!Number.isInteger(quantity)||quantity<1||quantity>50){alert('Informe uma quantidade inteira de 1 a 50 trabalhos.');return;}
+  const invalid=careDraft?.related&&editing==='new'?'':validateOrder(f,original);if(invalid){if(invalid!=='cancel')alert(invalid);return;}
   pendingLink={tid:original&&String(original.patient_id)===String(f.patient_id)?linkFor(original.id).treatment_id||'':'',cost:Number($id('nxlab-cost')?.value||0)};
   if(!Number.isFinite(pendingLink.cost)||pendingLink.cost<0){alert('Informe um custo laboratorial válido.');return;}
   if(where==='clinic'&&pendingLink.cost>0&&f.laboratory==='Na clínica'){alert('Identifique o laboratório responsável pelo valor a pagar ou deixe esse valor em zero para execução somente interna.');return;}
   o={...(original||{}),...f,...(cloud()?{treatment_id:pendingLink.tid||null,laboratory_cost:pendingLink.cost}:{}),id:original?.id||crypto.randomUUID(),history:[...(original?.history||[]),{at:stamp(),text:(original?'Dados e etapa atualizados':'Trabalho cadastrado')+' • Local: '+execution.label(where),execution_location:where}],comments:original?.comments||[],updated_at:stamp(),_new:!original};
+  if(!original){
+   careDraft=careDraft||{};
+   const key=JSON.stringify([clinic(),f,where,pendingLink.cost,quantity]);
+   if(careDraft.batch?.key!==key)careDraft.batch={key,ids:Array.from({length:quantity},()=>crypto.randomUUID())};
+   const [first,...rest]=careDraft.batch.ids;
+   o.id=first;
+   additional=rest.map(id=>({...o,id}));
+  }
  }else if(action==='complete'){
   if(['Entregue','Cancelado'].includes(old.status))return;
   const field=$id('nxlab-completion-'+id);
@@ -420,7 +454,12 @@ async function execute(action,id,button){
    if(typeof toast==='function')toast('Baixa retroativa e pagamento registrados.');
    return;
   }
-  await persist(o);if(action==='save'&&!cloud())saveLink(o.id,pendingLink.tid,pendingLink.cost);publishOrders();if(action==='save')editing=null;renderLab();if(typeof toast==='function')toast('Trabalho de laboratório atualizado.');}
+  await persist(o,additional);
+  if(action==='save'&&!cloud())for(const record of [o,...additional])saveLink(record.id,pendingLink.tid,pendingLink.cost);
+  publishOrders();
+  if(action==='save'){editing=null;careDraft=null;}
+  renderLab();
+  if(typeof toast==='function')toast(additional.length?`${additional.length+1} trabalhos cadastrados.`:'Trabalho de laboratório atualizado.');}
  catch(e){
   const message='Não foi possível salvar: '+(e.message||'Erro de conexão');
   if(action==='advance-save'||retroPayment){
