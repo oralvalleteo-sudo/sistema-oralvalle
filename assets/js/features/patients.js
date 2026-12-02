@@ -119,7 +119,7 @@ function evolHtml(p,only){
     idx++;
     h+=`<div class="ag evi" style="align-items:flex-start;gap:12px;padding:12px;margin:6px 0;border:1px solid var(--line);border-radius:10px;background:var(--card)">
       <span style="flex:1;min-width:0"><small class="note" style="display:block;margin:0 0 4px">Registro ${idx}${e.n?' · '+(dLab(e.n)==='dentes'?'Dentes ':'Dente ')+esc(e.n):' · Geral'}${e.auto?' · Baixa do atendimento':''}${e.entry_origin==='administrative_entry'?' · Inserido pela equipe administrativa':''}${e.entered_at?' · Lançado em '+esc(new Date(e.entered_at).toLocaleString('pt-BR')):''}</small><span style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(e.txt||'')}</span>${e.maintenanceCancellation?`<small class="note" style="display:block">Manutenção cancelada · ${esc(e.maintenanceCancellation.reason)}</small>`:''}</span>
-      ${e.maintenanceCancellation?'':isOrthoMaintenance(e)?`<button class="danger sm" data-act="rmevol" data-id="${esc(e.id)}"${ME?.admin?'':' disabled'}>Cancelar manutenção</button>`:`<button class="danger sm" data-act="rmevol" data-id="${esc(e.id)}">${delArm===e.id?'Confirmar':'Excluir'}</button>`}</div>`;
+      ${e.maintenanceCancellation?'':isOrthoMaintenance(e)?`<button class="danger sm" data-act="rmevol" data-id="${esc(e.id)}"${ME?.admin?'':' disabled'}>Cancelar manutenção</button>`:`<button class="danger sm" data-act="rmevol" data-id="${esc(e.id)}">Excluir</button>`}</div>`;
   });
   return h;
 }
@@ -274,8 +274,31 @@ if (!window.__nexoOdoReferenceListener) {
       if (Number.isFinite(h) && h >= 250 && h <= 12000) frame.style.setProperty('height', Math.ceil(h + 16) + 'px', 'important');
       return;
     }
+    const sendOdontogram=()=>frame.contentWindow.postMessage({
+      type:'nexodent:odontograma:load',
+      data:{...((patient.odo||{}).__nexoVisual||{}),linkedRecords:window.NexoOdontogramBudget?.recordsFor(patient)||{},selected:view.tsel,evolutionIds:(patient.evol||[]).map(e=>e.id),writable:pmCur()>=2}
+    },window.location.origin);
     if (event.data.type === 'nexodent:odontograma:ready') {
-      frame.contentWindow.postMessage({type:'nexodent:odontograma:load', data: {...((patient.odo || {}).__nexoVisual || {}),linkedRecords:window.NexoOdontogramBudget?.recordsFor(patient)||{}, selected:view.tsel, evolutionIds:(patient.evol||[]).map(e=>e.id), writable:pmCur()>=2}}, window.location.origin);
+      sendOdontogram();
+      return;
+    }
+    if (event.data.type === 'nexodent:odontograma:clear-tooth') {
+      const tooth=String(event.data.tooth||'');
+      if(LOCKED||cur()!==patient||view.tab!=='odo'||pmCur()<2||String(view.tsel)!==tooth||!window.NexoOdontogramBudget.teeth(tooth).includes(tooth))return;
+      const visual=patient.odo?.__nexoVisual;
+      if(visual?.records?.[tooth]?.length){
+        delete visual.records[tooth];
+        (visual.history??=[]).push(new Date().toLocaleString('pt-BR')+' — Removeu as marcações do dente '+tooth);
+        if(visual.history.length>200)visual.history.shift();
+      }
+      const items=[...(patient.trat||[]),...(patient.orcs||[]).flatMap(budget=>budget.itens||[])];
+      for(const item of items){
+        const teeth=window.NexoOdontogramBudget.teeth(item.dente);
+        if(teeth.includes(tooth))item.dente=teeth.filter(n=>n!==tooth).join(', ');
+      }
+      save();
+      sendOdontogram();
+      toast('Marcações removidas do dente '+tooth+'.');
       return;
     }
     if (event.data.type === 'nexodent:odontograma:completion') {
@@ -322,7 +345,7 @@ function tabOdo(p){
   const rows=ARC[k].map(qd=>qd[1]);
   const odoRow=(a,b,up)=>`<div style="display:flex;justify-content:center;gap:0;min-width:610px"><div style="display:flex;justify-content:flex-end;gap:3px;padding-right:8px;border-right:1px solid var(--line)">${a.map(n=>odoTooth(n,up)).join('')}</div><div style="display:flex;justify-content:flex-start;gap:3px;padding-left:8px">${b.map(n=>odoTooth(n,up)).join('')}</div></div>`;
   // HTML original fornecido pelo usuário: interface isolada para evitar conflito de CSS/JS.
-  const arch=`<div style="width:100%;min-width:0"><iframe title="Odontograma anatômico" src="assets/odontograma_nexodent_visual.html?v=382" data-patient-id="${esc(String(p.id))}" loading="eager" style="display:block;width:100%;height:1550px;max-width:100%;overflow:hidden;border:0;border-radius:10px;background:#fff" sandbox="allow-scripts allow-same-origin"></iframe></div>`;
+  const arch=`<div style="width:100%;min-width:0"><iframe title="Odontograma anatômico" src="assets/odontograma_nexodent_visual.html?v=383" data-patient-id="${esc(String(p.id))}" loading="eager" style="display:block;width:100%;height:1550px;max-width:100%;overflow:hidden;border:0;border-radius:10px;background:#fff" sandbox="allow-scripts allow-same-origin"></iframe></div>`;
   const opts='<option value="">Geral (sem dente específico)</option>'+dentesTodos().map(n=>`<option value="${n}"${sel===String(n)?' selected':''}>Dente ${n}</option>`).join('');
   const lan=`<div class="card" id="odo-evolution" style="margin-top:4px"><h2>Lançar evolução do dia</h2><p id="odo-evolution-context" class="note" role="status" hidden></p>
   <div class="row"><div><label for="evd">Data</label><input id="evd" type="date" value="${tdy()}"></div><div><label for="evn">Dente</label><select id="evn">${opts}</select></div></div>

@@ -491,7 +491,7 @@
   }
 
   function requiresReload(error) {
-    return Boolean(error?.needsReload || isRevisionConflict(error) || isFinalizedEvolutionConflict(error) || isEvolutionDentistReference(error));
+    return Boolean(error?.needsReload || isRevisionConflict(error) || isFinalizedEvolutionConflict(error));
   }
 
   function status(message, error = false) {
@@ -616,7 +616,7 @@
             : isRevisionConflict(error)
             ? (vault ? 'Há um conflito com outra alteração da clínica. Sua cópia criptografada foi preservada.' : 'Outro usuário alterou a clínica. Suas alterações não foram sobrescritas: baixe o backup e recarregue.')
             : isEvolutionDentistReference(error)
-            ? 'O vínculo com o dentista impediu a exclusão. Baixe as alterações pendentes, recarregue e use Cancelar manutenção no prontuário.'
+            ? 'O vínculo com o dentista impediu a exclusão. Confira a migração de exclusão no Supabase e tente novamente com uma conta de administrador.'
             : 'Não foi possível gravar no Supabase: ' + error.message, true);
           throw error;
         }
