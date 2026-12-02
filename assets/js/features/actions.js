@@ -381,17 +381,16 @@ const A={
     const evolution=p?.evol?.find(item=>item.id===d.id);
     if(!evolution||evolution.maintenanceCancellation)return;
     if(!isOrthoMaintenance(evolution)){
-      arm(d.id,()=>{
-        p.evol=p.evol.filter(x=>x.id!==d.id);
-        for(const records of Object.values(p.odo?.__nexoVisual?.records||{})){
-          for(const record of records){
-            if(record.evolutionId!==d.id)continue;
-            delete record.evolutionId;
-            record.status='a_realizar';
-          }
+      if(!confirm('Excluir esta evolução clínica?'))return;
+      p.evol=p.evol.filter(x=>x.id!==d.id);
+      for(const records of Object.values(p.odo?.__nexoVisual?.records||{})){
+        for(const record of records){
+          if(record.evolutionId!==d.id)continue;
+          delete record.evolutionId;
+          record.status='a_realizar';
         }
-        save();render();
-      });
+      }
+      save();render();
       return;
     }
     if(!ME?.admin){toast('Somente administradores podem cancelar manutenções.');return;}

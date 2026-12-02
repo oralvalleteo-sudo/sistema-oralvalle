@@ -31,6 +31,9 @@ function render() {
 	const content = document.querySelector('.ov-content');
 	const sidebarScroll = sidebar ? sidebar.scrollTop : 0;
 	const contentScroll = content ? content.scrollTop : 0;
+	const pageScroll = window.scrollY;
+	const odontogram = content?.querySelector('iframe[data-patient-id]');
+	const odontogramHeight = odontogram?.style.height;
 	const body = view.id
 		? `<div class="ov-content-inner ov-patient-wrap">${patient()}</div>`
 		: home();
@@ -45,7 +48,12 @@ function render() {
 	const nextSidebar = document.querySelector('.ov-sidebar');
 	const nextContent = document.querySelector('.ov-content');
 	if (nextSidebar) nextSidebar.scrollTop = sidebarScroll;
+	const nextOdontogram = nextContent?.querySelector('iframe[data-patient-id]');
+	if (odontogramHeight && nextOdontogram?.dataset.patientId === odontogram.dataset.patientId) {
+		nextOdontogram.style.setProperty('height', odontogramHeight, 'important');
+	}
 	if (nextContent) nextContent.scrollTop = contentScroll;
+	if (window.scrollY !== pageScroll) window.scrollTo(0, pageScroll);
 	applyRO();
 	ovSaveNavigation();
 }
