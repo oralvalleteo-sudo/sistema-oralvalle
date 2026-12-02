@@ -49,7 +49,11 @@
     allowed,
     render(patient) {
       if (allowed() && !cache.has(key(patient.id))) setTimeout(() => load(patient.id), 0);
-      return '<section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2>Histórico de alterações</h2><button type="button" class="ghost sm" data-act="auditrefresh">Atualizar</button></div><p class="note">Últimos 100 registros. Mostra o campo alterado, não o valor anterior. Alterações anteriores à atualização podem não aparecer.</p><div id="ov-patient-audit" aria-live="polite">' + content(patient.id) + '</div></section>';
+      const history = patient.odo?.__nexoVisual?.history;
+      const odontogram = allowed() && Array.isArray(history) && history.length
+        ? '<section class="card"><h2>Marcações do odontograma</h2><ul>' + history.slice().reverse().map(entry => '<li>' + safe(entry) + '</li>').join('') + '</ul></section>'
+        : '';
+      return '<section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2>Histórico de alterações</h2><button type="button" class="ghost sm" data-act="auditrefresh">Atualizar</button></div><p class="note">Últimos 100 registros. Mostra o campo alterado, não o valor anterior. Alterações anteriores à atualização podem não aparecer.</p><div id="ov-patient-audit" aria-live="polite">' + content(patient.id) + '</div></section>' + odontogram;
     },
     refresh(patientId) { if (allowed()) load(patientId, true); },
     clear() { cache.clear(); }

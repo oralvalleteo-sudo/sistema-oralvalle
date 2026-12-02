@@ -225,12 +225,35 @@ function editClinicalCompletion(patient,evolution,label,applyLinkedChanges,admin
   document.body.append(dialog);
   dialog.showModal();
 }
+function evolutionBudgetProcedures(patient,tooth){
+  if(!tooth)return '';
+  const budgets=(patient.orcs||[]).filter(budget=>!budget.archivedAt&&budget.status!=='Recusado');
+  const budgetIds=new Set(budgets.map(budget=>String(budget.id)));
+  const treatmentIds=new Set((patient.trat||[]).filter(item=>budgetIds.has(String(item.oid))).map(item=>String(item.id)));
+  for(const budget of budgets){
+    for(const item of budget.itens||[]){
+      if(item.tid)treatmentIds.add(String(item.tid));
+    }
+  }
+  const procedures=(window.NexoOdontogramBudget?.recordsFor(patient)[tooth]||[])
+    .filter(record=>['a_realizar','proposta'].includes(record.status)&&
+      (record.action?.id?treatmentIds.has(record.action.id):budgetIds.has(record.action?.o)));
+  return procedures.length
+    ? '<p class="note">Procedimentos do orçamento para o dente '+esc(tooth)+'</p><ul>'+
+      procedures.map(record=>'<li>'+esc(record.procedureName)+(record.status==='proposta'?' <small class="note">· Proposta</small>':'')+'</li>').join('')+'</ul>'
+    : '<p class="note">Sem procedimentos pendentes do orçamento para este dente.</p>';
+}
+function refreshEvolutionBudgetProcedures(patient,tooth){
+  const list=$('evolution-budget-procedures');
+  if(list&&patient)list.innerHTML=evolutionBudgetProcedures(patient,tooth);
+}
 function selectEvolutionTooth(tooth){
   const select=$('evn');
   if(!select||![...select.options].some(option=>option.value===tooth))return false;
   select.value=tooth;
   view.tsel=tooth;
   clearOdontogramCompletion();
+  refreshEvolutionBudgetProcedures(cur(),tooth);
   return true;
 }
 function clearOdontogramCompletion(){
@@ -298,6 +321,7 @@ if (!window.__nexoOdoReferenceListener) {
         if(teeth.includes(tooth))item.dente=teeth.filter(n=>n!==tooth).join(', ');
       }
       save();
+      refreshEvolutionBudgetProcedures(patient,tooth);
       sendOdontogram();
       toast('Marcações removidas do dente '+tooth+'.');
       return;
@@ -346,10 +370,11 @@ function tabOdo(p){
   const rows=ARC[k].map(qd=>qd[1]);
   const odoRow=(a,b,up)=>`<div style="display:flex;justify-content:center;gap:0;min-width:610px"><div style="display:flex;justify-content:flex-end;gap:3px;padding-right:8px;border-right:1px solid var(--line)">${a.map(n=>odoTooth(n,up)).join('')}</div><div style="display:flex;justify-content:flex-start;gap:3px;padding-left:8px">${b.map(n=>odoTooth(n,up)).join('')}</div></div>`;
   // HTML original fornecido pelo usuário: interface isolada para evitar conflito de CSS/JS.
-  const arch=`<div style="width:100%;min-width:0"><iframe title="Odontograma anatômico" src="assets/odontograma_nexodent_visual.html?v=384" data-patient-id="${esc(String(p.id))}" loading="eager" style="display:block;width:100%;height:1550px;max-width:100%;overflow:hidden;border:0;border-radius:10px;background:#fff" sandbox="allow-scripts allow-same-origin"></iframe></div>`;
+  const arch=`<div style="width:100%;min-width:0"><iframe title="Odontograma anatômico" src="assets/odontograma_nexodent_visual.html?v=385" data-patient-id="${esc(String(p.id))}" loading="eager" style="display:block;width:100%;height:1550px;max-width:100%;overflow:hidden;border:0;border-radius:10px;background:#fff" sandbox="allow-scripts allow-same-origin"></iframe></div>`;
   const opts='<option value="">Geral (sem dente específico)</option>'+dentesTodos().map(n=>`<option value="${n}"${sel===String(n)?' selected':''}>Dente ${n}</option>`).join('');
   const lan=`<div class="card" id="odo-evolution" style="margin-top:4px"><h2>Lançar evolução do dia</h2><p id="odo-evolution-context" class="note" role="status" hidden></p>
   <div class="row"><div><label for="evd">Data</label><input id="evd" type="date" value="${tdy()}"></div><div><label for="evn">Dente</label><select id="evn">${opts}</select></div></div>
+  <div id="evolution-budget-procedures" aria-live="polite">${evolutionBudgetProcedures(p,sel)}</div>
   <label for="evt">Descrição da evolução</label><textarea id="evt" maxlength="3000" placeholder="Descreva o procedimento ou deixe em branco ao registrar o dente selecionado."></textarea>
   <button type="button" data-act="addevol" id="nexo-save-evolution" style="width:100%;margin-top:10px">Salvar evolução</button></div>`;
   const hist=`<div class="card"><h2 style="margin:0 0 12px">Evolução do paciente, dia a dia</h2><p class="note">Cada vez que salvar uma evolução, ela ficará registrada separadamente no histórico, junto com a data e o dente informado. Os registros anteriores serão mantidos.</p>${nexoTimeline(p)}${evolHtml(p)}<h3 style="margin-top:20px">Assinatura do paciente</h3><p class="note">Peça ao paciente para assinar no espaço abaixo. A assinatura ficará salva junto ao prontuário e poderá sair na impressão da evolução.</p><canvas id="evsig" width="600" height="180" aria-label="Assinatura do paciente na evolução" style="display:block;width:100%;max-width:600px;height:180px;background:#fff;border:1px solid var(--line);border-radius:8px;touch-action:none"></canvas><div class="row" style="margin-top:8px"><button class="ghost sm" data-act="evsigclr">Limpar assinatura</button><span class="note" id="evsigst">${p.evolSign?"Assinatura salva"+(p.evolSignDate?" em "+esc(p.evolSignDate):""):"Assinatura ainda não registrada"}</span></div><div style="display:flex;justify-content:flex-end;align-items:stretch;gap:14px;max-width:100%;margin:16px 0 0;padding:12px 0 0;border-top:1px solid var(--line);box-sizing:border-box"><button class="sm" data-act="printevol" style="flex:1 1 0;min-width:0;margin:0;box-sizing:border-box;padding:10px 8px;font-size:14px !important;font-weight:600 !important;line-height:1.4 !important;min-height:48px !important">Imprimir evolução completa</button><button class="sm" data-act="evsignprint" style="background:#ea7000;color:white;flex:1 1 0;min-width:0;margin:0;box-sizing:border-box;padding:10px 8px;font-size:14px !important;font-weight:600 !important;line-height:1.4 !important;min-height:48px !important">Assinar evolução (dentista)</button><button class="ghost sm" data-act="evolicp" style="flex:1 1 0;min-width:0;margin:0;box-sizing:border-box;padding:10px 8px;font-size:14px !important;font-weight:600 !important;line-height:1.4 !important;min-height:48px !important">Preparar PDF para ICP-Brasil</button></div></div>`;
@@ -576,8 +601,7 @@ function trChips(){
 document.addEventListener('change',event=>{
   const select=event.target;
   if(select.id!=='evn')return;
-  view.tsel=select.value;
-  clearOdontogramCompletion();
+  if(!selectEvolutionTooth(select.value))return;
   document.querySelector('iframe[title="Odontograma anatômico"]')?.contentWindow.postMessage(
     {type:'nexodent:odontograma:tooth',tooth:select.value},location.origin);
 });
