@@ -484,7 +484,24 @@ const A={
     (p.evol=p.evol||[]).push({id:uid(),data,n:x.dente||'',txt:(x.proc||'Procedimento')+(x.dente?' ('+dLab(x.dente)+' '+x.dente+')':'')+(x.obs?': '+x.obs:''),auto:true,vid:v.id,tid:x.id});
     if(item)item.vid=v.id;save();render();toast('Procedimento concluído. Pagamentos existentes preservados.');
   },
-  rmtr:(b,d,p)=>{const x=(p.trat||[]).find(t=>t.id===d.id);if(x&&(x.vid||(getO(p,x.oid)?.itens||[]).some(i=>i.id===x.oiid&&i.paymentSaleId))){toast('Não é possível excluir um tratamento com baixa. Exclua a venda primeiro.',3000);return}arm(d.id,()=>{if(x&&x.oiid){const oo=getO(p,x.oid);if(oo)oo.itens=oo.itens.filter(i=>i.id!==x.oiid)}p.trat=p.trat.filter(y=>y.id!==d.id);save();render()})},
+  rmtr:(b,d,p)=>{
+    const x=(p.trat||[]).find(t=>String(t.id)===String(d.id));
+    if(!x)return;
+    if(x.vid||(getO(p,x.oid)?.itens||[]).some(i=>i.id===x.oiid&&i.paymentSaleId)){
+      toast('Não é possível excluir um tratamento com baixa. Exclua a venda primeiro.',3000);return;
+    }
+    const remove=()=>{
+      if(x.oiid){const budget=getO(p,x.oid);if(budget)budget.itens=budget.itens.filter(i=>i.id!==x.oiid)}
+      p.trat=p.trat.filter(t=>t!==x);
+      save();render();
+    };
+    if(!d.pending){arm(d.id,remove);return}
+    if(x.oid||x.status==='Concluído'||x.status==='Cancelado'||window.NexoOdontogramBudget.budgetForTreatment(p.orcs||[],x))return;
+    if(!confirm('Remover este procedimento pendente do prontuário?'))return;
+    remove();
+    const list=document.querySelector('.nexo-pending-procedures');
+    if(list)list.open=true;
+  },
   copy:(b,d,p)=>copy(orcText(p,getO(p,d.o)),'Orçamento copiado'),
   owa:(b,d,p)=>waOpen(p.tel,orcText(p,getO(p,d.o))),
   print:(b,d,p)=>printOrc(p,getO(p,d.o)),

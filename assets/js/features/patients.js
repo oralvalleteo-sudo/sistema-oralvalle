@@ -163,9 +163,16 @@ function tabAgd(p){
 }
 function nexoPendingProcedures(p){
   const treatments=Array.isArray(p.trat)?p.trat:[];
-  const pending=treatments.filter(t=>!t.vid&&t.status!=='Concluído'&&t.status!=='Cancelado').map(t=>({item:t,treatment:true,budget:(p.orcs||[]).find(o=>String(o.id)===String(t.oid))}));
+  const budgets=p.orcs||[];
+  const pending=[];
+  for(const item of treatments){
+    if(item.vid||item.status==='Concluído'||item.status==='Cancelado')continue;
+    const budget=window.NexoOdontogramBudget.budgetForTreatment(budgets,item);
+    if(budget?(budget.archivedAt||budget.status!=='Aprovado'):item.oid)continue;
+    pending.push({item,treatment:true,budget});
+  }
   // Itens criados diretamente no orçamento também precisam permanecer visíveis.
-  (p.orcs||[]).filter(o=>o.status==='Aprovado').forEach(o=>{
+  budgets.filter(o=>o.status==='Aprovado'&&!o.archivedAt).forEach(o=>{
     (o.itens||[]).forEach(it=>{
       const linked=treatments.some(t=>(it.tid&&String(t.id)===String(it.tid))||(t.oiid&&String(t.oiid)===String(it.id)&&String(t.oid)===String(o.id)));
       if(!linked&&!it.vid&&it.status!=='Concluído'&&it.status!=='Cancelado')pending.push({item:it,treatment:false,budget:o});
@@ -175,7 +182,7 @@ function nexoPendingProcedures(p){
 }
 function evPendHtml(p,readOnly=false){
   const l=nexoPendingProcedures(p);
-  const rows=l.map(({item:x,treatment,budget},ix)=>`<div class="pr-card pr-compact" data-pending-procedure="${esc(x.id||'')}"><div class="pr-head"><span class="pr-av" aria-hidden="true">${ix+1}</span><div class="pr-nm">${esc(x.proc||'Procedimento')}${x.dente?' · dente '+esc(x.dente):''}<small>${esc(dName(x.dt))}${budget?' · Orçamento '+esc(budget.data||'sem data'):''}</small></div><span class="badge">A realizar</span>${!readOnly?`<button type="button" class="ghost sm" data-act="trbaixa" ${treatment?`data-id="${esc(x.id)}"`:`data-o="${esc(budget.id)}" data-item="${esc(x.id)}"`}>Concluir procedimento</button>`:''}</div>${x.obs?`<small class="note" style="display:block;margin:8px 0 0">${esc(x.obs)}</small>`:''}</div>`).join('');
+  const rows=l.map(({item:x,treatment,budget},ix)=>`<div class="pr-card pr-compact" data-pending-procedure="${esc(x.id||'')}"><div class="pr-head"><span class="pr-av" aria-hidden="true">${ix+1}</span><div class="pr-nm">${esc(x.proc||'Procedimento')}${x.dente?' · dente '+esc(x.dente):''}<small>${esc(dName(x.dt))}${budget?' · Orçamento '+esc(budget.data||'sem data'):''}</small></div><span class="badge">A realizar</span>${!readOnly?`<button type="button" class="ghost sm" data-act="trbaixa" ${treatment?`data-id="${esc(x.id)}"`:`data-o="${esc(budget.id)}" data-item="${esc(x.id)}"`}>Concluir procedimento</button>${treatment&&!budget&&x.id?` <button type="button" class="danger sm" data-act="rmtr" data-id="${esc(x.id)}" data-pending="1">Remover</button>`:''}`:''}</div>${x.obs?`<small class="note" style="display:block;margin:8px 0 0">${esc(x.obs)}</small>`:''}</div>`).join('');
   return `<details class="card nexo-pending-procedures"><summary style="cursor:pointer;font-weight:600;color:#273444;font-size:14px;opacity:1">Procedimentos a realizar (${l.length})</summary><div style="margin-top:12px"><p class="note" style="margin:0 0 10px">Esta lista acompanha a execução clínica. O procedimento continua aqui mesmo com pagamento parcial ou total, até ser concluído. Concluídos e cancelados ficam fora da lista.</p>${rows||'<p class="note" style="margin:6px 0">Nenhum procedimento pendente nos registros disponíveis deste paciente.</p>'}</div></details>`;
 }
 function editOdontogramCompletion(patient,action){
