@@ -1,0 +1,30 @@
+.nexo-patient-docs{display:grid;gap:16px;margin:16px 0 24px;min-width:0}
+.nexo-patient-docs h2,.nexo-patient-docs h3{margin:0}
+.nexo-patient-docs>h2{display:flex;align-items:center;gap:10px;font-size:1.35rem}
+.nexo-patient-docs .ov-doc-icon{display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border-radius:8px;background:#fff0e5;color:#ad4b00}
+.nexo-doc-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px}
+#nexo-signature-upload-slot:empty{display:none}
+.nexo-patient-docs .nexo-doc-action{border:1px solid #d8dce1;border-radius:12px;margin:0;min-width:0}
+.nexo-patient-docs .nexo-doc-action[open]{grid-column:1/-1}
+.nexo-patient-docs .nexo-doc-action>summary,.nexo-doc-prepare{display:grid;grid-template-columns:auto minmax(0,1fr) auto;padding:14px;gap:10px;align-items:center}
+.nexo-doc-action-label,.nexo-doc-prepare button{grid-column:1/-1;display:block;text-align:center;border:1px solid #c6d0dc;border-radius:8px;background:#f3f6f8;color:#243341;padding:8px}
+.nexo-doc-action>summary .ov-doc-chevron{grid-column:3;grid-row:1}
+.nexo-doc-action[open]>summary .ov-doc-chevron{transform:rotate(180deg)}
+.nexo-doc-prepare{background:#fff;grid-template-columns:minmax(0,1fr);align-content:start}
+.nexo-doc-prepare-title{display:flex;align-items:center;gap:10px}
+.nexo-doc-prepare-title small{display:block;color:#526172}
+.nexo-doc-library{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px;background:#fff;border:1px solid #d8dce1;border-radius:12px;padding:14px}
+.nexo-doc-library>h3{align-self:center;font-size:1.1rem}
+.nexo-doc-upload{display:contents}
+.nexo-doc-upload>.ov-doc-fold:not([open])>summary{background:#ab4500;color:#fff;border-radius:8px;min-height:38px;padding:6px 12px}
+.nexo-doc-upload>.ov-doc-fold:not([open])>summary .ov-doc-icon{background:transparent;color:inherit;width:20px;flex-basis:20px}
+.nexo-doc-upload>.ov-doc-fold:not([open])>summary .ov-doc-chevron{display:none}
+.nexo-doc-upload>.ov-doc-fold[open],.nexo-doc-list{grid-column:1/-1}
+.nexo-doc-list{display:grid;gap:6px;min-width:0}
+.nexo-patient-docs .ov-doc-fold>summary{font-weight:650;cursor:pointer}
+.nexo-patient-docs .ov-doc-fold>summary:focus-visible{outline:2px solid #ad4b00;outline-offset:-3px}
+@media(max-width:460px){
+  .nexo-doc-library{grid-template-columns:minmax(0,1fr)}
+  .nexo-doc-upload>.ov-doc-fold{grid-column:1/-1}
+  .nexo-patient-docs .ov-doc-count{white-space:nowrap;font-size:.72rem}
+}

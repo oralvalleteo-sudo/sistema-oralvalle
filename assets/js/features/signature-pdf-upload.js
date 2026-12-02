@@ -57,11 +57,15 @@
   if(typeof old!=='function')return;
   window.tabArquivos=function(patient){
     const html=old(patient);
-    if(!cloudReady())return html;
+    if(!cloudReady()||!ME?.admin)return html;
     // Renderização da aba ocorre de forma síncrona; a permissão será checada antes de abrir.
     const slot='<div id="nexo-signature-upload-slot"></div>';
     const patientId=String(patient?.id ?? '');
-    return html.includes(slot)?html.replace(slot,'<div style="margin:14px 0;padding:12px;border:1px solid #f2b47e;border-radius:10px;background:#fff8f1"><strong>📄 Preparar PDF para assinatura</strong><p style="font-size:12px">Envio de teste ao Storage privado; vincula ao paciente após validação; não assina.</p><button type="button" data-act="nexopdfupload" data-patient-id="'+patientId+'" style="background:#e97713;color:white">📄 Enviar PDF para assinatura (administrador)</button></div>'):html;
+    if(!/^[a-zA-Z0-9_-]{32}$/.test(patientId))return html;
+    return html.replace(slot,`<section class="nexo-doc-action nexo-doc-prepare">
+      <div class="nexo-doc-prepare-title"><span class="ov-doc-icon" aria-hidden="true">✎</span><div><strong>Preparar PDF para assinatura</strong><small>Administrador</small></div></div>
+      <button type="button" class="ghost sm" data-act="nexopdfupload" data-patient-id="${patientId}">Enviar PDF para assinatura</button>
+    </section>`);
   };
   // Abre a janela imediatamente. A permissão administrativa é verificada
   // novamente ao enviar, inclusive no servidor (Edge Function).

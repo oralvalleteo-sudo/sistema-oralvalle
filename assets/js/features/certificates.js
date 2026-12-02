@@ -156,11 +156,11 @@ function patientAttachmentGroup(category){
 function tabArquivos(p,renderAttachments){
   const arq=Array.isArray(p.arquivos)?p.arquivos:[];
   const signed=arq.filter(f=>f && (f.assinaturaTipo || f.sha256 || /assinad/i.test(String(f.categoria||''))));
-  const fold=(title,body,count)=>{
+  const fold=(title,body,count,action)=>{
     const current=typeof document==='undefined'?null:Array.from(document.querySelectorAll('.ov-doc-fold[data-doc-patient]')).find(el=>el.dataset.docPatient===String(p.id)&&el.dataset.docFold===title);
     const expanded=current?.open===true;
     const icons={'Receituários e Atestados':'▤','Laudos, Termos e Autorizações':'✎','Receituário':'▤','Atestado':'▣','Adicionar arquivos':'＋','Radiografias':'◉','Fotografias clínicas':'▧','Laudos e exames':'▤','Termos e autorizações':'✎','Receituários e atestados':'▤','Outros documentos':'▦','Histórico de documentos com assinatura':'◷'};
-    return `<details class="ov-doc-fold" data-doc-patient="${esc(String(p.id))}" data-doc-fold="${esc(title)}"${expanded?' open':''}><summary><span class="ov-doc-icon" aria-hidden="true">${icons[title]||'▤'}</span><span class="ov-doc-title">${title}</span>${count==null?'':`<span class="ov-doc-count">${count} ${count===1?'arquivo':'arquivos'}</span>`}<span class="ov-doc-chevron" aria-hidden="true">⌄</span></summary><div class="ov-doc-fold-body">${body}</div></details>`;
+    return `<details class="ov-doc-fold${action?' nexo-doc-action':''}" data-doc-patient="${esc(String(p.id))}" data-doc-fold="${esc(title)}"${expanded?' open':''}><summary><span class="ov-doc-icon" aria-hidden="true">${icons[title]||'▤'}</span><span class="ov-doc-title">${title}</span>${action?`<span class="nexo-doc-action-label">${action}</span>`:''}${count==null?'':`<span class="ov-doc-count">${count} ${count===1?'arquivo':'arquivos'}</span>`}<span class="ov-doc-chevron" aria-hidden="true">⌄</span></summary><div class="ov-doc-fold-body">${body}</div></details>`;
   };
   const history=`<p class="sub">Cópias arquivadas no prontuário. Assinatura desenhada não equivale a ICP-Brasil. O histórico abaixo não comprova identidade nem impede alterações no banco.</p>${signed.length?`<div style="overflow-x:auto"><table style="width:100%;text-align:left"><thead><tr><th>Documento</th><th>Profissional</th><th>Assinatura</th><th>Data</th><th>Integridade</th></tr></thead><tbody>${signed.map(f=>`<tr><td>${esc(f.nome||'Documento')}</td><td>${esc(f.dentistaNome||'Não informado')} ${esc(f.dentistaCro||'')}</td><td>${esc(f.assinaturaTipo||'Não verificada')}</td><td>${esc(f.assinadoEm||f.dataEnvio||'')}</td><td>${f.sha256?`<button type="button" class="ghost sm" data-act="verificarArquivoAssinado" data-id="${esc(String(f.id))}">Verificar SHA-256</button>`:'Sem hash registrado'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Nenhum documento com assinatura identificado nos arquivos deste paciente.</p>'}`;
   const fileCard=f=>{
@@ -175,7 +175,20 @@ function tabArquivos(p,renderAttachments){
     return fold(title,files.length?`<div class="ov-file-grid">${files.map(fileCard).join('')}</div>`:'<p class="note">Nenhum arquivo nesta categoria.</p>',files.length);
   }).join('');
   const upload=`<p class="sub">Anexe radiografias, atestados, exames e outros arquivos ao prontuário deste paciente.</p><label for="arqCategoria">Tipo de arquivo</label><select id="arqCategoria"><option>Radiografia</option><option>Atestado</option><option>Receituário</option><option>Imagem clínica</option><option>Exame</option><option>Outro documento</option></select><label for="arqFiles">Selecionar arquivos (imagem ou PDF)</label><input id="arqFiles" type="file" accept="image/*,application/pdf" multiple><p class="note" style="margin-top:6px">Para evitar que o navegador fique sem espaço, cada arquivo pode ter até 1,5 MB. Os anexos ficam salvos neste navegador; faça backups regularmente.</p>`;
-  return `<div class="ov-doc-folds">${fold('Receituários e Atestados',rxHtml(p)+atHtml(p))}${fold('Adicionar arquivos',upload)}${grouped}${fold('Histórico de documentos com assinatura',history,signed.length)}</div>`;
+  return `<section class="nexo-patient-docs" aria-labelledby="nexo-doc-title">
+    <h2 id="nexo-doc-title"><span class="ov-doc-icon" aria-hidden="true">▤</span> Radiografias e documentos</h2>
+    <div class="nexo-doc-actions">
+      ${fold('Receituário',rxHtml(p),null,'Emitir receituário')}
+      ${fold('Atestado',atHtml(p),null,'Emitir atestado')}
+      <div id="nexo-signature-upload-slot"></div>
+    </div>
+    <section class="nexo-doc-library" aria-labelledby="nexo-doc-files-title">
+      <h3 id="nexo-doc-files-title">Arquivos do paciente</h3>
+      <div class="nexo-doc-upload">${fold('Adicionar arquivos',upload)}</div>
+      <div class="nexo-doc-list">${grouped}</div>
+    </section>
+    ${fold('Histórico de documentos com assinatura',history,signed.length)}
+  </section>`;
 }
 
 function patient(){

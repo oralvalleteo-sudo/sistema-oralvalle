@@ -110,9 +110,8 @@
     const state = entry(patient);
     if (!state.rows && !state.loading && !state.error) metadata(patient).catch(() => {});
     return nativeFilesTab({ ...patient, arquivos: [] }, fold => {
-      const slot = '<div id="nexo-signature-upload-slot"></div>';
-      if (state.error) return slot + `<p role="alert">${esc(state.error)}</p><button data-act="cloudfilesretry">Tentar novamente</button>`;
-      if (!state.rows || state.loading) return slot + '<p role="status">Carregando arquivos...</p>';
+      if (state.error) return `<p role="alert">${esc(state.error)}</p><button data-act="cloudfilesretry">Tentar novamente</button>`;
+      if (!state.rows || state.loading) return '<p role="status">Carregando arquivos...</p>';
       const groups = new Map(patientAttachmentGroups.map(([title]) => [title, []]));
       const list = state.rows.filter(row => row.slot === 'arquivos' && row.position >= 0);
       list.forEach((row, index) => {
@@ -123,7 +122,7 @@
           ${row.dados?.sha256?`<button class="ghost sm" data-act="cloudfileverify" data-index="${index}">Verificar integridade</button>`:''}
           <button class="danger sm" data-act="cloudfiledelete" data-index="${index}">Excluir</button></div></article>`);
       });
-      return slot + Array.from(groups, ([title, files]) =>
+      return Array.from(groups, ([title, files]) =>
         fold(title, files.length ? `<div class="ov-cloud-file-list ov-attachment-list">${files.join('')}</div>`
           : '<p class="note">Nenhum arquivo nesta categoria.</p>', files.length)).join('');
     })
