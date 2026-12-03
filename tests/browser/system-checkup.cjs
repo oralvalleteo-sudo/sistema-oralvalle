@@ -119,7 +119,12 @@ assert.equal(Number((await db.query("select count(*) n from receipts where kind=
 assert.equal(Number((await db.query("select count(*) n from patient_evolutions where kind='object'")).rows[0].n),clinicalHistoryBefore+1);
 console.log('Pagamento parcial do orçamento mantém dois procedimentos pendentes; conclusão clínica explícita não duplica venda nem recebimento.');
 await db.exec(`create function public.nexodent_evolution_status(p_clinic uuid,p_record_id text)
- returns jsonb language sql as $$ select '{"is_finalized":false}'::jsonb $$;`);
+ returns jsonb language sql as $$ select '{"is_finalized":false}'::jsonb $$;
+create function public.nexodent_evolution_admin_status(p_clinic uuid,p_record_id text)
+ returns jsonb language sql security definer set search_path = pg_catalog as $$
+   select public.nexodent_evolution_status(p_clinic,p_record_id) ||
+     jsonb_build_object('can_admin_modify',private.is_admin(p_clinic))
+ $$;`);
 // Item direto do orçamento: o botão dispensa cadastro prévio de tratamento.
 const salesBeforeDirect=Number((await db.query("select count(*) n from sales where kind='object'")).rows[0].n),receiptsBeforeDirect=Number((await db.query("select count(*) n from receipts where kind='object'")).rows[0].n);
 await page.evaluate(()=>{const p=db.p.find(p=>p.nome==='Novo paciente sintético'),o=p.orcs.find(o=>o.id==='staff-budget'),it={id:'direct-item',proc:'Item direto sintético',valor:'100',dt:'staff-dentist',dente:'25'};o.itens.push(it);obLaunch(p,it,100,75,'Pix',tdy(),0);save();render()});await page.waitForFunction(()=>window.OralCloudSync?.dirty===false);await page.locator('.nexo-pending-procedures > summary').click();await page.waitForFunction(()=>document.querySelector('iframe[title="Odontograma anatômico"]')?.contentDocument?.querySelector('[data-tooth="25"][data-clinical-status="a_realizar"]'));const direct=page.locator('[data-act="trbaixa"][data-item="direct-item"]');assert.equal(await direct.isVisible(),true);page.once('dialog',dialog=>dialog.dismiss());await direct.click();assert.equal(Number((await db.query("select count(*) n from treatments where dados->>'oiid'='direct-item'")).rows[0].n),0);const toothChart=page.frameLocator('iframe[title="Odontograma anatômico"]');
