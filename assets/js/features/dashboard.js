@@ -36,10 +36,14 @@ function ovIcon(name){
   return P[name]?`<svg viewBox="0 0 24 24" aria-hidden="true">${P[name]}</svg>`:'•';
 }
 function lemPendN(){return (db.lem||[]).filter(x=>!x.feito).length+(typeof ovBirthdayToday==='function'?ovBirthdayToday().length:0)}
+const SIDEBAR_PHRASE_DEFAULT = 'Sorrir é o melhor tratamento';
+function ovSidebarPhrase(){
+  return String(db.cl?.sidebarPhrase ?? '').trim() || SIDEBAR_PHRASE_DEFAULT;
+}
 function ovSidebar(active){
   const item=(id,label,ic)=>!pmSee(id)?'':`<button class="ov-nav-btn${active===id?' on':''}" data-act="nav" data-t="${id}"><span class="ico">${ovIcon(ic||id)}</span><span>${label}</span>${id==='lem'&&lemPendN()?`<span class="nav-dot" title="Lembretes pendentes" aria-label="${lemPendN()} lembrete(s) pendente(s)">${lemPendN()}</span>`:''}${id==='mt'&&mtAlertas().length?`<span class="nav-dot" title="Materiais vencidos ou próximos do vencimento">${mtAlertas().length}</span>`:''}</button>`;
   return pmCleanSide(`<aside class="ov-sidebar">
-    <div class="ov-side-title">Sorrir é o melhor tratamento</div>
+    <div class="ov-side-title">${esc(ovSidebarPhrase())}</div>
     <div class="ov-section">Clínica</div>
     <nav class="ov-nav">
       ${item('ag','Agenda')}
