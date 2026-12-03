@@ -79,7 +79,15 @@ if(['tnp','tnv','tnc','tnobs','tnor','tnd'].includes(t.id)){
   if(t.id==='tnp'){const m=procBy(t.value),pv=$('tnmat');if(m){dr.tnv=$('tnv').value=m.preco||'';dr.tnc=$('tnc').value=r2(procCustoBase(m)).toFixed(2);if(pv)pv.innerHTML=trMatPrev(matSnap(m))}else{dr.tnv=$('tnv').value='';dr.tnc=$('tnc').value='';if(pv)pv.innerHTML=''}fmtMoney(document)}
   return}
 if(t.id==='trflt'){view.trFlt=t.value;render();return}
-if(t.dataset&&t.dataset.cl!==undefined){db.cl=db.cl||{};db.cl[t.dataset.cl]=t.value;save();return}
+  if(t.dataset&&t.dataset.cl!==undefined){
+    db.cl=db.cl||{};
+    db.cl[t.dataset.cl]=t.value;
+    if(t.dataset.cl==='sidebarPhrase'){
+      document.querySelectorAll('.ov-side-title').forEach(title=>{title.textContent=ovSidebarPhrase()});
+    }
+    save();
+    return;
+  }
   if(t.dataset.ag){const a=db.ag.find(y=>y.id===t.dataset.ag);a.st=t.value;save();render();return}
   if(t.dataset.d){const dd=db.dt.find(y=>y.id===t.dataset.d),f=t.dataset.f;dd[f]=(f==='pct')?t.value.replace(',','.'):t.value;save();return}
   if(t.id==='mtq-search'){view.mtq=t.value;render();setTimeout(()=>{const e=$('mtq-search');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},0);return}

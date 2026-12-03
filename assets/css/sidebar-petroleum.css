@@ -17,6 +17,7 @@ html[data-ov-mode] .ov-sidebar .ov-side-title {
   min-height: 54px;
   padding: 14px 4px;
   text-align: center;
+  overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 500;
   line-height: 1.5;
