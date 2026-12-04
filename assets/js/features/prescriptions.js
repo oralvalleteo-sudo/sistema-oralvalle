@@ -85,8 +85,19 @@ async function rxDoc(p,{assinaturaPredefinida=true}={}){
   const font=(s,z,col)=>{doc.setFont('helvetica',s);doc.setFontSize(z);doc.setTextColor(...(col||[17,17,17]))};
   const ensure=h=>{if(y+h>MAXY){doc.addPage();y=16;return true}return false};
   pdfLogo(doc,L,y);
-  let iy=y+5;font('bold',13);doc.text(S(cl.nome),L+35,iy);iy+=5;font('normal',9);
-  [cl.end,[cl.email,cl.tel].filter(Boolean).join(' / '),cl.cnpj&&('CNPJ '+cl.cnpj)].filter(Boolean).forEach(t=>{doc.text(S(t),L+35,iy);iy+=4});
+  // Mantém a logo na lateral esquerda e limpa a área de separação,
+  // evitando qualquer traço vertical entre a imagem e os dados da clínica.
+  doc.setFillColor(255,255,255);
+  doc.rect(L+29,y-1,5,23,'F');
+  const headerLeft=L+35,headerRight=R,headerCenter=(headerLeft+headerRight)/2;
+  let iy=y+5;
+  font('bold',13);doc.text(S(cl.nome),headerCenter,iy,{align:'center'});iy+=5;
+  font('normal',9);
+  [cl.end,[cl.email,cl.tel].filter(Boolean).join(' / '),cl.cnpj&&('CNPJ '+cl.cnpj)]
+    .filter(Boolean).forEach(t=>{
+      const lines=doc.splitTextToSize(S(t),headerRight-headerLeft);
+      lines.forEach(line=>{doc.text(line,headerCenter,iy,{align:'center'});iy+=4});
+    });
   y+=24;doc.setDrawColor(230,230,230);doc.setLineWidth(.25);doc.line(L,y,R,y);
   y+=13;font('bold',18,ORG);doc.text(S(cl.rxTitulo||'RECEITUÁRIO'),105,y,{align:'center'});
   y+=7;doc.setFillColor(...GRAY);doc.roundedRect(L,y,W,21,2,2,'F');
