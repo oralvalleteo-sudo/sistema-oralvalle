@@ -85,10 +85,8 @@ async function rxDoc(p,{assinaturaPredefinida=true}={}){
   const font=(s,z,col)=>{doc.setFont('helvetica',s);doc.setFontSize(z);doc.setTextColor(...(col||[17,17,17]))};
   const ensure=h=>{if(y+h>MAXY){doc.addPage();y=16;return true}return false};
   pdfLogo(doc,L,y);
-  // Mantém a logo na lateral esquerda e limpa a área de separação,
-  // evitando qualquer traço vertical entre a imagem e os dados da clínica.
-  doc.setFillColor(255,255,255);
-  doc.rect(L+29,y-1,5,23,'F');
+  // Logo preservada integralmente na lateral esquerda, sem máscara ou divisória.
+  // Os dados ficam centralizados no espaço livre à direita da logo.
   const headerLeft=L+35,headerRight=R,headerCenter=(headerLeft+headerRight)/2;
   let iy=y+5;
   font('bold',13);doc.text(S(cl.nome),headerCenter,iy,{align:'center'});iy+=5;
