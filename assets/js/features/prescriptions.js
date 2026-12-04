@@ -87,7 +87,7 @@ async function rxDoc(p,{assinaturaPredefinida=true}={}){
   pdfLogo(doc,L,y);
   // Logo preservada integralmente na lateral esquerda, sem máscara ou divisória.
   // Os dados ficam centralizados no espaço livre à direita da logo.
-  const headerLeft=L+35,headerRight=R,headerCenter=(headerLeft+headerRight)/2;
+  const headerLeft=L+35,headerRight=R,headerCenter=105; // centro exato da página A4
   let iy=y+5;
   font('bold',13);doc.text(S(cl.nome),headerCenter,iy,{align:'center'});iy+=5;
   font('normal',9);
