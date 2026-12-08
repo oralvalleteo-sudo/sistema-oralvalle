@@ -2,7 +2,7 @@
 const panel=document.getElementById('crm-view-panel');
 const tabs=[...document.querySelectorAll('.crm-view-tabs [data-crm-view]')];
 if(!panel||!tabs.length)return;
-const groups=new Set(['overview','opportunities','followup','reports','marketing']);
+const groups=new Set(['overview','opportunities','followup','reports','marketing','base-leads']);
 // Classify by stable section identity rather than fragile child indexes.
 const sectionGroups=[
  ['overview',['crm-goals','metrics']],
@@ -12,6 +12,7 @@ const sectionGroups=[
 ];
 function classify(node){
  if(node.dataset.crmSection&&groups.has(node.dataset.crmSection))return node.dataset.crmSection;
+ if(node.id==='crm-base-leads')return 'base-leads';
  if(node.classList.contains('crm-preview-section-title')){
   return /funil|oportunidad/i.test(node.textContent||'')?'opportunities':'overview';
  }
