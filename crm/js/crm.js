@@ -210,7 +210,7 @@ async function completeTask(x){
   const notes=(String(row.notes||'').trim()?String(row.notes).trim()+'\n':'')+entry;
   if(notes.length>3000)throw new Error('O histórico atingiu o limite de 3.000 caracteres. Abra a ficha para revisar antes de concluir.');
   await api(path,{method:'PATCH',body:{notes,next_contact_at:null}});
-  const check=await api(path+'&select=id,source,stage,notes,next_contact_at,commercial_owner_id&limit=1');
+  const check=await api(path+'&select=id,source,stage,notes,next_contact_at,commercial_owner_id,triage_status&limit=1');
   if(!Array.isArray(check)||check.length!==1||check[0].notes!==notes||check[0].next_contact_at)throw new Error('Não foi possível confirmar a gravação da tarefa.');
   feedback.textContent='Tarefa concluída e registrada no histórico. Para novo contato, use Agendar retorno na ficha.';
   await load();
@@ -369,7 +369,7 @@ $('new').onclick=()=>edit(null);$('cancel').onclick=()=>$('editor').close();$('r
  if(!payload.source){alert('Selecione a origem do lead.');return}
  const budgetToLink=marketingBudget;
  if(payload.commercial_owner_id&&!commercialMembers.some(m=>m.id===payload.commercial_owner_id)){status('Responsável inválido para esta clínica.',true);return}const original=editing?leads.find(x=>String(x.id)===String(editing)):null;
- const preservedMarker=getMarker(original?.notes);payload.notes=payload.notes.replace(marketingMarkerPattern,'').replaceAll(optoutMarker,'').trim();if(fd.get('contact_optout'))payload.notes=(payload.notes?payload.notes+'\n':'')+optoutMarker;const previousResult=resultData(original);const nextStage=payload.stage;const lossReason=String(fd.get('loss_reason')||'').trim();if(nextStage==='Perdida'&&!lossReason){status('Informe o motivo da oportunidade perdida.',true);return}
+ const preservedMarker=getMarker(original?.notes);payload.notes=payload.notes.replace(marketingMarkerPattern,'').replaceAll(optoutMarker,'').trim();if(fd.get('contact_optout'))payload.notes=(payload.notes?payload.notes+'\n':'')+optoutMarker;const triageModel=window.NexoDentBaseLeadsModel;if(fd.get('contact_optout'))payload.triage_status='nao_deseja_contato';else if(!editing||original?.triage_status==='nao_deseja_contato')payload.triage_status=triageModel?.inferStatus({stage:payload.stage,notes:payload.notes})||'novo';const previousResult=resultData(original);const nextStage=payload.stage;const lossReason=String(fd.get('loss_reason')||'').trim();if(nextStage==='Perdida'&&!lossReason){status('Informe o motivo da oportunidade perdida.',true);return}
  const log=String(fd.get('contact_log')||'').trim();
  if(log){const type=String(fd.get('contact_type')||'Contato');const stamp=new Date().toLocaleString('pt-BR');const entry='['+stamp+'] '+type+': '+log.replace(/[\r\n]+/g,' ');payload.notes=(payload.notes?payload.notes+'\n':'')+entry;if(payload.notes.length>3000){status('Histórico atingiu o limite de 3.000 caracteres. Salve uma cópia antes de continuar.',true);return}}
  if(nextStage==='Fechado'||nextStage==='Perdida'){const kind=nextStage==='Fechado'?'FECHADO':'PERDIDA';const day=previousResult?.type===kind?previousResult.day:today();const reason=kind==='PERDIDA'?'|'+encodeURIComponent(lossReason):'';payload.notes=(payload.notes?payload.notes+'\n':'')+'[NEXODENT_RESULT:'+kind+'|'+day+reason+']'}
@@ -382,8 +382,8 @@ $('new').onclick=()=>edit(null);$('cancel').onclick=()=>$('editor').close();$('r
  const btn=$('save');btn.disabled=true;try{
  if(editing){
   await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(editing)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:payload});
-  const check=await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(editing)+'&clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,source,stage,notes,next_contact_at,commercial_owner_id&limit=1');
-  if(!Array.isArray(check)||check.length!==1||String(check[0].source||'')!==payload.source||String(check[0].stage||'')!==payload.stage||String(check[0].notes||'')!==payload.notes||String(check[0].next_contact_at||'').slice(0,10)!==String(payload.next_contact_at||'').slice(0,10)||String(check[0].commercial_owner_id||'')!==String(payload.commercial_owner_id||''))
+  const check=await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(editing)+'&clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,source,stage,notes,next_contact_at,commercial_owner_id,triage_status&limit=1');
+  if(!Array.isArray(check)||check.length!==1||String(check[0].source||'')!==payload.source||String(check[0].stage||'')!==payload.stage||String(check[0].notes||'')!==payload.notes||String(check[0].next_contact_at||'').slice(0,10)!==String(payload.next_contact_at||'').slice(0,10)||String(check[0].commercial_owner_id||'')!==String(payload.commercial_owner_id||'')||(payload.triage_status&&String(check[0].triage_status||'')!==payload.triage_status))
    throw new Error('A alteração não foi gravada no Supabase (inclusive a etapa do lead). Verifique a permissão UPDATE do CRM para este funcionário.');
  }else if(budgetToLink){
   const clinic=budgetToLink.clinic;
