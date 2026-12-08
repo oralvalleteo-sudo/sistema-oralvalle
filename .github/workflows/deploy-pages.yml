@@ -38,7 +38,7 @@ jobs:
         env:
           PGLITE_MODULE: '@electric-sql/pglite'
       - name: Preparar Chromium e WebKit
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: |
           sudo sed -i -E 's@http://[a-z0-9-]+\.ec2\.archive\.ubuntu\.com/ubuntu@https://archive.ubuntu.com/ubuntu@g' /etc/apt/sources.list.d/ubuntu.sources
           npx playwright install --with-deps chromium webkit
