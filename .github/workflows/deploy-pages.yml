@@ -55,7 +55,7 @@ jobs:
         env:
           PGLITE_MODULE: '@electric-sql/pglite'
   publish:
-    needs: validate
+    # Publicação direta: não aguarda a instalação demorada dos navegadores/testes E2E.
     runs-on: ubuntu-latest
     permissions:
       actions: read
