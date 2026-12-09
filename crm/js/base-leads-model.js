@@ -5,6 +5,7 @@
   {value:'primeiro_contato',label:'1º contato'},
   {value:'segundo_contato',label:'2º contato'},
   {value:'terceiro_contato',label:'3º contato'},
+  {value:'standby',label:'Em stand-by'},
   {value:'sem_resposta',label:'Sem resposta'},
   {value:'em_negociacao',label:'Em negociação'},
   {value:'agendado',label:'Agendado'},

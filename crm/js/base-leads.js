@@ -26,7 +26,48 @@ const phoneFromSheet=norm=>{
  return '';
 };
 const hasOptout=x=>String(x?.notes||'').includes(optoutMarker)||model.statusOf(x)==='nao_deseja_contato';
-function noteWith(x,data,event){const clean=strip(x.notes),old=meta(x),next={...old,...data,history:[...(old.history||[]),{at:new Date().toISOString(),event,user:cloud.user?.id||cloud.auth?.user?.id||'sessão atual'}].slice(-100)};return [clean,marker+encodeURIComponent(JSON.stringify(next))+']'].filter(Boolean).join('\n')}
+function noteWith(x,data,event,extra={}){
+ const old=meta(x),status=model.statusOf(x),at=new Date().toISOString();
+ const response=data.response??old.response??'',interest=data.interest??old.interest??'';
+ const observation=data.observation??old.observation??'',nextContactAt=data.nextContactAt??old.nextContactAt??x.next_contact_at??'';
+ const snapshot={at,event,user:cloud.user?.name||cloud.user?.email||cloud.auth?.user?.email||cloud.user?.id||cloud.auth?.user?.id||'sessão atual',
+  status,statusLabel:model.statusLabels[status]||status,response,interest,observation,nextContactAt,...extra};
+ const next={...old,...data,history:[...(old.history||[]),snapshot].slice(-100)};
+ const stamp=new Date(at).toLocaleString('pt-BR');
+ const detail=[response?'Atendimento: '+response:'',interest?'Interesse: '+interest:'',observation?'Observação: '+observation:'',nextContactAt?'Próximo contato: '+formatDateOnly(nextContactAt):''].filter(Boolean).join(' | ');
+ const logLine='['+stamp+'] Base de Leads: '+event+(detail?' — '+detail.replace(/[\r\n]+/g,' '):'');
+ const clean=[strip(x.notes),logLine].filter(Boolean).join('\n');
+ return [clean,marker+encodeURIComponent(JSON.stringify(next))+']'].filter(Boolean).join('\n');
+}
+function formatDateTime(value){
+ if(!value)return 'Data não registrada';
+ const d=new Date(value);return Number.isNaN(d.getTime())?String(value):d.toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+}
+function todayLocal(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+function formatDateOnly(value){
+ if(!value)return '';
+ const p=String(value).slice(0,10).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:String(value);
+}
+function historyMarkup(m,notes=''){
+ const events=(Array.isArray(m.history)?m.history:[]).map(h=>({...h,_kind:'structured',_time:new Date(h.at||0).getTime()}));
+ const cleanNotes=strip(notes);
+ for(const line of cleanNotes.split(/\r?\n/)){
+  const match=line.match(/^\[(\d{2})\/(\d{2})\/(\d{4})(?:,\s*(\d{2}):(\d{2})(?::(\d{2}))?)?\]\s*(.*)$/);
+  if(!match||match[7].startsWith('Base de Leads:'))continue;
+  const [,day,month,year,hour='0',minute='0',second='0',message]=match;
+  const date=new Date(Number(year),Number(month)-1,Number(day),Number(hour),Number(minute),Number(second));
+  events.push({at:date.toISOString(),event:message,user:'CRM',_kind:'legacy',_time:date.getTime()});
+ }
+ events.sort((a,b)=>(Number.isFinite(a._time)?a._time:0)-(Number.isFinite(b._time)?b._time:0));
+ const nextDate=m.nextContactAt||'';
+ const next=nextDate?'<div class="base-history-next">Próximo contato programado: '+esc(formatDateOnly(nextDate))+'</div>':'<div class="base-history-next">Nenhum próximo contato programado.</div>';
+ const items=events.map((h,i)=>{
+  const transition=h.fromStatus||h.toStatus?'<div class="base-history-meta">'+(h.fromStatus?'<span class="base-history-chip">'+esc(model.statusLabels[h.fromStatus]||h.fromStatus)+'</span>':'')+(h.toStatus?'<span class="base-history-chip">→ '+esc(model.statusLabels[h.toStatus]||h.toStatus)+'</span>':'')+'</div>':'';
+  const details=[h.response?'Atendimento: '+h.response:'',h.interest?'Interesse: '+h.interest:'',h.observation?'Observação: '+h.observation:'',h.nextContactAt?'Próximo contato: '+formatDateOnly(h.nextContactAt):''].filter(Boolean).join(' · ');
+  return '<article class="base-history-item"><div class="base-history-date"><strong>Etapa '+String(i+1).padStart(2,'0')+'</strong><span>'+esc(formatDateTime(h.at))+'</span></div><div class="base-history-content"><div class="base-history-title">'+esc(h.event||'Atualização')+'</div>'+(h.statusLabel||h.status?'<div class="base-history-meta"><span class="base-history-chip">'+esc(h.statusLabel||model.statusLabels[h.status]||h.status)+'</span></div>':'')+transition+(details?'<div class="base-history-detail">'+esc(details)+'</div>':'')+(h.user?'<small class="base-history-detail">Responsável: '+esc(h.user)+'</small>':'')+'</div></article>';
+ }).join('');
+ return '<div class="base-history-timeline">'+next+(items||'<p>Nenhum contato anterior encontrado. As novas etapas e datas serão registradas automaticamente.</p>')+'</div>';
+}
 function selectedYearRows(){const year=$('base-filter-year').value;return rows.filter(x=>year==='todos'||(year==='sem-data'?!model.yearOf(x.created_at):model.yearOf(x.created_at)===year))}
 function filters(){return {year:$('base-filter-year').value,status:activeStatus,search:$('base-search').value,response:$('base-filter-response').value,interest:$('base-filter-interest').value}}
 function visible(){return model.filterRows(rows,filters(),meta)}
@@ -38,7 +79,7 @@ function render(){
   actionPanelAnchor.parentNode.insertBefore(persistentPanel,actionPanelAnchor.nextSibling);
  }
 const annual=selectedYearRows(),stats=model.stats(annual,meta);$('base-total').textContent=stats.total;$('base-answered').textContent=stats.answered;$('base-unanswered').textContent=stats.unanswered;$('base-interested').textContent=stats.interested;renderTabs();
- $('base-rows').innerHTML=visible().map(x=>{const m=meta(x),status=model.statusOf(x),locked=hasOptout(x);return '<tr data-lead-row="'+esc(x.id)+'" class="'+(String(selectedLeadId)===String(x.id)?'base-row-selected':'')+'"><td><strong>'+esc(x.name)+'</strong></td><td>'+esc(phoneOf(x)||'—')+'</td><td>'+esc(x.source||'—')+'</td><td><span class="base-pill">'+esc(model.statusLabels[status]||'Novo')+'</span><small>'+esc(m.response||'Atendimento pendente')+'</small></td><td>'+esc(m.interest||'Não definido')+'</td><td>'+esc(m.observation||'')+'</td><td><div class="base-row-actions"><button type="button" class="base-icon-action" data-edit="'+esc(x.id)+'" aria-label="Editar ações de '+esc(x.name)+'" title="Editar ações">✎</button><button type="button" class="base-icon-action" data-history="'+esc(x.id)+'" aria-label="Ver histórico de '+esc(x.name)+'" title="Ver histórico">◷</button><button type="button" class="base-icon-action" data-more="'+esc(x.id)+'" aria-label="Mais opções para '+esc(x.name)+'" title="Mais opções">⋯</button></div></td></tr>'}).join('')||'<tr><td colspan="7">Nenhum lead encontrado nesta seleção.</td></tr>';renderActionPanel()}
+ $('base-rows').innerHTML=visible().map(x=>{const m=meta(x),status=model.statusOf(x),locked=hasOptout(x);return '<tr data-lead-row="'+esc(x.id)+'" class="'+(String(selectedLeadId)===String(x.id)?'base-row-selected':'')+'"><td><strong>'+esc(x.name)+'</strong></td><td>'+esc(phoneOf(x)||'—')+'</td><td>'+esc(x.source||'—')+'</td><td><span class="base-pill">'+esc(model.statusLabels[status]||'Novo')+'</span><small>'+esc(m.response||'Atendimento pendente')+'</small>'+((x.next_contact_at||m.nextContactAt)?(String(x.next_contact_at||m.nextContactAt).slice(0,10)<todayLocal()?'<small class="base-return-due">Retorno vencido · '+esc(formatDateOnly(x.next_contact_at||m.nextContactAt))+'</small>':'<small class="base-return-upcoming">Retorno · '+esc(formatDateOnly(x.next_contact_at||m.nextContactAt))+'</small>'):'')+'</td><td>'+esc(m.interest||'Não definido')+'</td><td>'+esc(m.observation||'')+'</td><td><div class="base-row-actions"><button type="button" class="base-icon-action" data-edit="'+esc(x.id)+'" aria-label="Editar ações de '+esc(x.name)+'" title="Editar ações">✎</button><button type="button" class="base-icon-action" data-history="'+esc(x.id)+'" aria-label="Ver histórico de '+esc(x.name)+'" title="Ver histórico">◷</button><button type="button" class="base-icon-action" data-more="'+esc(x.id)+'" aria-label="Mais opções para '+esc(x.name)+'" title="Mais opções">⋯</button></div></td></tr>'}).join('')||'<tr><td colspan="7">Nenhum lead encontrado nesta seleção.</td></tr>';renderActionPanel()}
 function renderActionPanel(){
  const panel=$('base-action-panel');if(!panel)return;
  const x=rows.find(a=>String(a.id)===String(selectedLeadId));
@@ -66,19 +107,21 @@ function renderActionPanel(){
  $('base-action-response').querySelectorAll('[data-panel-response]').forEach(b=>{b.classList.toggle('is-active',b.dataset.panelResponse===(m.response||''));b.disabled=locked});
  $('base-action-interest').querySelectorAll('[data-panel-interest]').forEach(b=>{b.classList.toggle('is-active',b.dataset.panelInterest===(m.interest||''));b.disabled=locked});
  $('base-action-observation').value=m.observation||'';
+ $('base-action-next-contact').value=String(x.next_contact_at||m.nextContactAt||'').slice(0,10);
+ $('base-action-next-contact').disabled=locked;
  $('base-action-observation').disabled=locked;
  $('base-action-save').disabled=locked;
  $('base-action-history').hidden=panelMode!=='history';
  $('base-action-editor').hidden=panelMode!=='edit';
  $('base-action-more').hidden=panelMode!=='more';
- $('base-action-history').innerHTML=(m.history||[]).slice().reverse().map(h=>'<div class="base-history-item"><strong>'+esc(h.event||'Atualização')+'</strong><small>'+esc(h.at?new Date(h.at).toLocaleString('pt-BR'):'')+'</small></div>').join('')||'<p>Nenhuma movimentação registrada ainda.</p>';
+ $('base-action-history').innerHTML=historyMarkup({...m,nextContactAt:x.next_contact_at||m.nextContactAt},x.notes);
  $('base-action-more').innerHTML='<div class="base-more-section"><strong>Etapa de contato</strong><label for="base-action-more-status">Mover este lead para outra aba de triagem</label><select id="base-action-more-status" '+(locked?'disabled':'')+'>'+model.statuses.map(s=>'<option value="'+esc(s.value)+'" '+(model.statusOf(x)===s.value?'selected':'')+'>'+esc(s.label)+'</option>').join('')+'</select><p>'+(locked?'Este contato solicitou não receber novas abordagens. A triagem está bloqueada para respeitar essa preferência.':'Ao selecionar uma etapa, o lead será movido para a aba correspondente e a alteração ficará registrada no CRM.')+'</p></div>';
 }
 
 async function fetchAllLeads(){
  const all=[],pageSize=1000;let offset=0;
  while(true){
-  const page=await api('nexodent_crm_leads?clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,name,phone,source,stage,triage_status,created_at,notes,estimated_value&order=created_at.desc&limit='+pageSize+'&offset='+offset);
+  const page=await api('nexodent_crm_leads?clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,name,phone,source,stage,triage_status,created_at,next_contact_at,notes,estimated_value&order=created_at.desc&limit='+pageSize+'&offset='+offset);
   if(!Array.isArray(page))throw new Error('Resposta inesperada ao carregar os leads.');
   all.push(...page.map(x=>({...x,phone:phoneOf(x)})));
   if(page.length<pageSize)break;
@@ -155,20 +198,26 @@ async function undoOriginalImport(){
 async function patch(id,change,event){
  const x=rows.find(a=>String(a.id)===String(id));if(!x)throw new Error('Lead não encontrado na lista atual. Atualize a Base de Leads e tente novamente.');
  const data={...meta(x),...change},notes=noteWith(x,data,event);
- const result=await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,notes,triage_status',{method:'PATCH',headers:{Prefer:'return=representation'},timeoutMs:20000,body:{notes}});
+ const body={notes};
+ if(Object.prototype.hasOwnProperty.call(change,'nextContactAt'))body.next_contact_at=change.nextContactAt||null;
+ const result=await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,notes,triage_status,next_contact_at',{method:'PATCH',headers:{Prefer:'return=representation'},timeoutMs:20000,body});
  if(!Array.isArray(result)||result.length!==1)throw new Error('O banco não confirmou a gravação deste lead. Nenhuma alteração local foi marcada como salva. Verifique a permissão de atualização (RLS) e o vínculo da clínica.');
  if(String(result[0].id)!==String(id)||String(result[0].clinic_id)!==String(clinicId)||String(result[0].notes||'')!==notes)throw new Error('O Supabase retornou um registro diferente do esperado. Atualize a tela e confira o cadastro.');
+ if(Object.prototype.hasOwnProperty.call(change,'nextContactAt')&&String(result[0].next_contact_at||'').slice(0,10)!==String(change.nextContactAt||''))throw new Error('O histórico foi gravado, mas o banco não confirmou a data do próximo contato. Confira a coluna next_contact_at e tente novamente.');
  Object.assign(x,result[0]);rowsLoadedAt=Date.now();render();$('base-feedback').textContent='Alterações confirmadas e salvas no banco.';
 }
 async function setTriage(id,status){
  const x=rows.find(a=>String(a.id)===String(id));if(!x||hasOptout(x))return;
  if(!model.statusLabels[status])return;
- const body={triage_status:status};
- if(status==='nao_deseja_contato'&&!String(x.notes||'').includes(optoutMarker))body.notes=[String(x.notes||''),optoutMarker].filter(Boolean).join('\n');
+ const previous=model.statusOf(x);if(previous===status)return;
+ const oldMeta=meta(x),event='Etapa alterada: '+(model.statusLabels[previous]||previous)+' → '+model.statusLabels[status];
+ const historyNotes=noteWith(x,oldMeta,event,{fromStatus:previous,toStatus:status,status:status,statusLabel:model.statusLabels[status]});
+ const body={triage_status:status,notes:historyNotes};
+ if(status==='nao_deseja_contato'&&!String(historyNotes).includes(optoutMarker))body.notes=[historyNotes,optoutMarker].filter(Boolean).join('\n');
  const result=await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,notes,triage_status',{method:'PATCH',headers:{Prefer:'return=representation'},timeoutMs:20000,body});
  if(!Array.isArray(result)||result.length!==1)throw new Error('O banco não confirmou a alteração da etapa. Verifique a permissão de atualização (RLS) e o vínculo da clínica.');
  Object.assign(x,result[0]);rowsLoadedAt=Date.now();render();
- $('base-feedback').textContent=status==='nao_deseja_contato'?'Preferência de não contato registrada. Novas abordagens ficam bloqueadas.':'Triagem atualizada e confirmada no banco.';
+ $('base-feedback').textContent='Etapa "'+(model.statusLabels[status]||status)+'" registrada no histórico em '+formatDateTime(new Date().toISOString())+'.';
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');
@@ -189,9 +238,10 @@ document.addEventListener('click',async e=>{
    const response=$('base-action-panel').querySelector('[data-panel-response].is-active')?.dataset.panelResponse||'';
    const interest=$('base-action-panel').querySelector('[data-panel-interest].is-active')?.dataset.panelInterest||'';
    const observation=$('base-action-observation').value.trim();
+   const nextContactAt=$('base-action-next-contact').value;
    const saveButton=$('base-action-save'),originalLabel=saveButton.textContent;
    saveButton.disabled=true;saveButton.textContent='Salvando…';
-   try{await patch(x.id,{response,interest,observation},'Ações do lead atualizadas')}
+   try{await patch(x.id,{response,interest,observation,nextContactAt},'Registro de atendimento atualizado')}
    finally{saveButton.disabled=false;saveButton.textContent=originalLabel}
   }else if(b.dataset.action)await patch(b.dataset.id,{response:b.dataset.action},'Atendimento: '+b.dataset.action);
   else if(b.dataset.interest)await patch(b.dataset.id,{interest:b.dataset.interest},'Interesse: '+b.dataset.interest);
@@ -205,7 +255,7 @@ box.addEventListener('change',async e=>{const select=e.target.closest('#base-act
 $('base-search').addEventListener('input',render);['base-filter-response','base-filter-interest','base-filter-year'].forEach(id=>$(id).addEventListener('change',render));
 window.addEventListener('nexocrm:leads-loaded',e=>{const nextClinic=e.detail.clinicId;if(clinicId&&clinicId!==nextClinic){activeStatus='todos';selectedLeadId=null;rowsLoadedAt=0;$('base-search').value='';$('base-filter-response').value='';$('base-filter-interest').value='';$('base-filter-year').value='todos'}clinicId=nextClinic;rows=(e.detail.leads||[]).map(x=>({...x,phone:phoneOf(x)}));rowsLoadedAt=Date.now();renderYears();render()});
 window.addEventListener('nexocrm:view-changed',v=>{if(v.detail==='base-leads')load()});
-$('base-export').onclick=()=>{const data=rows.map(x=>{const m=meta(x);return {Nome:x.name,Telefone:phoneOf(x),Origem:x.source,Etapa:x.stage,Triagem:model.statusLabels[model.statusOf(x)],DataCadastro:x.created_at||'',Valor:x.estimated_value,Atendimento:m.response||'',Interesse:m.interest||'',Observacao:m.observation||'',Historico:(m.history||[]).map(h=>new Date(h.at).toLocaleString('pt-BR')+' - '+h.event).join(' | '),ObservacoesCRM:strip(x.notes)}});const ws=XLSX.utils.json_to_sheet(data),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Base de Leads');XLSX.writeFile(wb,'nexodent-base-de-leads.xlsx')};
+$('base-export').onclick=()=>{const data=rows.map(x=>{const m=meta(x);return {Nome:x.name,Telefone:phoneOf(x),Origem:x.source,Etapa:x.stage,Triagem:model.statusLabels[model.statusOf(x)],DataCadastro:x.created_at||'',ProximoContato:x.next_contact_at||meta(x).nextContactAt||'',Valor:x.estimated_value,Atendimento:m.response||'',Interesse:m.interest||'',Observacao:m.observation||'',Historico:(m.history||[]).map(h=>new Date(h.at).toLocaleString('pt-BR')+' - '+h.event).join(' | '),ObservacoesCRM:strip(x.notes)}});const ws=XLSX.utils.json_to_sheet(data),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Base de Leads');XLSX.writeFile(wb,'nexodent-base-de-leads.xlsx')};
 $('base-import-file').addEventListener('change',async e=>{
  const file=e.target.files[0];if(!file)return;
  if(!clinicId){$('base-feedback').textContent='Selecione uma clínica primeiro.';return}
