@@ -28,3 +28,11 @@ test('a ação tem estilo de alerta coerente com o CRM',()=>{
  assert.ok(css.includes('.base-undo-panel'));
  assert.ok(css.includes('.base-undo-trigger'));
 });
+
+test('a exclusão exige retorno explícito do Supabase e confere a remoção',()=>{
+ assert.ok(js.includes("headers:{Prefer:'return=representation'}"));
+ assert.ok(js.includes("if(!Array.isArray(result))"));
+ assert.ok(js.includes("result.length!==batch.length"));
+ assert.ok(js.includes("const remaining=rows.filter(x=>targetIds.has(String(x.id)))"));
+ assert.ok(js.includes("Importação desfeita e verificada"));
+});
