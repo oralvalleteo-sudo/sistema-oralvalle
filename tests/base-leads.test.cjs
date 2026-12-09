@@ -24,6 +24,20 @@ test('triagem deriva o estado inicial dos campos comerciais e respeita a prefer�
  assert.equal(model.inferStatus({stage:'Fechado',notes:'[NEXODENT_NO_CONTACT]'}),'nao_deseja_contato');
 });
 
+test('Sem contato contém apenas leads novos e o primeiro registro de contato os move da fila',()=>{
+ assert.equal(model.statusLabels.novo,'Sem contato');
+ assert.equal(model.statusAfterContact('novo','Ligação realizada'),'primeiro_contato');
+ assert.equal(model.statusAfterContact('novo','WhatsApp: Não respondeu'),'sem_resposta');
+ assert.equal(model.statusAfterContact('primeiro_contato','Novo contato registrado'),'primeiro_contato');
+ const rows=[
+  {name:'Ainda não contatado',created_at:'2026-12-01',triage_status:'novo'},
+  {name:'Contato feito',created_at:'2026-12-02',triage_status:'primeiro_contato'},
+  {name:'Não respondeu',created_at:'2026-12-03',triage_status:'sem_resposta'}
+ ];
+ assert.deepEqual(model.filterRows(rows,{year:'todos',status:'novo'},meta).map(x=>x.name),['Ainda não contatado']);
+ assert.equal(model.filterRows(rows,{year:'todos',status:'todos'},meta).length,3);
+});
+
 test('filtros por ano e aba funcionam juntos sem alterar os totais anuais',()=>{
  const rows=[
   {name:'Ana',created_at:'2026-01-01',stage:'Novo lead',triage_status:'novo',extra:{response:'Não Foi Respondido'}},
