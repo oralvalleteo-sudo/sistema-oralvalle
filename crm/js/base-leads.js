@@ -3,6 +3,9 @@ const $=id=>document.getElementById(id),box=$('crm-base-leads');if(!box)return;
 const model=window.NexoDentBaseLeadsModel;if(!model){console.error('Modelo da Base de Leads não carregado.');return}
 let clinicId=null,rows=[],busy=false,activeStatus='todos',selectedLeadId=null,panelMode='edit';
 const cloud=window.OralCloud,api=(p,o)=>cloud.request('/rest/v1/'+p,o);
+const actionPanel=$('base-action-panel');
+const actionPanelAnchor=actionPanel?document.createComment('NexoDent action panel position'):null;
+if(actionPanel&&actionPanel.parentNode)actionPanel.parentNode.insertBefore(actionPanelAnchor,actionPanel);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const marker='[NEXODENT_BASE_LEAD:',optoutMarker='[NEXODENT_NO_CONTACT]';
 const meta=x=>{const n=String(x.notes||''),m=n.match(/\[NEXODENT_BASE_LEAD:([^\]]+)\]/);if(!m)return {};try{return JSON.parse(decodeURIComponent(m[1]))}catch{return {}}};
@@ -30,11 +33,25 @@ function visible(){return model.filterRows(rows,filters(),meta)}
 function renderYears(){const select=$('base-filter-year'),previous=select.value||'todos',years=[...new Set(rows.map(x=>model.yearOf(x.created_at)).filter(Boolean))].sort((a,b)=>Number(b)-Number(a));select.replaceChildren(new Option('Todos os anos','todos'),...years.map(y=>new Option(y,y)),new Option('Sem data','sem-data'));select.value=[...select.options].some(o=>o.value===previous)?previous:'todos'}
 function renderTabs(){const scope=selectedYearRows(),counts=new Map();for(const row of scope){const status=model.statusOf(row);counts.set(status,(counts.get(status)||0)+1)}box.querySelectorAll('[data-base-status]').forEach(button=>{const key=button.dataset.baseStatus,count=key==='todos'?scope.length:counts.get(key)||0;button.querySelector('[data-count]').textContent=String(count);button.setAttribute('aria-pressed',String(activeStatus===key));button.setAttribute('aria-selected',String(activeStatus===key))})}
 function render(){const annual=selectedYearRows(),stats=model.stats(annual,meta);$('base-total').textContent=stats.total;$('base-answered').textContent=stats.answered;$('base-unanswered').textContent=stats.unanswered;$('base-interested').textContent=stats.interested;renderTabs();
- $('base-rows').innerHTML=visible().map(x=>{const m=meta(x),status=model.statusOf(x),locked=hasOptout(x);return '<tr class="'+(String(selectedLeadId)===String(x.id)?'base-row-selected':'')+'"><td><strong>'+esc(x.name)+'</strong></td><td>'+esc(phoneOf(x)||'—')+'</td><td>'+esc(x.source||'—')+'</td><td><span class="base-pill">'+esc(model.statusLabels[status]||'Novo')+'</span><small>'+esc(m.response||'Atendimento pendente')+'</small></td><td>'+esc(m.interest||'Não definido')+'</td><td>'+esc(m.observation||'')+'</td><td><div class="base-row-actions"><button type="button" class="base-icon-action" data-edit="'+esc(x.id)+'" aria-label="Editar ações de '+esc(x.name)+'" title="Editar ações">✎</button><button type="button" class="base-icon-action" data-history="'+esc(x.id)+'" aria-label="Ver histórico de '+esc(x.name)+'" title="Ver histórico">◷</button><button type="button" class="base-icon-action" data-more="'+esc(x.id)+'" aria-label="Mais opções para '+esc(x.name)+'" title="Mais opções">⋯</button></div></td></tr>'}).join('')||'<tr><td colspan="7">Nenhum lead encontrado nesta seleção.</td></tr>';renderActionPanel()}
+ $('base-rows').innerHTML=visible().map(x=>{const m=meta(x),status=model.statusOf(x),locked=hasOptout(x);return '<tr data-lead-row="'+esc(x.id)+'" class="'+(String(selectedLeadId)===String(x.id)?'base-row-selected':'')+'"><td><strong>'+esc(x.name)+'</strong></td><td>'+esc(phoneOf(x)||'—')+'</td><td>'+esc(x.source||'—')+'</td><td><span class="base-pill">'+esc(model.statusLabels[status]||'Novo')+'</span><small>'+esc(m.response||'Atendimento pendente')+'</small></td><td>'+esc(m.interest||'Não definido')+'</td><td>'+esc(m.observation||'')+'</td><td><div class="base-row-actions"><button type="button" class="base-icon-action" data-edit="'+esc(x.id)+'" aria-label="Editar ações de '+esc(x.name)+'" title="Editar ações">✎</button><button type="button" class="base-icon-action" data-history="'+esc(x.id)+'" aria-label="Ver histórico de '+esc(x.name)+'" title="Ver histórico">◷</button><button type="button" class="base-icon-action" data-more="'+esc(x.id)+'" aria-label="Mais opções para '+esc(x.name)+'" title="Mais opções">⋯</button></div></td></tr>'}).join('')||'<tr><td colspan="7">Nenhum lead encontrado nesta seleção.</td></tr>';renderActionPanel()}
 function renderActionPanel(){
  const panel=$('base-action-panel');if(!panel)return;
  const x=rows.find(a=>String(a.id)===String(selectedLeadId));
- if(!x){panel.hidden=true;return}
+ if(!x){
+  panel.hidden=true;
+  if(actionPanelAnchor&&actionPanelAnchor.parentNode)actionPanelAnchor.parentNode.insertBefore(panel,actionPanelAnchor.nextSibling);
+  return;
+ }
+ const selectedRow=$('base-rows').querySelector('tr[data-lead-row="'+CSS.escape(String(x.id))+'"]');
+ if(selectedRow){
+  const detailRow=document.createElement('tr');
+  detailRow.className='base-inline-detail-row';
+  const detailCell=document.createElement('td');
+  detailCell.colSpan=7;
+  detailRow.appendChild(detailCell);
+  selectedRow.insertAdjacentElement('afterend',detailRow);
+  detailCell.appendChild(panel);
+ }
  panel.hidden=false;
  const m=meta(x),locked=hasOptout(x);
  $('base-action-title').textContent=x.name+' · '+(panelMode==='history'?'Histórico de atividades':panelMode==='more'?'Mais opções':'Atualizar contato');
@@ -125,9 +142,9 @@ document.addEventListener('click',async e=>{
  e.preventDefault();e.stopPropagation();
  try{
   if(b.dataset.baseStatus){activeStatus=b.dataset.baseStatus;render()}
-  else if(b.dataset.edit){selectedLeadId=b.dataset.edit;panelMode='edit';render();$('base-action-panel').scrollIntoView({behavior:'smooth',block:'nearest'})}
-  else if(b.dataset.history){selectedLeadId=b.dataset.history;panelMode='history';render();$('base-action-panel').scrollIntoView({behavior:'smooth',block:'nearest'})}
-  else if(b.dataset.more){selectedLeadId=b.dataset.more;panelMode='more';render();$('base-action-panel').scrollIntoView({behavior:'smooth',block:'nearest'})}
+  else if(b.dataset.edit){selectedLeadId=b.dataset.edit;panelMode='edit';render()}
+  else if(b.dataset.history){selectedLeadId=b.dataset.history;panelMode='history';render()}
+  else if(b.dataset.more){selectedLeadId=b.dataset.more;panelMode='more';render()}
   else if(b.dataset.panelResponse!==undefined){const panel=$('base-action-panel');panel.querySelectorAll('[data-panel-response]').forEach(x=>x.classList.toggle('is-active',x===b))}
   else if(b.dataset.panelInterest!==undefined){const panel=$('base-action-panel');panel.querySelectorAll('[data-panel-interest]').forEach(x=>x.classList.toggle('is-active',x===b))}
   else if(b.id==='base-action-close'){selectedLeadId=null;render()}
