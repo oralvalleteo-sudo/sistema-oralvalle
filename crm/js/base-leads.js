@@ -61,29 +61,39 @@ async function undoOriginalImport(){
  if(!matches.length){$('base-undo-status').textContent='Nenhum lead identificado para excluir.';return}
  const ok=window.confirm('ATENÇÃO: serão excluídos permanentemente '+matches.length+' leads criados pela importação de '+undoImportFileName+'. Leads que já existiam antes não serão apagados. Deseja continuar?');
  if(!ok)return;
- busy=true;$('base-undo-confirm').disabled=true;$('base-undo-status').textContent='Excluindo em lotes…';
+ busy=true;$('base-undo-confirm').disabled=true;$('base-undo-status').textContent='Excluindo e confirmando no banco…';
+ const targetIds=new Set(matches.map(x=>String(x.id)));
  try{
   let deleted=0;
-  for(let i=0;i<matches.length;i+=50){
-   const batch=matches.slice(i,i+50),ids=batch.map(x=>String(x.id)).filter(Boolean);
+  for(let i=0;i<matches.length;i+=25){
+   const batch=matches.slice(i,i+25),ids=batch.map(x=>String(x.id)).filter(Boolean);
    if(ids.length!==batch.length)throw new Error('Um ou mais registros não possuem identificador. Exclusão interrompida.');
    const query='nexodent_crm_leads?id=in.('+ids.map(encodeURIComponent).join(',')+')&clinic_id=eq.'+encodeURIComponent(clinicId);
-   await api(query,{method:'DELETE'});
-   deleted+=batch.length;
-   $('base-undo-status').textContent='Excluídos '+deleted+' de '+matches.length+'…';
+   const result=await api(query,{method:'DELETE',headers:{Prefer:'return=representation'}});
+   if(!Array.isArray(result))throw new Error('O Supabase não confirmou a exclusão. A API não retornou os registros removidos.');
+   if(result.length!==batch.length){
+    deleted+=result.length;
+    throw new Error('O banco confirmou '+result.length+' exclusões de '+batch.length+' registros neste lote. Possível bloqueio de permissão (RLS) ou registros já alterados. Nenhuma exclusão adicional foi tentada.');
+   }
+   deleted+=result.length;
+   $('base-undo-status').textContent='Banco confirmou '+deleted+' de '+matches.length+' exclusões…';
   }
   await load();
-  $('base-undo-status').textContent='Concluído: '+deleted+' lead(s) criados por essa importação foram removidos. Os demais cadastros foram preservados.';
-  $('base-feedback').textContent='Desfeita a importação anterior: '+deleted+' leads criados por '+undoImportFileName+' removidos.';
+  const remaining=rows.filter(x=>targetIds.has(String(x.id)));
+  if(remaining.length)throw new Error('O banco confirmou '+deleted+' exclusões, mas '+remaining.length+' registros ainda aparecem na consulta. Verifique as permissões e a sincronização.');
+  const stillMarked=importedByOriginalFile().length;
+  if(stillMarked)throw new Error('Ainda existem '+stillMarked+' registros marcados com o arquivo de importação.');
+  $('base-undo-status').textContent='Concluído e verificado no Supabase: '+deleted+' lead(s) removidos.';
+  $('base-feedback').textContent='Importação desfeita e verificada: '+deleted+' leads removidos do banco.';
   $('base-undo-count').textContent='Não há mais leads dessa importação identificados na base.';
-  $('base-undo-confirm').textContent='Nenhum lead elegível para exclusão';
+  $('base-undo-confirm').textContent='Importação já desfeita';
   $('base-undo-confirm').disabled=true;
  }catch(err){
-  $('base-undo-status').textContent='A exclusão foi interrompida: '+err.message+'. Atualize a base antes de tentar novamente.';
+  $('base-undo-status').textContent='Não foi possível confirmar a exclusão: '+err.message;
   await load();
+  $('base-undo-confirm').disabled=importedByOriginalFile().length===0;
  }finally{busy=false}
 }
-
 async function patch(id,change,event){const x=rows.find(a=>String(a.id)===String(id));if(!x)return;const data={...meta(x),...change},notes=noteWith(x,data,event);await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{notes}});await load();$('base-feedback').textContent='Atualização salva no CRM.'}
 async function setTriage(id,status){const x=rows.find(a=>String(a.id)===String(id));if(!x||hasOptout(x))return;if(!model.statusLabels[status])return;const body={triage_status:status};if(status==='nao_deseja_contato'&&!String(x.notes||'').includes(optoutMarker))body.notes=[String(x.notes||''),optoutMarker].filter(Boolean).join('\n');await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body});await load();$('base-feedback').textContent=status==='nao_deseja_contato'?'Preferência de não contato registrada. Novas abordagens ficam bloqueadas.':'Triagem atualizada.'}
 box.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();try{if(b.id==='base-undo-import'){showUndoImportPreview()}else if(b.id==='base-undo-close'){$('base-undo-panel').hidden=true}else if(b.id==='base-undo-confirm'){await undoOriginalImport()}else if(b.dataset.baseStatus){activeStatus=b.dataset.baseStatus;render()}else if(b.dataset.edit){selectedLeadId=b.dataset.edit;panelMode='edit';render()}else if(b.dataset.history){selectedLeadId=b.dataset.history;panelMode='history';render()}else if(b.dataset.more){selectedLeadId=b.dataset.more;panelMode='more';render()}else if(b.dataset.panelResponse){const panel=$('base-action-panel');panel.querySelectorAll('[data-panel-response]').forEach(x=>x.classList.toggle('is-active',x===b));}else if(b.dataset.panelInterest){const panel=$('base-action-panel');panel.querySelectorAll('[data-panel-interest]').forEach(x=>x.classList.toggle('is-active',x===b));}else if(b.id==='base-action-close'){selectedLeadId=null;render()}else if(b.id==='base-action-save'){const x=rows.find(a=>String(a.id)===String(selectedLeadId));if(!x)return;const response=$('base-action-panel').querySelector('[data-panel-response].is-active')?.dataset.panelResponse||'',interest=$('base-action-panel').querySelector('[data-panel-interest].is-active')?.dataset.panelInterest||'',observation=$('base-action-observation').value.trim();await patch(x.id,{response,interest,observation},'Ações do lead atualizadas');}else if(b.dataset.action)await patch(b.dataset.id,{response:b.dataset.action},'Atendimento: '+b.dataset.action);else if(b.dataset.interest)await patch(b.dataset.id,{interest:b.dataset.interest},'Interesse: '+b.dataset.interest);else if(b.dataset.note){const x=rows.find(a=>String(a.id)===b.dataset.note),m=meta(x),v=prompt('Observação do lead:',m.observation||'');if(v!==null)await patch(x.id,{observation:v},'Observação atualizada')}}catch(err){$('base-feedback').textContent='Não foi possível salvar: '+err.message}});
