@@ -22,29 +22,45 @@
   async function send(path, options = {}, token) {
     // Prefer controla o retorno do PostgREST; nunca permite substituir credenciais.
     const preference = Object.entries(options.headers || {}).find(([key]) => key.toLowerCase() === 'prefer')?.[1];
-    const response = await fetch(config.url + path, {
-      method: options.method || 'GET',
-      headers: {
-        ...(preference ? { Prefer: String(preference) } : {}),
-        apikey: config.publishableKey,
-        ...(token ? { Authorization: 'Bearer ' + token } : {}),
-        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      },
-      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
-      cache: 'no-store',
-    });
-    const text = await response.text();
-    let data = null;
-    try { data = text ? JSON.parse(text) : null; } catch (_) {}
-    if (!response.ok) {
-      const error = new Error(data?.message || data?.msg || data?.error_description || (typeof data?.error === 'string' ? data.error : '') || 'Falha na conexão com Supabase.');
-      error.code = data?.code || data?.error_code || String(response.status);
-      error.status = response.status;
-      error.details = data?.details;
-      error.hint = data?.hint;
+    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 20000;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(config.url + path, {
+        method: options.method || 'GET',
+        headers: {
+          ...(preference ? { Prefer: String(preference) } : {}),
+          apikey: config.publishableKey,
+          ...(token ? { Authorization: 'Bearer ' + token } : {}),
+          ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      const text = await response.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (_) {}
+      if (!response.ok) {
+        const error = new Error(data?.message || data?.msg || data?.error_description || (typeof data?.error === 'string' ? data.error : '') || 'Falha na conexão com Supabase.');
+        error.code = data?.code || data?.error_code || String(response.status);
+        error.status = response.status;
+        error.details = data?.details;
+        error.hint = data?.hint;
+        throw error;
+      }
+      return data;
+    } catch (error) {
+      if (error?.name === 'AbortError') {
+        const timeoutError = new Error('O Supabase demorou mais de ' + Math.round(timeoutMs / 1000) + ' segundos para responder. A gravação não foi confirmada. Atualize a lista antes de tentar novamente.');
+        timeoutError.code = 'REQUEST_TIMEOUT';
+        timeoutError.status = 408;
+        throw timeoutError;
+      }
       throw error;
+    } finally {
+      clearTimeout(timeoutId);
     }
-    return data;
   }
 
   async function refresh() {
