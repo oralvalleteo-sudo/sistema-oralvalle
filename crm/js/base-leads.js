@@ -43,10 +43,50 @@ async function fetchAllLeads(){
  }
  return all;
 }
-async function load(){if(!clinicId)return;try{rows=await fetchAllLeads();renderYears();render()}catch(e){$('base-feedback').textContent='Erro ao carregar leads: '+e.message}}
+async function load(){if(!clinicId)return;try{rows=await fetchAllLeads();renderYears();render();if(!$('base-undo-panel').hidden)showUndoImportPreview()}catch(e){$('base-feedback').textContent='Erro ao carregar leads: '+e.message}}
+const undoImportFileName='LEADS ORAL VALLE TEO.xlsx';
+const undoImportMarker='Importado da planilha: '+undoImportFileName;
+function importedByOriginalFile(){return rows.filter(row=>String(row.notes||'').toLocaleLowerCase('pt-BR').includes(undoImportMarker.toLocaleLowerCase('pt-BR')))}
+function showUndoImportPreview(){
+ const panel=$('base-undo-panel'),matches=importedByOriginalFile();
+ panel.hidden=false;
+ $('base-undo-count').textContent=matches.length+' lead(s) foram identificados como criados pela importação de '+undoImportFileName+'.';
+ $('base-undo-confirm').disabled=matches.length===0||busy;
+ $('base-undo-confirm').textContent=matches.length?'Excluir '+matches.length+' lead(s) desta importação':'Nenhum lead elegível para exclusão';
+ $('base-undo-status').textContent='';
+}
+async function undoOriginalImport(){
+ if(busy)return;
+ const matches=importedByOriginalFile();
+ if(!matches.length){$('base-undo-status').textContent='Nenhum lead identificado para excluir.';return}
+ const ok=window.confirm('ATENÇÃO: serão excluídos permanentemente '+matches.length+' leads criados pela importação de '+undoImportFileName+'. Leads que já existiam antes não serão apagados. Deseja continuar?');
+ if(!ok)return;
+ busy=true;$('base-undo-confirm').disabled=true;$('base-undo-status').textContent='Excluindo em lotes…';
+ try{
+  let deleted=0;
+  for(let i=0;i<matches.length;i+=50){
+   const batch=matches.slice(i,i+50),ids=batch.map(x=>String(x.id)).filter(Boolean);
+   if(ids.length!==batch.length)throw new Error('Um ou mais registros não possuem identificador. Exclusão interrompida.');
+   const query='nexodent_crm_leads?id=in.('+ids.map(encodeURIComponent).join(',')+')&clinic_id=eq.'+encodeURIComponent(clinicId);
+   await api(query,{method:'DELETE'});
+   deleted+=batch.length;
+   $('base-undo-status').textContent='Excluídos '+deleted+' de '+matches.length+'…';
+  }
+  await load();
+  $('base-undo-status').textContent='Concluído: '+deleted+' lead(s) criados por essa importação foram removidos. Os demais cadastros foram preservados.';
+  $('base-feedback').textContent='Desfeita a importação anterior: '+deleted+' leads criados por '+undoImportFileName+' removidos.';
+  $('base-undo-count').textContent='Não há mais leads dessa importação identificados na base.';
+  $('base-undo-confirm').textContent='Nenhum lead elegível para exclusão';
+  $('base-undo-confirm').disabled=true;
+ }catch(err){
+  $('base-undo-status').textContent='A exclusão foi interrompida: '+err.message+'. Atualize a base antes de tentar novamente.';
+  await load();
+ }finally{busy=false}
+}
+
 async function patch(id,change,event){const x=rows.find(a=>String(a.id)===String(id));if(!x)return;const data={...meta(x),...change},notes=noteWith(x,data,event);await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{notes}});await load();$('base-feedback').textContent='Atualização salva no CRM.'}
 async function setTriage(id,status){const x=rows.find(a=>String(a.id)===String(id));if(!x||hasOptout(x))return;if(!model.statusLabels[status])return;const body={triage_status:status};if(status==='nao_deseja_contato'&&!String(x.notes||'').includes(optoutMarker))body.notes=[String(x.notes||''),optoutMarker].filter(Boolean).join('\n');await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body});await load();$('base-feedback').textContent=status==='nao_deseja_contato'?'Preferência de não contato registrada. Novas abordagens ficam bloqueadas.':'Triagem atualizada.'}
-box.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();try{if(b.dataset.baseStatus){activeStatus=b.dataset.baseStatus;render()}else if(b.dataset.edit){selectedLeadId=b.dataset.edit;panelMode='edit';render()}else if(b.dataset.history){selectedLeadId=b.dataset.history;panelMode='history';render()}else if(b.dataset.more){selectedLeadId=b.dataset.more;panelMode='more';render()}else if(b.dataset.panelResponse){const panel=$('base-action-panel');panel.querySelectorAll('[data-panel-response]').forEach(x=>x.classList.toggle('is-active',x===b));}else if(b.dataset.panelInterest){const panel=$('base-action-panel');panel.querySelectorAll('[data-panel-interest]').forEach(x=>x.classList.toggle('is-active',x===b));}else if(b.id==='base-action-close'){selectedLeadId=null;render()}else if(b.id==='base-action-save'){const x=rows.find(a=>String(a.id)===String(selectedLeadId));if(!x)return;const response=$('base-action-panel').querySelector('[data-panel-response].is-active')?.dataset.panelResponse||'',interest=$('base-action-panel').querySelector('[data-panel-interest].is-active')?.dataset.panelInterest||'',observation=$('base-action-observation').value.trim();await patch(x.id,{response,interest,observation},'Ações do lead atualizadas');}else if(b.dataset.action)await patch(b.dataset.id,{response:b.dataset.action},'Atendimento: '+b.dataset.action);else if(b.dataset.interest)await patch(b.dataset.id,{interest:b.dataset.interest},'Interesse: '+b.dataset.interest);else if(b.dataset.note){const x=rows.find(a=>String(a.id)===b.dataset.note),m=meta(x),v=prompt('Observação do lead:',m.observation||'');if(v!==null)await patch(x.id,{observation:v},'Observação atualizada')}}catch(err){$('base-feedback').textContent='Não foi possível salvar: '+err.message}});
+box.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();try{if(b.id==='base-undo-import'){showUndoImportPreview()}else if(b.id==='base-undo-close'){$('base-undo-panel').hidden=true}else if(b.id==='base-undo-confirm'){await undoOriginalImport()}else if(b.dataset.baseStatus){activeStatus=b.dataset.baseStatus;render()}else if(b.dataset.edit){selectedLeadId=b.dataset.edit;panelMode='edit';render()}else if(b.dataset.history){selectedLeadId=b.dataset.history;panelMode='history';render()}else if(b.dataset.more){selectedLeadId=b.dataset.more;panelMode='more';render()}else if(b.dataset.panelResponse){const panel=$('base-action-panel');panel.querySelectorAll('[data-panel-response]').forEach(x=>x.classList.toggle('is-active',x===b));}else if(b.dataset.panelInterest){const panel=$('base-action-panel');panel.querySelectorAll('[data-panel-interest]').forEach(x=>x.classList.toggle('is-active',x===b));}else if(b.id==='base-action-close'){selectedLeadId=null;render()}else if(b.id==='base-action-save'){const x=rows.find(a=>String(a.id)===String(selectedLeadId));if(!x)return;const response=$('base-action-panel').querySelector('[data-panel-response].is-active')?.dataset.panelResponse||'',interest=$('base-action-panel').querySelector('[data-panel-interest].is-active')?.dataset.panelInterest||'',observation=$('base-action-observation').value.trim();await patch(x.id,{response,interest,observation},'Ações do lead atualizadas');}else if(b.dataset.action)await patch(b.dataset.id,{response:b.dataset.action},'Atendimento: '+b.dataset.action);else if(b.dataset.interest)await patch(b.dataset.id,{interest:b.dataset.interest},'Interesse: '+b.dataset.interest);else if(b.dataset.note){const x=rows.find(a=>String(a.id)===b.dataset.note),m=meta(x),v=prompt('Observação do lead:',m.observation||'');if(v!==null)await patch(x.id,{observation:v},'Observação atualizada')}}catch(err){$('base-feedback').textContent='Não foi possível salvar: '+err.message}});
 box.addEventListener('change',async e=>{const select=e.target.closest('#base-action-status');if(select){try{await setTriage(selectedLeadId,select.value);return}catch(err){$('base-feedback').textContent='Não foi possível atualizar a triagem: '+err.message;renderActionPanel();return}}});
 $('base-search').addEventListener('input',render);['base-filter-response','base-filter-interest','base-filter-year'].forEach(id=>$(id).addEventListener('change',render));
 window.addEventListener('nexocrm:leads-loaded',e=>{const nextClinic=e.detail.clinicId;if(clinicId&&clinicId!==nextClinic){activeStatus='todos';selectedLeadId=null;$('base-search').value='';$('base-filter-response').value='';$('base-filter-interest').value='';$('base-filter-year').value='todos'}clinicId=nextClinic;rows=(e.detail.leads||[]).map(x=>({...x,phone:phoneOf(x)}));renderYears();render()});
@@ -59,72 +99,59 @@ $('base-import-file').addEventListener('change',async e=>{
  try{
   const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
   rows=await fetchAllLeads();renderYears();render();
-  let imported=0,updated=0,recovered=0,ambiguous=0,skipped=0,alreadyOk=0;
-  const nameKey=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').trim().replace(/\s+/g,' ');
-  const sourceByName=new Map();
+  let imported=0,updated=0,recovered=0,ambiguous=0,skipped=0;
+  const nameKey=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
+  const byPhone=new Map();
+  const byName=new Map();
+  const addName=row=>{const key=nameKey(row.name),list=byName.get(key)||[];if(!list.some(x=>String(x.id)===String(row.id)))list.push(row);byName.set(key,list)};
+  for(const row of rows){const digits=phone(phoneOf(row));if(digits&&!byPhone.has(digits))byPhone.set(digits,row);addName(row)}
   for(const sn of wb.SheetNames){
    const arr=XLSX.utils.sheet_to_json(wb.Sheets[sn],{defval:''});
    for(const raw of arr){
     const norm={};
     for(const [k,v] of Object.entries(raw)){
-     const key=String(k).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').trim().replace(/\s+/g,' ');
+     const key=String(k).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
      norm[key]=v;
     }
     const name=norm.nome||norm.paciente||norm.lead||norm.name;
     if(!name){skipped++;continue}
-    const cleanName=String(name).trim(),importedPhone=phoneFromSheet(norm),digits=phone(importedPhone);
-    if(!digits||digits.length<8||digits.length>13){skipped++;continue}
-    const key=nameKey(cleanName),entry=sourceByName.get(key)||{name:cleanName,phones:new Map(),sources:new Set(),stages:new Set(),values:[]};
-    entry.phones.set(digits,importedPhone);entry.sources.add(String(norm.origem||norm.source||sn||'Importação'));
-    entry.stages.add(String(norm.funil||norm.etapa||norm.stage||'Novo lead'));
-    entry.values.push(Number(String(norm.orcamento||norm.valor||norm.estimated_value||0).replace(',','.'))||0);
-    sourceByName.set(key,entry);
-   }
-  }
-  const byName=new Map(),byPhone=new Map();
-  for(const row of rows){
-   const key=nameKey(row.name),list=byName.get(key)||[];list.push(row);byName.set(key,list);
-   const digits=phone(phoneOf(row));if(digits){const p=byPhone.get(digits)||[];p.push(row);byPhone.set(digits,p)}
-  }
-  const tokenOverlap=(a,b)=>{
-   const aa=new Set(a.split(' ').filter(t=>t.length>=3)),bb=new Set(b.split(' ').filter(t=>t.length>=3));
-   if(!aa.size||!bb.size)return false;
-   const common=[...aa].filter(t=>bb.has(t));
-   return common.length>0&&(common.length===aa.size||common.length===bb.size);
-  };
-  for(const [key,entry] of sourceByName){
-   if(entry.phones.size!==1){ambiguous++;continue}
-   const [digits,rawPhone]=[...entry.phones.entries()][0];
-   const exact=byName.get(key)||[];
-   const phoneMatches=byPhone.get(digits)||[];
-   if(exact.length===1){
-    const existing=exact[0],current=phoneOf(existing);
-    if(current){
-     if(phone(current)===digits){alreadyOk++;continue}
-     // A different number is already stored: never overwrite it automatically.
-     ambiguous++;continue;
+    const cleanName=String(name).trim(),importedPhone=phoneFromSheet(norm),ph=phone(importedPhone);
+    const phoneMatch=ph?byPhone.get(ph):null;
+    const sameName=byName.get(nameKey(cleanName))||[];
+    const blankPhoneMatches=sameName.filter(x=>!phone(phoneOf(x)));
+    const nameMatch=!phoneMatch&&ph&&blankPhoneMatches.length===1?blankPhoneMatches[0]:null;
+    const existing=phoneMatch||nameMatch;
+    if(!phoneMatch&&sameName.length>0&&!nameMatch){
+     ambiguous++;
+     continue;
     }
-    await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(existing.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{phone:rawPhone}});
-    existing.phone=rawPhone;byPhone.set(digits,[existing]);recovered++;continue;
+    const payload={
+     name:cleanName,
+     phone:(existing&&phoneOf(existing))||importedPhone,
+     source:String(norm.origem||norm.source||sn||'Importação'),
+     stage:String(norm.funil||norm.etapa||norm.stage||'Novo lead'),
+     estimated_value:Number(String(norm.orcamento||norm.valor||norm.estimated_value||0).replace(',','.'))||0
+    };
+    if(nameMatch){
+     // Recupera somente o telefone: preserva status, observações, histórico e dados já triados.
+     await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(nameMatch.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{phone:importedPhone}});
+     nameMatch.phone=importedPhone;byPhone.set(ph,nameMatch);recovered++;continue;
+    }
+    if(phoneMatch){
+     // Duplicidade identificada pelo telefone: não sobrescreve um telefone já existente.
+     await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(phoneMatch.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{...payload,phone:phoneOf(phoneMatch)||importedPhone}});
+     updated++;
+    }else{
+     const created=await api('nexodent_crm_leads',{method:'POST',headers:{Prefer:'return=representation'},body:{...payload,clinic_id:clinicId,created_at:new Date().toISOString(),triage_status:model.inferStatus({stage:payload.stage}),notes:'Importado da planilha: '+file.name+' / aba '+sn}});
+     imported++;
+     const row=Array.isArray(created)&&created[0]?created[0]:{...payload};
+     if(ph)byPhone.set(ph,row);
+     addName(row);
+    }
    }
-   if(exact.length>1){ambiguous++;continue}
-   if(phoneMatches.length===1){updated++;continue}
-   if(phoneMatches.length>1){ambiguous++;continue}
-   // If a similar, partial name already exists, do not create a duplicate automatically.
-   const similar=[...byName.keys()].filter(other=>tokenOverlap(key,other));
-   if(similar.length){ambiguous++;continue}
-   const payload={
-    name:entry.name,phone:rawPhone,source:[...entry.sources][0]||'Importação',
-    stage:[...entry.stages][0]||'Novo lead',
-    estimated_value:Math.max(0,...entry.values)
-   };
-   const created=await api('nexodent_crm_leads',{method:'POST',headers:{Prefer:'return=representation'},body:{...payload,clinic_id:clinicId,created_at:new Date().toISOString(),triage_status:model.inferStatus({stage:payload.stage}),notes:'Importado da planilha: '+file.name}});
-   imported++;
-   const row=Array.isArray(created)&&created[0]?{...created[0],phone:rawPhone}:{...payload,phone:rawPhone};
-   const list=byName.get(key)||[];list.push(row);byName.set(key,list);byPhone.set(digits,[row]);
   }
   await load();
-  $('base-feedback').textContent='Conferência concluída: '+recovered+' telefones recuperados, '+alreadyOk+' já corretos, '+imported+' novos cadastros, '+updated+' telefones já vinculados, '+ambiguous+' casos que exigem conferência manual e '+skipped+' linhas sem dados suficientes. Nenhum telefone existente foi sobrescrito.';
+  $('base-feedback').textContent='Importação concluída: '+imported+' novos, '+updated+' atualizados, '+recovered+' telefones recuperados, '+ambiguous+' nomes ambíguos não alterados e '+skipped+' linhas ignoradas.';
  }catch(err){$('base-feedback').textContent='Falha na importação: '+err.message}
  finally{busy=false;e.target.value=''}
 });
