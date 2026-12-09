@@ -1,7 +1,7 @@
 (function(root){
  'use strict';
  const statuses=[
-  {value:'novo',label:'Novo'},
+  {value:'novo',label:'Sem contato'},
   {value:'primeiro_contato',label:'1º contato'},
   {value:'segundo_contato',label:'2º contato'},
   {value:'terceiro_contato',label:'3º contato'},
@@ -34,6 +34,10 @@
   return 'novo';
  }
  function statusOf(row){return statusLabels[row?.triage_status]?row.triage_status:inferStatus(row)}
+ function statusAfterContact(currentStatus,contactText){
+  if(currentStatus!=='novo')return currentStatus;
+  return /não respondeu|nao respondeu/i.test(String(contactText||''))?'sem_resposta':'primeiro_contato';
+ }
  function filterRows(rows,filters,meta){
   const q=String(filters.search||'').trim().toLocaleLowerCase('pt-BR');
   return rows.filter(row=>{
@@ -51,7 +55,7 @@
   const all=rows.map(meta);
   return {total:rows.length,answered:all.filter(x=>x.response==='Foi Respondido').length,unanswered:all.filter(x=>x.response==='Não Foi Respondido').length,interested:all.filter(x=>x.interest==='Quer Seguir').length};
  }
- const model={statuses,statusLabels,yearOf,inferStatus,statusOf,filterRows,stats};
+ const model={statuses,statusLabels,yearOf,inferStatus,statusOf,statusAfterContact,filterRows,stats};
  if(typeof module!=='undefined'&&module.exports)module.exports=model;
  if(root)root.NexoDentBaseLeadsModel=model;
 })(typeof window!=='undefined'?window:globalThis);

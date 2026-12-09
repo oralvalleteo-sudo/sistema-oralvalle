@@ -197,10 +197,15 @@ async function undoOriginalImport(){
 }
 async function patch(id,change,event){
  const x=rows.find(a=>String(a.id)===String(id));if(!x)throw new Error('Lead não encontrado na lista atual. Atualize a Base de Leads e tente novamente.');
- const {triageStatus,...metaChanges}=change;
+ let {triageStatus,...metaChanges}=change;
  if(triageStatus&&!model.statusLabels[triageStatus])throw new Error('Etapa de triagem inválida.');
  if(triageStatus&&hasOptout(x)&&triageStatus!=='nao_deseja_contato')throw new Error('Este paciente solicitou não receber contato. A triagem está bloqueada.');
- const previousStatus=model.statusOf(x),nextStatus=triageStatus||previousStatus;
+ const previousStatus=model.statusOf(x);
+ // Ao preencher o resultado do atendimento, o lead deixa automaticamente a fila Sem contato.
+ if(previousStatus==='novo'&&triageStatus==='novo'&&(metaChanges.response||metaChanges.interest)){
+  triageStatus=metaChanges.response==='Não Foi Respondido'?'sem_resposta':'primeiro_contato';
+ }
+ const nextStatus=triageStatus||previousStatus;
  const transition=triageStatus&&triageStatus!==previousStatus
   ?{fromStatus:previousStatus,toStatus:nextStatus,status:nextStatus,statusLabel:model.statusLabels[nextStatus]}
   :{status:nextStatus,statusLabel:model.statusLabels[nextStatus]};
