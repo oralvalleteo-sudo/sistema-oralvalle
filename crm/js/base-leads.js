@@ -1,7 +1,7 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),box=$('crm-base-leads');if(!box)return;
 const model=window.NexoDentBaseLeadsModel;if(!model){console.error('Modelo da Base de Leads não carregado.');return}
-let clinicId=null,rows=[],busy=false,activeStatus='todos',selectedLeadId=null,panelMode='edit';
+let clinicId=null,rows=[],busy=false,activeStatus='todos',selectedLeadId=null,panelMode='edit',rowsLoadedAt=0,loadPromise=null;
 const cloud=window.OralCloud,api=(p,o)=>cloud.request('/rest/v1/'+p,o);
 const actionPanel=$('base-action-panel');
 const actionPanelAnchor=actionPanel?document.createComment('NexoDent action panel position'):null;
@@ -32,12 +32,7 @@ function filters(){return {year:$('base-filter-year').value,status:activeStatus,
 function visible(){return model.filterRows(rows,filters(),meta)}
 function renderYears(){const select=$('base-filter-year'),previous=select.value||'todos',years=[...new Set(rows.map(x=>model.yearOf(x.created_at)).filter(Boolean))].sort((a,b)=>Number(b)-Number(a));select.replaceChildren(new Option('Todos os anos','todos'),...years.map(y=>new Option(y,y)),new Option('Sem data','sem-data'));select.value=[...select.options].some(o=>o.value===previous)?previous:'todos'}
 function renderTabs(){const scope=selectedYearRows(),counts=new Map();for(const row of scope){const status=model.statusOf(row);counts.set(status,(counts.get(status)||0)+1)}box.querySelectorAll('[data-base-status]').forEach(button=>{const key=button.dataset.baseStatus,count=key==='todos'?scope.length:counts.get(key)||0;button.querySelector('[data-count]').textContent=String(count);button.setAttribute('aria-pressed',String(activeStatus===key));button.setAttribute('aria-selected',String(activeStatus===key))})}
-function render(){
- const persistentPanel=$('base-action-panel');
- if(persistentPanel&&actionPanelAnchor&&actionPanelAnchor.parentNode){
-  actionPanelAnchor.parentNode.insertBefore(persistentPanel,actionPanelAnchor.nextSibling);
- }
-const annual=selectedYearRows(),stats=model.stats(annual,meta);$('base-total').textContent=stats.total;$('base-answered').textContent=stats.answered;$('base-unanswered').textContent=stats.unanswered;$('base-interested').textContent=stats.interested;renderTabs();
+function render(){const annual=selectedYearRows(),stats=model.stats(annual,meta);$('base-total').textContent=stats.total;$('base-answered').textContent=stats.answered;$('base-unanswered').textContent=stats.unanswered;$('base-interested').textContent=stats.interested;renderTabs();
  $('base-rows').innerHTML=visible().map(x=>{const m=meta(x),status=model.statusOf(x),locked=hasOptout(x);return '<tr data-lead-row="'+esc(x.id)+'" class="'+(String(selectedLeadId)===String(x.id)?'base-row-selected':'')+'"><td><strong>'+esc(x.name)+'</strong></td><td>'+esc(phoneOf(x)||'—')+'</td><td>'+esc(x.source||'—')+'</td><td><span class="base-pill">'+esc(model.statusLabels[status]||'Novo')+'</span><small>'+esc(m.response||'Atendimento pendente')+'</small></td><td>'+esc(m.interest||'Não definido')+'</td><td>'+esc(m.observation||'')+'</td><td><div class="base-row-actions"><button type="button" class="base-icon-action" data-edit="'+esc(x.id)+'" aria-label="Editar ações de '+esc(x.name)+'" title="Editar ações">✎</button><button type="button" class="base-icon-action" data-history="'+esc(x.id)+'" aria-label="Ver histórico de '+esc(x.name)+'" title="Ver histórico">◷</button><button type="button" class="base-icon-action" data-more="'+esc(x.id)+'" aria-label="Mais opções para '+esc(x.name)+'" title="Mais opções">⋯</button></div></td></tr>'}).join('')||'<tr><td colspan="7">Nenhum lead encontrado nesta seleção.</td></tr>';renderActionPanel()}
 function renderActionPanel(){
  const panel=$('base-action-panel');if(!panel)return;
@@ -78,7 +73,7 @@ function renderActionPanel(){
 async function fetchAllLeads(){
  const all=[],pageSize=1000;let offset=0;
  while(true){
-  const page=await api('nexodent_crm_leads?clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=*&order=created_at.desc&limit='+pageSize+'&offset='+offset);
+  const page=await api('nexodent_crm_leads?clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,name,phone,source,stage,triage_status,created_at,notes,estimated_value&order=created_at.desc&limit='+pageSize+'&offset='+offset);
   if(!Array.isArray(page))throw new Error('Resposta inesperada ao carregar os leads.');
   all.push(...page.map(x=>({...x,phone:phoneOf(x)})));
   if(page.length<pageSize)break;
@@ -86,7 +81,22 @@ async function fetchAllLeads(){
  }
  return all;
 }
-async function load(){if(!clinicId)return;try{rows=await fetchAllLeads();renderYears();render();if(!$('base-undo-panel').hidden)showUndoImportPreview()}catch(e){$('base-feedback').textContent='Erro ao carregar leads: '+e.message}}
+async function load(force=false){
+ if(!clinicId)return;
+ if(!force&&rows.length&&Date.now()-rowsLoadedAt<20000){renderYears();render();return}
+ if(loadPromise)return loadPromise;
+ const requestedClinic=clinicId;
+ loadPromise=(async()=>{
+  try{
+   const fresh=await fetchAllLeads();
+   if(requestedClinic!==clinicId)return;
+   rows=fresh;rowsLoadedAt=Date.now();renderYears();render();
+   if(!$('base-undo-panel').hidden)showUndoImportPreview();
+  }catch(e){$('base-feedback').textContent='Erro ao carregar leads: '+e.message}
+  finally{loadPromise=null}
+ })();
+ return loadPromise;
+}
 const undoImportFileName='LEADS ORAL VALLE TEO.xlsx';
 const undoImportMarker='Importado da planilha: '+undoImportFileName;
 function importedByOriginalFile(){return rows.filter(row=>String(row.notes||'').toLocaleLowerCase('pt-BR').includes(undoImportMarker.toLocaleLowerCase('pt-BR')))}
@@ -121,7 +131,7 @@ async function undoOriginalImport(){
    deleted+=result.length;
    $('base-undo-status').textContent='Banco confirmou '+deleted+' de '+matches.length+' exclusões…';
   }
-  await load();
+  await load(true);
   const remaining=rows.filter(x=>targetIds.has(String(x.id)));
   if(remaining.length)throw new Error('O banco confirmou '+deleted+' exclusões, mas '+remaining.length+' registros ainda aparecem na consulta. Verifique as permissões e a sincronização.');
   const stillMarked=importedByOriginalFile().length;
@@ -133,16 +143,16 @@ async function undoOriginalImport(){
   $('base-undo-confirm').disabled=true;
  }catch(err){
   $('base-undo-status').textContent='Não foi possível confirmar a exclusão: '+err.message;
-  await load();
+  await load(true);
   $('base-undo-confirm').disabled=importedByOriginalFile().length===0;
  }finally{busy=false}
 }
-async function patch(id,change,event){const x=rows.find(a=>String(a.id)===String(id));if(!x)return;const data={...meta(x),...change},notes=noteWith(x,data,event);await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{notes}});await load();$('base-feedback').textContent='Atualização salva no CRM.'}
-async function setTriage(id,status){const x=rows.find(a=>String(a.id)===String(id));if(!x||hasOptout(x))return;if(!model.statusLabels[status])return;const body={triage_status:status};if(status==='nao_deseja_contato'&&!String(x.notes||'').includes(optoutMarker))body.notes=[String(x.notes||''),optoutMarker].filter(Boolean).join('\n');await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body});await load();$('base-feedback').textContent=status==='nao_deseja_contato'?'Preferência de não contato registrada. Novas abordagens ficam bloqueadas.':'Triagem atualizada.'}
+async function patch(id,change,event){const x=rows.find(a=>String(a.id)===String(id));if(!x)return;const data={...meta(x),...change},notes=noteWith(x,data,event);await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{notes}});x.notes=notes;rowsLoadedAt=Date.now();render();$('base-feedback').textContent='Atualização salva no CRM.'}
+async function setTriage(id,status){const x=rows.find(a=>String(a.id)===String(id));if(!x||hasOptout(x))return;if(!model.statusLabels[status])return;const body={triage_status:status};if(status==='nao_deseja_contato'&&!String(x.notes||'').includes(optoutMarker))body.notes=[String(x.notes||''),optoutMarker].filter(Boolean).join('\n');await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body});x.triage_status=status;if(body.notes)x.notes=body.notes;rowsLoadedAt=Date.now();render();$('base-feedback').textContent=status==='nao_deseja_contato'?'Preferência de não contato registrada. Novas abordagens ficam bloqueadas.':'Triagem atualizada.'}
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');
  if(!b||!box.contains(b))return;
- const isAction=['data-edit','data-history','data-more','data-panel-response','data-panel-interest','data-base-status','data-action','data-interest','data-note'].some(a=>b.hasAttribute(a))||['base-action-close','base-action-save','base-undo-import','base-undo-close','base-undo-confirm'].includes(b.id);
+ const isAction=b.dataset.edit||b.dataset.history||b.dataset.more||b.dataset.panelResponse!==undefined||b.dataset.panelInterest!==undefined||b.id==='base-action-close'||b.id==='base-action-save'||b.dataset.baseStatus||b.dataset.action||b.dataset.interest||b.dataset.note||b.id==='base-undo-import'||b.id==='base-undo-close'||b.id==='base-undo-confirm';
  if(!isAction)return;
  e.preventDefault();e.stopPropagation();
  try{
@@ -169,7 +179,7 @@ document.addEventListener('click',async e=>{
 },true);
 box.addEventListener('change',async e=>{const select=e.target.closest('#base-action-status,#base-action-more-status');if(select){try{await setTriage(selectedLeadId,select.value);return}catch(err){$('base-feedback').textContent='Não foi possível atualizar a triagem: '+err.message;renderActionPanel();return}}});
 $('base-search').addEventListener('input',render);['base-filter-response','base-filter-interest','base-filter-year'].forEach(id=>$(id).addEventListener('change',render));
-window.addEventListener('nexocrm:leads-loaded',e=>{const nextClinic=e.detail.clinicId;if(clinicId&&clinicId!==nextClinic){activeStatus='todos';selectedLeadId=null;$('base-search').value='';$('base-filter-response').value='';$('base-filter-interest').value='';$('base-filter-year').value='todos'}clinicId=nextClinic;rows=(e.detail.leads||[]).map(x=>({...x,phone:phoneOf(x)}));renderYears();render()});
+window.addEventListener('nexocrm:leads-loaded',e=>{const nextClinic=e.detail.clinicId;if(clinicId&&clinicId!==nextClinic){activeStatus='todos';selectedLeadId=null;rowsLoadedAt=0;$('base-search').value='';$('base-filter-response').value='';$('base-filter-interest').value='';$('base-filter-year').value='todos'}clinicId=nextClinic;rows=(e.detail.leads||[]).map(x=>({...x,phone:phoneOf(x)}));rowsLoadedAt=Date.now();renderYears();render()});
 window.addEventListener('nexocrm:view-changed',v=>{if(v.detail==='base-leads')load()});
 $('base-export').onclick=()=>{const data=rows.map(x=>{const m=meta(x);return {Nome:x.name,Telefone:phoneOf(x),Origem:x.source,Etapa:x.stage,Triagem:model.statusLabels[model.statusOf(x)],DataCadastro:x.created_at||'',Valor:x.estimated_value,Atendimento:m.response||'',Interesse:m.interest||'',Observacao:m.observation||'',Historico:(m.history||[]).map(h=>new Date(h.at).toLocaleString('pt-BR')+' - '+h.event).join(' | '),ObservacoesCRM:strip(x.notes)}});const ws=XLSX.utils.json_to_sheet(data),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Base de Leads');XLSX.writeFile(wb,'nexodent-base-de-leads.xlsx')};
 $('base-import-file').addEventListener('change',async e=>{
@@ -230,7 +240,7 @@ $('base-import-file').addEventListener('change',async e=>{
     }
    }
   }
-  await load();
+  await load(true);
   $('base-feedback').textContent='Importação concluída: '+imported+' novos, '+updated+' atualizados, '+recovered+' telefones recuperados, '+ambiguous+' nomes ambíguos não alterados e '+skipped+' linhas ignoradas.';
  }catch(err){$('base-feedback').textContent='Falha na importação: '+err.message}
  finally{busy=false;e.target.value=''}
