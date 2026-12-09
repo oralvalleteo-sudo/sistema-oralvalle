@@ -152,8 +152,24 @@ async function undoOriginalImport(){
   $('base-undo-confirm').disabled=importedByOriginalFile().length===0;
  }finally{busy=false}
 }
-async function patch(id,change,event){const x=rows.find(a=>String(a.id)===String(id));if(!x)return;const data={...meta(x),...change},notes=noteWith(x,data,event);await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{notes}});x.notes=notes;rowsLoadedAt=Date.now();render();$('base-feedback').textContent='Atualização salva no CRM.'}
-async function setTriage(id,status){const x=rows.find(a=>String(a.id)===String(id));if(!x||hasOptout(x))return;if(!model.statusLabels[status])return;const body={triage_status:status};if(status==='nao_deseja_contato'&&!String(x.notes||'').includes(optoutMarker))body.notes=[String(x.notes||''),optoutMarker].filter(Boolean).join('\n');await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body});x.triage_status=status;if(body.notes)x.notes=body.notes;rowsLoadedAt=Date.now();render();$('base-feedback').textContent=status==='nao_deseja_contato'?'Preferência de não contato registrada. Novas abordagens ficam bloqueadas.':'Triagem atualizada.'}
+async function patch(id,change,event){
+ const x=rows.find(a=>String(a.id)===String(id));if(!x)throw new Error('Lead não encontrado na lista atual. Atualize a Base de Leads e tente novamente.');
+ const data={...meta(x),...change},notes=noteWith(x,data,event);
+ const result=await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,notes,triage_status',{method:'PATCH',headers:{Prefer:'return=representation'},body:{notes}});
+ if(!Array.isArray(result)||result.length!==1)throw new Error('O banco não confirmou a gravação deste lead. Nenhuma alteração local foi marcada como salva. Verifique a permissão de atualização (RLS) e o vínculo da clínica.');
+ if(String(result[0].id)!==String(id)||String(result[0].clinic_id)!==String(clinicId)||String(result[0].notes||'')!==notes)throw new Error('O Supabase retornou um registro diferente do esperado. Atualize a tela e confira o cadastro.');
+ Object.assign(x,result[0]);rowsLoadedAt=Date.now();render();$('base-feedback').textContent='Alterações confirmadas e salvas no banco.';
+}
+async function setTriage(id,status){
+ const x=rows.find(a=>String(a.id)===String(id));if(!x||hasOptout(x))return;
+ if(!model.statusLabels[status])return;
+ const body={triage_status:status};
+ if(status==='nao_deseja_contato'&&!String(x.notes||'').includes(optoutMarker))body.notes=[String(x.notes||''),optoutMarker].filter(Boolean).join('\n');
+ const result=await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,notes,triage_status',{method:'PATCH',headers:{Prefer:'return=representation'},body});
+ if(!Array.isArray(result)||result.length!==1)throw new Error('O banco não confirmou a alteração da etapa. Verifique a permissão de atualização (RLS) e o vínculo da clínica.');
+ Object.assign(x,result[0]);rowsLoadedAt=Date.now();render();
+ $('base-feedback').textContent=status==='nao_deseja_contato'?'Preferência de não contato registrada. Novas abordagens ficam bloqueadas.':'Triagem atualizada e confirmada no banco.';
+}
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');
  if(!b||!document.documentElement.contains(b)||!box.contains(b))return;
@@ -173,7 +189,10 @@ document.addEventListener('click',async e=>{
    const response=$('base-action-panel').querySelector('[data-panel-response].is-active')?.dataset.panelResponse||'';
    const interest=$('base-action-panel').querySelector('[data-panel-interest].is-active')?.dataset.panelInterest||'';
    const observation=$('base-action-observation').value.trim();
-   await patch(x.id,{response,interest,observation},'Ações do lead atualizadas');
+   const saveButton=$('base-action-save'),originalLabel=saveButton.textContent;
+   saveButton.disabled=true;saveButton.textContent='Salvando…';
+   try{await patch(x.id,{response,interest,observation},'Ações do lead atualizadas')}
+   catch(saveError){saveButton.disabled=false;saveButton.textContent=originalLabel;throw saveError}
   }else if(b.dataset.action)await patch(b.dataset.id,{response:b.dataset.action},'Atendimento: '+b.dataset.action);
   else if(b.dataset.interest)await patch(b.dataset.id,{interest:b.dataset.interest},'Interesse: '+b.dataset.interest);
   else if(b.dataset.note){const x=rows.find(a=>String(a.id)===b.dataset.note),m=meta(x),v=prompt('Observação do lead:',m.observation||'');if(v!==null)await patch(x.id,{observation:v},'Observação atualizada')}
