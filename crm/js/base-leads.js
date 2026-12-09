@@ -15,6 +15,15 @@ const phoneOf=x=>{
  const candidates=[x?.phone,x?.telefone,x?.celular,x?.whatsapp,x?.mobile,x?.contact_phone,x?.phone_number,x?.telephone,meta(x).phone,meta(x).telefone,meta(x).celular,meta(x).whatsapp];
  return String(candidates.find(v=>v!==null&&v!==undefined&&String(v).trim()&&phone(v))||'').trim();
 };
+const formatPhoneBR=value=>{
+ let digits=phone(value);
+ if((digits.length===12||digits.length===13)&&digits.startsWith('55'))digits=digits.slice(2);
+ if(digits.length===11)return `(${digits.slice(0,2)}) ${digits.slice(2,7)}-${digits.slice(7)}`;
+ if(digits.length===10)return `(${digits.slice(0,2)}) ${digits.slice(2,6)}-${digits.slice(6)}`;
+ if(digits.length===9)return `${digits.slice(0,5)}-${digits.slice(5)}`;
+ if(digits.length===8)return `${digits.slice(0,4)}-${digits.slice(4)}`;
+ return String(value??'').trim();
+};
 const phoneFromSheet=norm=>{
  const aliases=new Set(['telefone','telefone1','telefoneprincipal','contato','contato1','celular','celular1','whatsapp','whatsapp1','fone','fone1','phone','phonenumber','mobilenumber','contactphone','numerotelefone','numerocontato']);
  for(const [key,value] of Object.entries(norm||{})){
@@ -73,13 +82,25 @@ function filters(){return {year:$('base-filter-year').value,status:activeStatus,
 function visible(){return model.filterRows(rows,filters(),meta)}
 function renderYears(){const select=$('base-filter-year'),previous=select.value||'todos',years=[...new Set(rows.map(x=>model.yearOf(x.created_at)).filter(Boolean))].sort((a,b)=>Number(b)-Number(a));select.replaceChildren(new Option('Todos os anos','todos'),...years.map(y=>new Option(y,y)),new Option('Sem data','sem-data'));select.value=[...select.options].some(o=>o.value===previous)?previous:'todos'}
 function renderTabs(){const scope=selectedYearRows(),counts=new Map();for(const row of scope){const status=model.statusOf(row);counts.set(status,(counts.get(status)||0)+1)}box.querySelectorAll('[data-base-status]').forEach(button=>{const key=button.dataset.baseStatus,count=key==='todos'?scope.length:counts.get(key)||0;button.querySelector('[data-count]').textContent=String(count);button.setAttribute('aria-pressed',String(activeStatus===key));button.setAttribute('aria-selected',String(activeStatus===key))})}
+function statusVisualClass(status){
+ const map={novo:'pending',primeiro_contato:'contact',segundo_contato:'contact',terceiro_contato:'contact',standby:'standby',sem_resposta:'danger',em_negociacao:'negotiation',agendado:'scheduled',convertido:'success',realizado:'success',nao_deseja_contato:'muted',perdido:'danger'};
+ return map[status]||'muted';
+}
+function interestVisual(value){
+ const v=String(value||'').trim(),n=v.toLocaleLowerCase('pt-BR');
+ if(!v||n==='não definido'||n==='nao definido')return {level:1,tone:'neutral',label:v||'Não definido'};
+ if(/não deseja|nao deseja|sem interesse|não tem interesse|nao tem interesse/.test(n))return {level:1,tone:'low',label:v};
+ if(/quer seguir|alto|muito interessado|interessado/.test(n))return {level:3,tone:'high',label:v};
+ if(/médio|medio|talvez|avaliando|pensando/.test(n))return {level:2,tone:'medium',label:v};
+ return {level:1,tone:'neutral',label:v};
+}
 function render(){
  const persistentPanel=$('base-action-panel');
  if(persistentPanel&&actionPanelAnchor&&actionPanelAnchor.parentNode){
   actionPanelAnchor.parentNode.insertBefore(persistentPanel,actionPanelAnchor.nextSibling);
  }
 const annual=selectedYearRows(),stats=model.stats(annual,meta);$('base-total').textContent=stats.total;$('base-answered').textContent=stats.answered;$('base-unanswered').textContent=stats.unanswered;$('base-interested').textContent=stats.interested;renderTabs();
- $('base-rows').innerHTML=visible().map(x=>{const m=meta(x),status=model.statusOf(x),locked=hasOptout(x);return '<tr data-lead-row="'+esc(x.id)+'" class="'+(String(selectedLeadId)===String(x.id)?'base-row-selected':'')+'"><td><strong>'+esc(x.name)+'</strong></td><td>'+esc(phoneOf(x)||'—')+'</td><td>'+esc(x.source||'—')+'</td><td><span class="base-pill">'+esc(model.statusLabels[status]||'Novo')+'</span><small>'+esc(m.response||'Atendimento pendente')+'</small>'+((x.next_contact_at||m.nextContactAt)?(String(x.next_contact_at||m.nextContactAt).slice(0,10)<todayLocal()?'<small class="base-return-due">Retorno vencido · '+esc(formatDateOnly(x.next_contact_at||m.nextContactAt))+'</small>':'<small class="base-return-upcoming">Retorno · '+esc(formatDateOnly(x.next_contact_at||m.nextContactAt))+'</small>'):'')+'</td><td>'+esc(m.interest||'Não definido')+'</td><td>'+esc(m.observation||'')+'</td><td><div class="base-row-actions"><button type="button" class="base-icon-action" data-edit="'+esc(x.id)+'" aria-label="Editar ações de '+esc(x.name)+'" title="Editar ações">✎</button><button type="button" class="base-icon-action" data-history="'+esc(x.id)+'" aria-label="Ver histórico de '+esc(x.name)+'" title="Ver histórico">◷</button><button type="button" class="base-icon-action" data-more="'+esc(x.id)+'" aria-label="Mais opções para '+esc(x.name)+'" title="Mais opções">⋯</button></div></td></tr>'}).join('')||'<tr><td colspan="7">Nenhum lead encontrado nesta seleção.</td></tr>';renderActionPanel()}
+ $('base-rows').innerHTML=visible().map(x=>{const m=meta(x),status=model.statusOf(x),locked=hasOptout(x);return '<tr data-lead-row="'+esc(x.id)+'" class="'+(String(selectedLeadId)===String(x.id)?'base-row-selected':'')+'"><td><strong>'+esc(x.name)+'</strong></td><td><span class="base-phone-cell"><span class="base-phone-icon" aria-hidden="true">☎</span>'+esc(formatPhoneBR(phoneOf(x))||'—')+'</span></td><td>'+esc(x.source||'—')+'</td><td><span class="base-pill base-status-pill base-status-'+statusVisualClass(status)+'"><span class="base-status-dot" aria-hidden="true"></span>'+esc(model.statusLabels[status]||'Novo')+'</span><small>'+esc(m.response||'Atendimento pendente')+'</small>'+((x.next_contact_at||m.nextContactAt)?(String(x.next_contact_at||m.nextContactAt).slice(0,10)<todayLocal()?'<small class="base-return-due">Retorno vencido · '+esc(formatDateOnly(x.next_contact_at||m.nextContactAt))+'</small>':'<small class="base-return-upcoming">Retorno · '+esc(formatDateOnly(x.next_contact_at||m.nextContactAt))+'</small>'):'')+'</td><td>'+(()=>{const iv=interestVisual(m.interest);return '<span class="base-interest-cell"><span class="base-interest-bars base-interest-'+iv.tone+'" aria-label="Nível visual de interesse"><i class="'+(iv.level>=1?'is-active':'')+'"></i><i class="'+(iv.level>=2?'is-active':'')+'"></i><i class="'+(iv.level>=3?'is-active':'')+'"></i></span><span>'+esc(iv.label)+'</span></span>'})()+'</td><td>'+esc(m.observation||'')+'</td><td><div class="base-row-actions"><button type="button" class="base-icon-action" data-edit="'+esc(x.id)+'" aria-label="Editar ações de '+esc(x.name)+'" title="Editar ações">✎</button><button type="button" class="base-icon-action" data-history="'+esc(x.id)+'" aria-label="Ver histórico de '+esc(x.name)+'" title="Ver histórico">◷</button><button type="button" class="base-icon-action" data-more="'+esc(x.id)+'" aria-label="Mais opções para '+esc(x.name)+'" title="Mais opções">⋯</button></div></td></tr>'}).join('')||'<tr><td colspan="7">Nenhum lead encontrado nesta seleção.</td></tr>';renderActionPanel()}
 function renderActionPanel(){
  const panel=$('base-action-panel');if(!panel)return;
  const x=rows.find(a=>String(a.id)===String(selectedLeadId));
