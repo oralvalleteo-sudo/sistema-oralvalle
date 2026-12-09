@@ -67,3 +67,12 @@
 .base-more-section select{width:100%;max-width:340px;padding:10px 12px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font:inherit}
 .base-more-section p{margin:0;font-size:12px;line-height:1.5;color:#667085}
 .base-action-panel{scroll-margin:18px}
+
+/* Painel de ações expandido na própria linha do lead */
+.base-inline-detail-row>td{padding:12px 14px 16px!important;background:#fffaf4!important;border-top:1px solid #f3d7b5!important;border-bottom:1px solid #f3d7b5!important}
+.base-inline-detail-row .base-action-panel{margin:0;padding:16px;border:1px solid #f1dfca;border-radius:12px;background:#fff;box-shadow:none}
+.base-inline-detail-row .base-action-panel-head{margin-bottom:12px}
+.base-inline-detail-row .base-action-columns{gap:16px}
+.base-inline-detail-row .base-action-choice-grid{gap:8px}
+.base-inline-detail-row .base-action-choice-grid .base-choice{min-height:42px}
+.base-inline-detail-row .base-action-observation textarea{min-height:76px}
