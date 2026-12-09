@@ -167,7 +167,7 @@ function cfgHtml(){
     ${f('rxCidade','Cidade da data e assinatura','placeholder="Ex.: Teófilo Otoni/MG"','Se ficar em branco, usa a cidade do endereço da clínica.')}</div>
   </section>
   <section class="cfg-card card"><h2>Carimbos dos dentistas</h2>
-    ${db.dt.filter(d=>d.ativo!==false).map(d=>`<details><summary>${esc(d.nome)}</summary>${dentistStampControls(d)}</details>`).join('')||'<p class="note">Cadastre um dentista para configurar o carimbo.</p>'}
+    ${db.dt.filter(d=>d.ativo!==false).map(d=>`<details class="dentist-stamp-details"><summary>${esc(d.nome)}</summary>${dentistStampControls(d)}</details>`).join('')||'<p class="note">Cadastre um dentista para configurar o carimbo.</p>'}
   </section>
   <section class="cfg-card card"><h2>Receituário</h2>
     ${f('rxTitulo','Título do documento')}
