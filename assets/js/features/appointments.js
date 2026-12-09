@@ -57,7 +57,7 @@ document.addEventListener('focusin',e=>{const t=e.target;
 document.addEventListener('click',e=>{const box=$('apsug');if(box&&!box.hidden&&!e.target.closest('#apsug')&&e.target.id!=='apn')box.hidden=true});
 document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='nc'||(t.dataset&&t.dataset.k==='cpf'))pvApplyMask(t,pvMaskCpf);
-  if(t.id==='nt'||(t.dataset&&t.dataset.k==='tel'))pvApplyMask(t,pvMaskTel);
+  if((t.id==='nt'&&t.dataset.international!=='1')||(t.dataset&&t.dataset.k==='tel'&&t.dataset.international!=='1'))pvApplyMask(t,pvMaskTel);
   if(t.id==='nn'||t.id==='nc'||t.id==='nt')pvRender();
 });
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.pv-hit');if(b)view.novoPac=false},true);

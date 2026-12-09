@@ -153,6 +153,21 @@ if(t.id==='trflt'){view.trFlt=t.value;render();return}
 });
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(t.matches('[data-phone-intl-toggle]')){
+    const field=t.closest('.nexo-phone-field'),input=field&&(field.querySelector('input[data-k="tel"]')||field.querySelector('#nt'));
+    if(!input)return;
+    if(!t.checked&&input.value.trim()){
+      if(!confirm('Desativar o número internacional e limpar o telefone atual?')){t.checked=true;return}
+      input.value='';
+      if(input.dataset.k==='tel'){const patient=cur();if(patient){patient.tel='';save();toastSaved('✓ Alterações salvas')}}
+    }
+    input.dataset.international=t.checked?'1':'0';
+    input.maxLength=t.checked?35:15;
+    input.placeholder=t.checked?'+44 20 1234 5678':'(00) 00000-0000';
+    const hint=field.querySelector('.note');
+    if(hint)hint.textContent=t.checked?'Informe o código do país e o número.':'Para pacientes de outros países, marque esta opção.';
+    return;
+  }
   if(t.matches('input[data-budget-date]')){
     const p=cur(),o=p&&getO(p,t.dataset.budgetDate);
     if(!o)return;
@@ -178,6 +193,13 @@ document.addEventListener('change',e=>{
     return;
   }
   if(t.dataset&&t.dataset.dup==='1'&&cur()){t.value=cur()[t.dataset.k]||'';t.dataset.dup='';t.style.borderColor='';toast('Valor duplicado desfeito. Mantido o dado original.',3000);return}
+  if(t.dataset&&t.dataset.k==='tel'&&t.dataset.international==='1'&&cur()){
+    const raw=t.value.trim();
+    if(raw){
+      const normalized=raw.startsWith('+')?raw:raw.startsWith('00')?'+'+raw.slice(2):'+'+raw.replace(/\\D/g,'');
+      t.value=normalized;cur().tel=normalized;
+    }
+  }
   if(t.dataset&&(t.dataset.k||t.dataset.a||t.dataset.c||t.dataset.tr)&&cur()){save();toastSaved('✓ Alterações salvas')}
   if(t.dataset&&t.dataset.orthoRetorno){const p=db.p.find(x=>String(x.id)===String(t.dataset.orthoRetorno));if(p&&p.orthoMensal){p.orthoProximo=t.value;save();toast('Próximo retorno salvo (sem criar agendamento)')}return}
   if(t.dataset&&t.dataset.implData){const p=db.p.find(x=>String(x.id)===String(t.dataset.implData));if(p&&p.implAtivo){p.implUltimaData=t.value;save();toast('Data salva')}return}

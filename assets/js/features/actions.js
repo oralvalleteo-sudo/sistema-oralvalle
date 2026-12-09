@@ -325,7 +325,7 @@ const A={
   cancelNovoPac:()=>{view.novoPac=false;render()},
   dent:(b,d)=>{view.dent=d.t;render()},
   add:()=>{const n=$('nn').value.trim();if(!n){toast('Digite o nome do paciente');return}
-    const cpfTxt=($('nc')?$('nc').value:'').trim(),tel=$('nt').value.trim();
+    const cpfTxt=($('nc')?$('nc').value:'').trim();let tel=$('nt').value.trim();if($('nt').dataset.international==='1'&&tel){tel=tel.startsWith('+')?tel:tel.startsWith('00')?'+'+tel.slice(2):'+'+tel.replace(/\\D/g,'');}
     const r=pvCheck(n,cpfTxt,tel),bl=pvBloqueios(r,cpfTxt);
     if(bl.length){pvRender();toast(bl[0][0]+(bl[0][1]?': '+bl[0][1].nome:''),4200);return}
     db.p.push({id:uid(),nome:n,tel:pvFmtTel(tel),nasc:'',cpf:pvFmtCpf(cpfTxt),obs:'',arq:false,anam:{c:{},med:'',queixa:'',ultima:''},orcs:[],trat:[],olog:[],dplan:[],evol:[]});save();q='';view.novoPac=false;render();toast('Paciente cadastrado')},
