@@ -3331,3 +3331,16 @@ details.mt-edit-details > summary::marker,
 details.dentist-stamp-details > summary::marker {
   color: #b45309 !important;
 }
+
+
+/* Campo de telefone internacional no cadastro do paciente */
+.nexo-phone-field { min-width:0; }
+.nexo-phone-field > input[data-k="tel"] { width:100%; box-sizing:border-box; }
+.nexo-phone-field .nexo-phone-intl-option {
+  display:flex; align-items:center; gap:7px; margin-top:8px;
+  color:#405363; font-size:12px; font-weight:600; cursor:pointer;
+}
+.nexo-phone-field .nexo-phone-intl-option input {
+  width:15px; height:15px; margin:0; accent-color:#e97822;
+}
+.nexo-phone-field > .note { display:block; margin-top:5px; font-size:11px; }
