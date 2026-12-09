@@ -43,56 +43,33 @@
 .base-action-hint{font-size:12px;color:#667085;margin:10px 0 0}
 @media(max-width:760px){.base-action-columns{grid-template-columns:1fr}.base-action-observation{padding:16px 0 0;border-left:0;border-top:1px solid #eaecf0}.base-action-status-row{align-items:flex-start;flex-direction:column}.base-action-status-row select{width:100%}.base-choice{min-height:64px;font-size:12px}.base-history-item{flex-direction:column}}
 
-/* Desfazer importação com confirmação e prévia */
-.base-undo-trigger{border:1px solid #f3b7a5!important;background:#fff8f6!important;color:#b42318!important;border-radius:9px;padding:9px 12px;font-weight:600;cursor:pointer}
-.base-undo-trigger:hover{background:#fff0ed!important;border-color:#e98b75!important}
-.base-undo-panel{margin:12px 0 16px;padding:16px 18px;border:1px solid #f3b7a5;border-radius:12px;background:#fffaf8;box-shadow:0 3px 12px rgba(16,24,40,.04)}
-.base-undo-panel[hidden]{display:none}
-.base-undo-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.base-undo-panel-head strong{font-size:14px;color:#344054}
-.base-undo-panel-head p{margin:5px 0 0;color:#475467;font-size:12px}
-.base-undo-panel-head button{width:30px;height:30px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;color:#667085;font-size:20px;cursor:pointer}
-#base-undo-count{margin:12px 0 8px;font-weight:700;color:#101828;font-size:13px}
-.base-undo-warning{margin:0;color:#7a271a;font-size:12px;line-height:1.5}
-.base-undo-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
-#base-undo-confirm{border:0;border-radius:8px;background:#b42318;color:#fff;padding:10px 14px;font-weight:700;cursor:pointer}
-#base-undo-confirm:disabled{opacity:.45;cursor:not-allowed}
-#base-undo-status{font-size:12px;color:#475467}
-@media(max-width:700px){.base-undo-controls{align-items:flex-start;flex-direction:column}}
+/* Linha do tempo do atendimento e agendamento do próximo contato */
+.base-action-observation input[type="date"]{
+ display:block;width:100%;box-sizing:border-box;margin:7px 0 12px;padding:10px 12px;
+ border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font:inherit;
+}
+.base-action-observation input[type="date"]:focus{
+ outline:2px solid rgba(245,130,31,.18);border-color:#f5821f;
+}
+.base-history-timeline{display:grid;gap:10px}
+.base-history-item{display:grid;grid-template-columns:minmax(130px,170px) 1fr;align-items:start}
+.base-history-date{display:grid;gap:4px;color:#667085;font-size:12px}
+.base-history-content{display:grid;gap:5px}
+.base-history-title{font-weight:700;color:#344054}
+.base-history-meta{display:flex;flex-wrap:wrap;gap:6px}
+.base-history-chip{display:inline-flex;align-items:center;padding:3px 8px;border-radius:999px;background:#fff4e8;color:#9a4d08;font-size:11px;font-weight:700}
+.base-history-detail{font-size:12px;color:#667085;white-space:pre-wrap;overflow-wrap:anywhere}
+.base-history-next{padding:10px 12px;border:1px solid #fed7aa;border-radius:9px;background:#fffaf5;color:#9a4d08;font-size:13px;font-weight:600}
+.base-return-due{display:block;margin-top:4px;color:#b54708;font-size:11px;font-weight:700}
+.base-return-upcoming{display:block;margin-top:4px;color:#667085;font-size:11px}
+@media(max-width:760px){.base-history-item{grid-template-columns:1fr}}
 
-/* Opções adicionais funcionais do lead */
-.base-more-section{display:grid;gap:9px;max-width:520px;padding:16px;border:1px solid #eaecf0;border-radius:12px;background:#fff}
-.base-more-section strong{font-size:14px;color:#101828}
-.base-more-section label{font-size:12px;color:#667085}
-.base-more-section select{width:100%;max-width:340px;padding:10px 12px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font:inherit}
-.base-more-section p{margin:0;font-size:12px;line-height:1.5;color:#667085}
-.base-action-panel{scroll-margin:18px}
-
-/* Painel de ações expandido na própria linha do lead */
-.base-inline-detail-row>td{padding:12px 14px 16px!important;background:#fffaf4!important;border-top:1px solid #f3d7b5!important;border-bottom:1px solid #f3d7b5!important}
-.base-inline-detail-row .base-action-panel{margin:0;padding:16px;border:1px solid #f1dfca;border-radius:12px;background:#fff;box-shadow:none}
-.base-inline-detail-row .base-action-panel-head{margin-bottom:12px}
-.base-inline-detail-row .base-action-columns{gap:16px}
-.base-inline-detail-row .base-action-choice-grid{gap:8px}
-.base-inline-detail-row .base-action-choice-grid .base-choice{min-height:42px}
-.base-inline-detail-row .base-action-observation textarea{min-height:76px}
-
-/* Centralização precisa do X de fechar o painel */
+/* Preserva o alinhamento central do botão de fechar do painel */
 .base-action-panel-head{align-items:center}
 .base-action-close{
- display:inline-flex;
- align-items:center;
- justify-content:center;
- flex:0 0 32px;
- width:32px;
- height:32px;
- min-width:32px;
- padding:0;
- line-height:1;
- text-align:center;
- vertical-align:middle;
- font-family:Arial,Helvetica,sans-serif;
- font-size:20px;
- font-weight:400;
+ display:inline-flex;align-items:center;justify-content:center;
+ flex:0 0 32px;width:32px;height:32px;min-width:32px;
+ padding:0;line-height:1;text-align:center;vertical-align:middle;
+ font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:400;
  box-sizing:border-box;
 }
