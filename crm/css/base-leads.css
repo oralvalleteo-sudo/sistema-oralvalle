@@ -59,3 +59,11 @@
 #base-undo-confirm:disabled{opacity:.45;cursor:not-allowed}
 #base-undo-status{font-size:12px;color:#475467}
 @media(max-width:700px){.base-undo-controls{align-items:flex-start;flex-direction:column}}
+
+/* Opções adicionais funcionais do lead */
+.base-more-section{display:grid;gap:9px;max-width:520px;padding:16px;border:1px solid #eaecf0;border-radius:12px;background:#fff}
+.base-more-section strong{font-size:14px;color:#101828}
+.base-more-section label{font-size:12px;color:#667085}
+.base-more-section select{width:100%;max-width:340px;padding:10px 12px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font:inherit}
+.base-more-section p{margin:0;font-size:12px;line-height:1.5;color:#667085}
+.base-action-panel{scroll-margin:18px}
