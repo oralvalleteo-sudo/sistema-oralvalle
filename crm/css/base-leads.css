@@ -219,3 +219,18 @@
     min-height: 42px;
   }
 }
+
+
+/* Diferenciação visual das linhas da tabela de leads: branco e cinza alternados */
+#crm-base-leads .base-leads-table tbody tr:nth-child(odd):not(.base-row-selected) > td {
+  background-color: #ffffff !important;
+}
+#crm-base-leads .base-leads-table tbody tr:nth-child(even):not(.base-row-selected) > td {
+  background-color: #f3f5f7 !important;
+}
+#crm-base-leads .base-leads-table tbody tr:not(.base-row-selected):hover > td {
+  background-color: #edf2f6 !important;
+}
+#crm-base-leads .base-leads-table tbody tr.base-row-selected > td {
+  background-color: #fff3e6 !important;
+}
