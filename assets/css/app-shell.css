@@ -3292,3 +3292,16 @@ html[data-ov-mode] .ov-sidebar .ov-nav-btn:focus-visible {
   .ov-specialty-page .ov-modern-date { grid-column: 1 !important; min-width: 0 !important; }
   .ov-specialty-page .ov-modern-status-stage { grid-column: 2 !important; grid-row: 2 !important; justify-self: end !important; }
 }
+
+
+/* Correções de legibilidade dos títulos recolhíveis do financeiro */
+.pg-audit > summary,
+.pg-parc > summary {
+  color: var(--ink, #17212b) !important;
+  opacity: 1 !important;
+  font-weight: 700 !important;
+  background: rgba(15, 23, 42, .06);
+  padding: 9px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}

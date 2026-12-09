@@ -808,3 +808,16 @@ html[data-ov-mode="dark"] .ov-mt-table th{color:#f1f2f3 !important;border-color:
     margin: 0 !important;
   }
 }
+
+
+/* Correções de legibilidade dos títulos recolhíveis do financeiro */
+.pg-audit > summary,
+.pg-parc > summary {
+  color: var(--ink, #17212b) !important;
+  opacity: 1 !important;
+  font-weight: 700 !important;
+  background: rgba(15, 23, 42, .06);
+  padding: 9px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
