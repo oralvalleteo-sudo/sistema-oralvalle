@@ -3305,3 +3305,29 @@ html[data-ov-mode] .ov-sidebar .ov-nav-btn:focus-visible {
   border-radius: 8px;
   cursor: pointer;
 }
+
+
+/* Contraste reforçado para opções recolhíveis em Materiais e Configurações */
+details.mt-edit-details > summary,
+details.dentist-stamp-details > summary {
+  color: #263445 !important;
+  -webkit-text-fill-color: #263445 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  background: #f7f9fc !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 8px !important;
+  padding: 10px 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+}
+details.mt-edit-details > summary:hover,
+details.dentist-stamp-details > summary:hover {
+  color: #b45309 !important;
+  -webkit-text-fill-color: #b45309 !important;
+  background: #fff7ed !important;
+}
+details.mt-edit-details > summary::marker,
+details.dentist-stamp-details > summary::marker {
+  color: #b45309 !important;
+}
