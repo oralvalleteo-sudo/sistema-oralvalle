@@ -27,7 +27,7 @@ const phoneFromSheet=norm=>{
 };
 const hasOptout=x=>String(x?.notes||'').includes(optoutMarker)||model.statusOf(x)==='nao_deseja_contato';
 function noteWith(x,data,event,extra={}){
- const old=meta(x),status=model.statusOf(x),at=new Date().toISOString();
+ const old=meta(x),status=extra.status||model.statusOf(x),at=new Date().toISOString();
  const response=data.response??old.response??'',interest=data.interest??old.interest??'';
  const observation=data.observation??old.observation??'',nextContactAt=data.nextContactAt??old.nextContactAt??x.next_contact_at??'';
  const snapshot={at,event,user:cloud.user?.name||cloud.user?.email||cloud.auth?.user?.email||cloud.user?.id||cloud.auth?.user?.id||'sessão atual',
@@ -107,7 +107,7 @@ function renderActionPanel(){
  $('base-action-response').querySelectorAll('[data-panel-response]').forEach(b=>{b.classList.toggle('is-active',b.dataset.panelResponse===(m.response||''));b.disabled=locked});
  $('base-action-interest').querySelectorAll('[data-panel-interest]').forEach(b=>{b.classList.toggle('is-active',b.dataset.panelInterest===(m.interest||''));b.disabled=locked});
  $('base-action-observation').value=m.observation||'';
- $('base-action-next-contact').value=String(x.next_contact_at||m.nextContactAt||'').slice(0,10);
+ $('base-action-next-contact').value=String(x.next_contact_at||m.nextContactAt||todayLocal()).slice(0,10);
  $('base-action-next-contact').disabled=locked;
  $('base-action-observation').disabled=locked;
  $('base-action-save').disabled=locked;
@@ -197,14 +197,31 @@ async function undoOriginalImport(){
 }
 async function patch(id,change,event){
  const x=rows.find(a=>String(a.id)===String(id));if(!x)throw new Error('Lead não encontrado na lista atual. Atualize a Base de Leads e tente novamente.');
- const data={...meta(x),...change},notes=noteWith(x,data,event);
+ const {triageStatus,...metaChanges}=change;
+ if(triageStatus&&!model.statusLabels[triageStatus])throw new Error('Etapa de triagem inválida.');
+ if(triageStatus&&hasOptout(x)&&triageStatus!=='nao_deseja_contato')throw new Error('Este paciente solicitou não receber contato. A triagem está bloqueada.');
+ const previousStatus=model.statusOf(x),nextStatus=triageStatus||previousStatus;
+ const transition=triageStatus&&triageStatus!==previousStatus
+  ?{fromStatus:previousStatus,toStatus:nextStatus,status:nextStatus,statusLabel:model.statusLabels[nextStatus]}
+  :{status:nextStatus,statusLabel:model.statusLabels[nextStatus]};
+ const data={...meta(x),...metaChanges},notes=noteWith(x,data,event,transition);
  const body={notes};
+ if(triageStatus)body.triage_status=triageStatus;
+ if(triageStatus==='nao_deseja_contato'&&!String(body.notes).includes(optoutMarker))body.notes=[body.notes,optoutMarker].filter(Boolean).join('\n');
  if(Object.prototype.hasOwnProperty.call(change,'nextContactAt'))body.next_contact_at=change.nextContactAt||null;
  const result=await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,notes,triage_status,next_contact_at',{method:'PATCH',headers:{Prefer:'return=representation'},timeoutMs:20000,body});
  if(!Array.isArray(result)||result.length!==1)throw new Error('O banco não confirmou a gravação deste lead. Nenhuma alteração local foi marcada como salva. Verifique a permissão de atualização (RLS) e o vínculo da clínica.');
- if(String(result[0].id)!==String(id)||String(result[0].clinic_id)!==String(clinicId)||String(result[0].notes||'')!==notes)throw new Error('O Supabase retornou um registro diferente do esperado. Atualize a tela e confira o cadastro.');
+ if(String(result[0].id)!==String(id)||String(result[0].clinic_id)!==String(clinicId)||String(result[0].notes||'')!==body.notes)throw new Error('O Supabase retornou um registro diferente do esperado. Atualize a tela e confira o cadastro.');
+ if(triageStatus&&result[0].triage_status!==triageStatus)throw new Error('O banco salvou os dados, mas não confirmou a nova aba do paciente. Confira a coluna triage_status.');
  if(Object.prototype.hasOwnProperty.call(change,'nextContactAt')&&String(result[0].next_contact_at||'').slice(0,10)!==String(change.nextContactAt||''))throw new Error('O histórico foi gravado, mas o banco não confirmou a data do próximo contato. Confira a coluna next_contact_at e tente novamente.');
- Object.assign(x,result[0]);rowsLoadedAt=Date.now();render();$('base-feedback').textContent='Alterações confirmadas e salvas no banco.';
+ Object.assign(x,result[0]);rowsLoadedAt=Date.now();
+ if(triageStatus)activeStatus=triageStatus;
+ if(triageStatus&&triageStatus!==previousStatus){$('base-search').value='';$('base-filter-response').value='';$('base-filter-interest').value=''}
+ selectedLeadId=String(id);panelMode='edit';
+ render();
+ $('base-feedback').textContent=triageStatus&&triageStatus!==previousStatus
+  ?'Dados salvos. Paciente movido para a aba "'+model.statusLabels[triageStatus]+'".'
+  :'Alterações confirmadas e salvas no banco.';
 }
 async function setTriage(id,status){
  const x=rows.find(a=>String(a.id)===String(id));if(!x||hasOptout(x))return;
@@ -216,8 +233,10 @@ async function setTriage(id,status){
  if(status==='nao_deseja_contato'&&!String(historyNotes).includes(optoutMarker))body.notes=[historyNotes,optoutMarker].filter(Boolean).join('\n');
  const result=await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,notes,triage_status',{method:'PATCH',headers:{Prefer:'return=representation'},timeoutMs:20000,body});
  if(!Array.isArray(result)||result.length!==1)throw new Error('O banco não confirmou a alteração da etapa. Verifique a permissão de atualização (RLS) e o vínculo da clínica.');
- Object.assign(x,result[0]);rowsLoadedAt=Date.now();render();
- $('base-feedback').textContent='Etapa "'+(model.statusLabels[status]||status)+'" registrada no histórico em '+formatDateTime(new Date().toISOString())+'.';
+ Object.assign(x,result[0]);rowsLoadedAt=Date.now();activeStatus=status;
+ $('base-search').value='';$('base-filter-response').value='';$('base-filter-interest').value='';
+ selectedLeadId=String(id);render();
+ $('base-feedback').textContent='Etapa "'+(model.statusLabels[status]||status)+'" registrada. Paciente movido para a aba correspondente.';
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');
@@ -238,10 +257,11 @@ document.addEventListener('click',async e=>{
    const response=$('base-action-panel').querySelector('[data-panel-response].is-active')?.dataset.panelResponse||'';
    const interest=$('base-action-panel').querySelector('[data-panel-interest].is-active')?.dataset.panelInterest||'';
    const observation=$('base-action-observation').value.trim();
-   const nextContactAt=$('base-action-next-contact').value;
+   const nextContactAt=$('base-action-next-contact').value||todayLocal();
+   const triageStatus=$('base-action-status').value;
    const saveButton=$('base-action-save'),originalLabel=saveButton.textContent;
    saveButton.disabled=true;saveButton.textContent='Salvando…';
-   try{await patch(x.id,{response,interest,observation,nextContactAt},'Registro de atendimento atualizado')}
+   try{await patch(x.id,{response,interest,observation,nextContactAt,triageStatus},'Registro de atendimento e etapa atualizados')}
    finally{saveButton.disabled=false;saveButton.textContent=originalLabel}
   }else if(b.dataset.action)await patch(b.dataset.id,{response:b.dataset.action},'Atendimento: '+b.dataset.action);
   else if(b.dataset.interest)await patch(b.dataset.id,{interest:b.dataset.interest},'Interesse: '+b.dataset.interest);
@@ -251,7 +271,7 @@ document.addEventListener('click',async e=>{
   else if(b.id==='base-undo-confirm'){await undoOriginalImport()}
  }catch(err){$('base-feedback').textContent='Não foi possível executar a ação: '+err.message}
 },true);
-box.addEventListener('change',async e=>{const select=e.target.closest('#base-action-status,#base-action-more-status');if(select){try{await setTriage(selectedLeadId,select.value);return}catch(err){$('base-feedback').textContent='Não foi possível atualizar a triagem: '+err.message;renderActionPanel();return}}});
+box.addEventListener('change',async e=>{const select=e.target.closest('#base-action-status,#base-action-more-status');if(!select||select.id==='base-action-status')return;try{await setTriage(selectedLeadId,select.value)}catch(err){$('base-feedback').textContent='Não foi possível atualizar a triagem: '+err.message;renderActionPanel()}});
 $('base-search').addEventListener('input',render);['base-filter-response','base-filter-interest','base-filter-year'].forEach(id=>$(id).addEventListener('change',render));
 window.addEventListener('nexocrm:leads-loaded',e=>{const nextClinic=e.detail.clinicId;if(clinicId&&clinicId!==nextClinic){activeStatus='todos';selectedLeadId=null;rowsLoadedAt=0;$('base-search').value='';$('base-filter-response').value='';$('base-filter-interest').value='';$('base-filter-year').value='todos'}clinicId=nextClinic;rows=(e.detail.leads||[]).map(x=>({...x,phone:phoneOf(x)}));rowsLoadedAt=Date.now();renderYears();render()});
 window.addEventListener('nexocrm:view-changed',v=>{if(v.detail==='base-leads')load()});
