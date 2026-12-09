@@ -59,10 +59,10 @@ function pvCheck(nome,cpf,tel,ignoreId){
   return r;
 }
 const pvMaskCpf=v=>{const d=pvDig(v).slice(0,11);return d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})\.(\d{3})(\d)/,'$1.$2.$3').replace(/(\d{3})\.(\d{3})\.(\d{3})(\d)/,'$1.$2.$3-$4')};
-const pvTelDig=v=>{let d=pvDig(v);if(d.length>11&&d.startsWith('55'))d=d.slice(2);if(d.length>=11&&d[0]==='0'&&d.length<=12)d=d.slice(1);return d.slice(0,11)};
+const pvTelDig=v=>{const raw=String(v??'').trim();let d=pvDig(raw);if(raw.startsWith('+')||raw.startsWith('00'))return d;if(d.length>11&&d.startsWith('55'))d=d.slice(2);if(d.length>=11&&d[0]==='0'&&d.length<=12)d=d.slice(1);return d.slice(0,11)};
 const pvMaskTel=v=>{const d=pvTelDig(v);if(!d)return '';if(d.length<=2)return '('+d;if(d.length<=6)return `(${d.slice(0,2)}) ${d.slice(2)}`;if(d.length<=10)return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`};
 const pvFmtCpf=v=>pvDig(v).length===11?pvMaskCpf(v):(v||'');
-const pvFmtTel=v=>{const raw=String(v||'').trim();if(!raw)return '';const d=pvTelDig(raw);if(d.length===10||d.length===11)return pvMaskTel(d);if(d.length===9)return d.slice(0,5)+'-'+d.slice(5);if(d.length===8)return d.slice(0,4)+'-'+d.slice(4);return raw}
+const pvFmtTel=v=>{const raw=String(v||'').trim();if(!raw)return '';if(raw.startsWith('+')||raw.startsWith('00'))return raw;const d=pvTelDig(raw);if(d.length===10||d.length===11)return pvMaskTel(d);if(d.length===9)return d.slice(0,5)+'-'+d.slice(5);if(d.length===8)return d.slice(0,4)+'-'+d.slice(4);return raw}
 function pvApplyMask(t,fn){
   const v=t.value,pos=t.selectionStart==null?v.length:t.selectionStart;
   const antes=pvDig(v.slice(0,pos)).length,m=fn(v);if(m===v)return;
