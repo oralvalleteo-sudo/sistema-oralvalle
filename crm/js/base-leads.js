@@ -59,59 +59,72 @@ $('base-import-file').addEventListener('change',async e=>{
  try{
   const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
   rows=await fetchAllLeads();renderYears();render();
-  let imported=0,updated=0,recovered=0,ambiguous=0,skipped=0;
-  const nameKey=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
-  const byPhone=new Map();
-  const byName=new Map();
-  const addName=row=>{const key=nameKey(row.name),list=byName.get(key)||[];if(!list.some(x=>String(x.id)===String(row.id)))list.push(row);byName.set(key,list)};
-  for(const row of rows){const digits=phone(phoneOf(row));if(digits&&!byPhone.has(digits))byPhone.set(digits,row);addName(row)}
+  let imported=0,updated=0,recovered=0,ambiguous=0,skipped=0,alreadyOk=0;
+  const nameKey=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').trim().replace(/\s+/g,' ');
+  const sourceByName=new Map();
   for(const sn of wb.SheetNames){
    const arr=XLSX.utils.sheet_to_json(wb.Sheets[sn],{defval:''});
    for(const raw of arr){
     const norm={};
     for(const [k,v] of Object.entries(raw)){
-     const key=String(k).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+     const key=String(k).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').trim().replace(/\s+/g,' ');
      norm[key]=v;
     }
     const name=norm.nome||norm.paciente||norm.lead||norm.name;
     if(!name){skipped++;continue}
-    const cleanName=String(name).trim(),importedPhone=phoneFromSheet(norm),ph=phone(importedPhone);
-    const phoneMatch=ph?byPhone.get(ph):null;
-    const sameName=byName.get(nameKey(cleanName))||[];
-    const blankPhoneMatches=sameName.filter(x=>!phone(phoneOf(x)));
-    const nameMatch=!phoneMatch&&ph&&blankPhoneMatches.length===1?blankPhoneMatches[0]:null;
-    const existing=phoneMatch||nameMatch;
-    if(!phoneMatch&&sameName.length>0&&!nameMatch){
-     ambiguous++;
-     continue;
-    }
-    const payload={
-     name:cleanName,
-     phone:(existing&&phoneOf(existing))||importedPhone,
-     source:String(norm.origem||norm.source||sn||'Importação'),
-     stage:String(norm.funil||norm.etapa||norm.stage||'Novo lead'),
-     estimated_value:Number(String(norm.orcamento||norm.valor||norm.estimated_value||0).replace(',','.'))||0
-    };
-    if(nameMatch){
-     // Recupera somente o telefone: preserva status, observações, histórico e dados já triados.
-     await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(nameMatch.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{phone:importedPhone}});
-     nameMatch.phone=importedPhone;byPhone.set(ph,nameMatch);recovered++;continue;
-    }
-    if(phoneMatch){
-     // Duplicidade identificada pelo telefone: não sobrescreve um telefone já existente.
-     await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(phoneMatch.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{...payload,phone:phoneOf(phoneMatch)||importedPhone}});
-     updated++;
-    }else{
-     const created=await api('nexodent_crm_leads',{method:'POST',headers:{Prefer:'return=representation'},body:{...payload,clinic_id:clinicId,created_at:new Date().toISOString(),triage_status:model.inferStatus({stage:payload.stage}),notes:'Importado da planilha: '+file.name+' / aba '+sn}});
-     imported++;
-     const row=Array.isArray(created)&&created[0]?created[0]:{...payload};
-     if(ph)byPhone.set(ph,row);
-     addName(row);
-    }
+    const cleanName=String(name).trim(),importedPhone=phoneFromSheet(norm),digits=phone(importedPhone);
+    if(!digits||digits.length<8||digits.length>13){skipped++;continue}
+    const key=nameKey(cleanName),entry=sourceByName.get(key)||{name:cleanName,phones:new Map(),sources:new Set(),stages:new Set(),values:[]};
+    entry.phones.set(digits,importedPhone);entry.sources.add(String(norm.origem||norm.source||sn||'Importação'));
+    entry.stages.add(String(norm.funil||norm.etapa||norm.stage||'Novo lead'));
+    entry.values.push(Number(String(norm.orcamento||norm.valor||norm.estimated_value||0).replace(',','.'))||0);
+    sourceByName.set(key,entry);
    }
   }
+  const byName=new Map(),byPhone=new Map();
+  for(const row of rows){
+   const key=nameKey(row.name),list=byName.get(key)||[];list.push(row);byName.set(key,list);
+   const digits=phone(phoneOf(row));if(digits){const p=byPhone.get(digits)||[];p.push(row);byPhone.set(digits,p)}
+  }
+  const tokenOverlap=(a,b)=>{
+   const aa=new Set(a.split(' ').filter(t=>t.length>=3)),bb=new Set(b.split(' ').filter(t=>t.length>=3));
+   if(!aa.size||!bb.size)return false;
+   const common=[...aa].filter(t=>bb.has(t));
+   return common.length>0&&(common.length===aa.size||common.length===bb.size);
+  };
+  for(const [key,entry] of sourceByName){
+   if(entry.phones.size!==1){ambiguous++;continue}
+   const [digits,rawPhone]=[...entry.phones.entries()][0];
+   const exact=byName.get(key)||[];
+   const phoneMatches=byPhone.get(digits)||[];
+   if(exact.length===1){
+    const existing=exact[0],current=phoneOf(existing);
+    if(current){
+     if(phone(current)===digits){alreadyOk++;continue}
+     // A different number is already stored: never overwrite it automatically.
+     ambiguous++;continue;
+    }
+    await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(existing.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{phone:rawPhone}});
+    existing.phone=rawPhone;byPhone.set(digits,[existing]);recovered++;continue;
+   }
+   if(exact.length>1){ambiguous++;continue}
+   if(phoneMatches.length===1){updated++;continue}
+   if(phoneMatches.length>1){ambiguous++;continue}
+   // If a similar, partial name already exists, do not create a duplicate automatically.
+   const similar=[...byName.keys()].filter(other=>tokenOverlap(key,other));
+   if(similar.length){ambiguous++;continue}
+   const payload={
+    name:entry.name,phone:rawPhone,source:[...entry.sources][0]||'Importação',
+    stage:[...entry.stages][0]||'Novo lead',
+    estimated_value:Math.max(0,...entry.values)
+   };
+   const created=await api('nexodent_crm_leads',{method:'POST',headers:{Prefer:'return=representation'},body:{...payload,clinic_id:clinicId,created_at:new Date().toISOString(),triage_status:model.inferStatus({stage:payload.stage}),notes:'Importado da planilha: '+file.name}});
+   imported++;
+   const row=Array.isArray(created)&&created[0]?{...created[0],phone:rawPhone}:{...payload,phone:rawPhone};
+   const list=byName.get(key)||[];list.push(row);byName.set(key,list);byPhone.set(digits,[row]);
+  }
   await load();
-  $('base-feedback').textContent='Importação concluída: '+imported+' novos, '+updated+' atualizados, '+recovered+' telefones recuperados, '+ambiguous+' nomes ambíguos não alterados e '+skipped+' linhas ignoradas.';
+  $('base-feedback').textContent='Conferência concluída: '+recovered+' telefones recuperados, '+alreadyOk+' já corretos, '+imported+' novos cadastros, '+updated+' telefones já vinculados, '+ambiguous+' casos que exigem conferência manual e '+skipped+' linhas sem dados suficientes. Nenhum telefone existente foi sobrescrito.';
  }catch(err){$('base-feedback').textContent='Falha na importação: '+err.message}
  finally{busy=false;e.target.value=''}
 });
