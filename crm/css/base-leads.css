@@ -76,3 +76,23 @@
 .base-inline-detail-row .base-action-choice-grid{gap:8px}
 .base-inline-detail-row .base-action-choice-grid .base-choice{min-height:42px}
 .base-inline-detail-row .base-action-observation textarea{min-height:76px}
+
+/* Centralização precisa do X de fechar o painel */
+.base-action-panel-head{align-items:center}
+.base-action-close{
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ flex:0 0 32px;
+ width:32px;
+ height:32px;
+ min-width:32px;
+ padding:0;
+ line-height:1;
+ text-align:center;
+ vertical-align:middle;
+ font-family:Arial,Helvetica,sans-serif;
+ font-size:20px;
+ font-weight:400;
+ box-sizing:border-box;
+}
