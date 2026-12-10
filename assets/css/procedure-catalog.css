@@ -11,3 +11,339 @@
 .procedure-catalog .nc-price>strong,.procedure-catalog .nc-card-metrics strong{font-family:inherit!important;font-size:16px!important;font-weight:400!important;letter-spacing:normal!important}
 
 @media(max-width:700px){.procedure-catalog .nc-identity h2,.procedure-catalog .nc-price>strong,.procedure-catalog .nc-card-metrics strong{font-size:14px!important}}
+
+
+/* Redesign visual da tela de Procedimentos — mantém dados, filtros e cálculos existentes */
+.procedure-catalog {
+  --nc-ink:#243746;
+  --nc-muted:#718096;
+  --nc-border:#e1e8ef;
+  --nc-orange:#e97822;
+  --nc-teal:#203f49;
+  color:var(--nc-ink);
+}
+.procedure-catalog .nc-heading {
+  align-items:center;
+  gap:22px;
+  margin-bottom:22px;
+}
+.procedure-catalog .nc-heading .nc-breadcrumb {
+  color:#7b8792;
+  font-size:13px;
+  margin-bottom:9px;
+}
+.procedure-catalog .nc-heading .nc-breadcrumb span {
+  color:#a65312;
+  font-weight:700;
+}
+.procedure-catalog .nc-heading h1 {
+  color:#20313d;
+  font-size:30px;
+  font-weight:750;
+  letter-spacing:-.7px;
+  margin-bottom:7px;
+}
+.procedure-catalog .nc-heading p:not(.nc-breadcrumb) {
+  color:#718096;
+  font-size:14px;
+}
+.procedure-catalog .nc-new {
+  background:var(--nc-orange)!important;
+  color:#fff!important;
+  border:1px solid var(--nc-orange)!important;
+  border-radius:9px;
+  box-shadow:0 3px 8px #e9782226!important;
+  font-weight:700;
+  transition:background .15s ease,transform .15s ease;
+}
+.procedure-catalog .nc-new:hover {
+  background:#cf6417!important;
+  transform:translateY(-1px);
+}
+.procedure-catalog .nc-kpis {
+  gap:14px;
+  margin-bottom:20px;
+}
+.procedure-catalog .nc-kpis article {
+  position:relative;
+  min-height:112px;
+  overflow:hidden;
+  padding:19px 18px 20px;
+  border:1px solid var(--nc-border);
+  border-radius:13px;
+  background:#fff;
+  box-shadow:0 3px 12px #203f4908;
+}
+.procedure-catalog .nc-kpis article:after {
+  content:"";
+  position:absolute;
+  left:18px;
+  right:18px;
+  bottom:0;
+  height:3px;
+  border-radius:3px 3px 0 0;
+  background:#5b8192;
+}
+.procedure-catalog .nc-kpis article:nth-child(2):after {background:#39845e}
+.procedure-catalog .nc-kpis article:nth-child(3):after {background:var(--nc-orange)}
+.procedure-catalog .nc-kpis i {
+  width:42px;
+  height:42px;
+  align-items:center;
+  justify-content:center;
+  border-radius:11px;
+  background:#edf4f8;
+  color:#477488;
+}
+.procedure-catalog .nc-kpis article:nth-child(2) i {background:#edf7f0;color:#39845e}
+.procedure-catalog .nc-kpis article:nth-child(3) i {background:#fff3e8;color:var(--nc-orange)}
+.procedure-catalog .nc-kpis span {
+  color:#7a8793;
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:.035em;
+  text-transform:uppercase;
+}
+.procedure-catalog .nc-kpis strong {
+  color:#243746;
+  font-size:26px;
+  font-weight:750;
+  letter-spacing:-.45px;
+  margin:3px 0;
+}
+.procedure-catalog .nc-kpis small {
+  color:#8794a0;
+  font-size:11px;
+}
+.procedure-catalog .nc-toolbar {
+  display:grid;
+  grid-template-columns:minmax(230px,1fr) 215px auto;
+  align-items:center;
+  gap:12px;
+  padding:14px;
+  margin-bottom:18px;
+  border:1px solid var(--nc-border);
+  border-radius:13px;
+  background:#fff;
+  box-shadow:0 2px 9px #203f4906;
+}
+.procedure-catalog .nc-toolbar label {min-width:0}
+.procedure-catalog .nc-toolbar input,
+.procedure-catalog .nc-toolbar select {
+  min-height:44px;
+  padding:10px 13px;
+  border:1px solid #d9e1e8;
+  border-radius:9px;
+  background:#f9fbfc;
+  color:#34495a;
+  font-size:13px;
+  outline:none;
+  transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
+}
+.procedure-catalog .nc-toolbar input:focus,
+.procedure-catalog .nc-toolbar select:focus {
+  border-color:#e5a06d;
+  background:#fff;
+  box-shadow:0 0 0 3px #e9782218;
+}
+.procedure-catalog .nc-toolbar input::placeholder {color:#8b98a5;opacity:1}
+.procedure-catalog .nc-filters {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:7px;
+  margin:0;
+}
+.procedure-catalog .nc-filters button {
+  min-height:36px;
+  padding:6px 10px;
+  border-radius:8px;
+  border:1px solid #e0e6ec!important;
+  background:#f9fbfc!important;
+  color:#536575!important;
+  font-size:11px;
+  white-space:nowrap;
+  transition:all .15s ease;
+}
+.procedure-catalog .nc-filters button:hover {
+  border-color:#efc6a7!important;
+  background:#fff8f2!important;
+}
+.procedure-catalog .nc-filters button[aria-pressed=true] {
+  background:#fff0e4!important;
+  border-color:#f1c49f!important;
+  color:#a65312!important;
+  font-weight:700;
+}
+.procedure-catalog .nc-filters b {
+  background:#edf1f4;
+  color:#617282;
+  font-size:10px;
+  font-weight:700;
+  padding:2px 6px;
+  border-radius:6px;
+}
+.procedure-catalog .nc-filters button[aria-pressed=true] b {
+  background:#f8ddc8;
+  color:#9e4d12;
+}
+.procedure-catalog .nc-list-count {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  color:#263947;
+  font-size:16px;
+  font-weight:750;
+  margin:0 0 13px;
+}
+.procedure-catalog .nc-list-count:before {
+  content:"";
+  width:4px;
+  height:18px;
+  border-radius:3px;
+  background:var(--nc-orange);
+}
+.procedure-catalog .nc-grid {gap:13px}
+.procedure-catalog .nc-card {
+  padding:18px 19px 14px;
+  border:1px solid #e0e7ed;
+  border-radius:13px;
+  background:#fff;
+  box-shadow:0 3px 11px #203f4907;
+  transition:border-color .15s ease,box-shadow .15s ease,transform .15s ease;
+}
+.procedure-catalog .nc-card:hover {
+  border-color:#d2dde5;
+  box-shadow:0 6px 18px #203f4910;
+}
+.procedure-catalog .nc-card-head {
+  align-items:center;
+  gap:13px;
+  min-height:58px;
+  margin-bottom:13px;
+}
+.procedure-catalog .nc-procedure-icon {
+  width:42px;
+  height:42px;
+  border-radius:11px;
+  background:#f0f4f7;
+  color:#527181;
+}
+.procedure-catalog .nc-identity h2 {
+  color:#263947!important;
+  font-size:15px!important;
+  font-weight:650!important;
+  line-height:1.4!important;
+}
+.procedure-catalog .nc-identity p {
+  color:#7b8995;
+  font-size:11px;
+}
+.procedure-catalog .nc-identity p span {color:#c2cbd3}
+.procedure-catalog .nc-price {max-width:35%}
+.procedure-catalog .nc-price>strong {
+  color:#263947!important;
+  font-size:16px!important;
+  font-weight:700!important;
+  font-variant-numeric:tabular-nums;
+}
+.procedure-catalog .nc-status {
+  margin-top:6px;
+  padding:4px 8px;
+  border-radius:7px;
+  font-size:10px;
+  font-weight:700;
+}
+.procedure-catalog .nc-status.above {background:#edf7f0;border-color:#d4eadb;color:#247548}
+.procedure-catalog .nc-status.below {background:#fff6e9;border-color:#f2dfbd;color:#9a651d}
+.procedure-catalog .nc-status.loss {background:#fff0ef;border-color:#f1d2cf;color:#b42318}
+.procedure-catalog .nc-status.none,
+.procedure-catalog .nc-status.unknown {background:#f1f4f6;border-color:#e3e8ec;color:#687887}
+.procedure-catalog .nc-card-metrics {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;
+  padding:0;
+  margin:0 0 10px;
+  background:transparent;
+}
+.procedure-catalog .nc-card-metrics>div {
+  min-height:62px;
+  padding:10px 12px;
+  border:1px solid #edf0f3;
+  border-radius:9px;
+  background:#f6f8fa;
+}
+.procedure-catalog .nc-card-metrics>div+div {border-left:1px solid #edf0f3}
+.procedure-catalog .nc-card-metrics small {
+  color:#7d8a96;
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.025em;
+  text-transform:uppercase;
+  margin-bottom:5px;
+}
+.procedure-catalog .nc-card-metrics strong {
+  color:#34495a!important;
+  font-size:14px!important;
+  font-weight:650!important;
+  font-variant-numeric:tabular-nums;
+}
+.procedure-catalog .nc-card-metrics strong.nc-negative {color:#b42318!important}
+.procedure-catalog .nc-card-footer {
+  align-items:center;
+  gap:12px;
+}
+.procedure-catalog .nc-card-footer summary {
+  color:#607483!important;
+  font-size:11px!important;
+  min-height:32px;
+}
+.procedure-catalog .nc-card-footer summary:hover {color:#a65312!important}
+.procedure-catalog .nc-editor>summary {
+  min-height:32px;
+  padding:6px 11px;
+  border-radius:8px;
+  background:#fff!important;
+  border:1px solid #dbe3e9!important;
+  color:#435968!important;
+  font-size:11px!important;
+  font-weight:650!important;
+}
+.procedure-catalog .nc-editor>summary:hover {
+  border-color:#e5b18c!important;
+  background:#fff8f2!important;
+  color:#a65312!important;
+}
+.procedure-catalog .nc-composition-body,
+.procedure-catalog .nc-editor-body {
+  border-top-color:#e8edf1;
+}
+.procedure-catalog .nc-empty {
+  background:#fff;
+  border-color:#dce5eb;
+  color:#647586;
+  border-radius:12px;
+}
+.procedure-catalog .nc-disclaimer {
+  color:#83909b;
+  font-size:11px;
+  margin-top:15px;
+}
+@media(max-width:1250px) {
+  .procedure-catalog .nc-toolbar {grid-template-columns:minmax(220px,1fr) 210px}
+  .procedure-catalog .nc-filters {grid-column:1/-1}
+}
+@media(max-width:760px) {
+  .procedure-catalog .nc-heading {align-items:flex-start}
+  .procedure-catalog .nc-heading h1 {font-size:25px}
+  .procedure-catalog .nc-kpis {grid-template-columns:1fr}
+  .procedure-catalog .nc-toolbar {grid-template-columns:1fr;gap:10px;padding:12px}
+  .procedure-catalog .nc-filters {grid-column:auto;flex-wrap:wrap}
+  .procedure-catalog .nc-filters button {font-size:10px}
+  .procedure-catalog .nc-card {padding:14px}
+  .procedure-catalog .nc-card-head {align-items:flex-start;flex-wrap:wrap}
+  .procedure-catalog .nc-price {margin-left:auto;max-width:48%}
+  .procedure-catalog .nc-card-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .procedure-catalog .nc-card-metrics>div {border-left:0!important}
+}
