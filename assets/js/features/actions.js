@@ -342,12 +342,16 @@ const A={
     arm(p.id,()=>{db.p=db.p.filter(x=>x.id!==p.id);save();view.id=null;render();toast('Paciente excluído')})},
   tooth:(b,d)=>{view.tsel=d.n;render()},
   evntoggle:(b,d)=>{
+    clearOdontogramCompletion();
     const teeth=evolutionSelectedTeeth(),n=String(d.n),i=teeth.indexOf(n);
     if(i>=0)teeth.splice(i,1);else teeth.push(n);
-    view.evnSel=teeth;refreshEvolutionToothPicker();
+    view.evnSel=teeth;
+    if(teeth.length){view.tsel=teeth[0];const frame=document.querySelector('iframe[title="Odontograma anatômico"]');frame?.contentWindow?.postMessage({type:'nexodent:odontograma:tooth',tooth:teeth[0]},window.location.origin)}
+    refreshEvolutionToothPicker();
     refreshEvolutionBudgetProcedures(cur(),teeth);
   },
   evnclear:()=>{
+    clearOdontogramCompletion();
     view.evnSel=[];refreshEvolutionToothPicker();refreshEvolutionBudgetProcedures(cur(),[]);
   },
   ttsel:(b,d)=>{const s=(view.trSel||[]).map(String),i=s.indexOf(d.n);if(i>=0)s.splice(i,1);else s.push(d.n);view.trSel=s;b.classList.toggle('sel');ttRefresh()},
@@ -380,17 +384,29 @@ const A={
         clearOdontogramCompletion();toast('A marcação mudou. Selecione o procedimento novamente.');return;
       }
     }
-    if(!description&&!teeth.length){toast('Selecione pelo menos um dente ou escreva a evolução.');return}
-    const text=record?[completion.procedure||'Procedimento realizado',description].filter(Boolean).join(' — '):
-      description||'Evolução registrada para o dente '+tooth+'.';
+    if(!description){toast('Informe o procedimento realizado antes de salvar.');$('evt').focus();return}
+    if(!teeth.length&&!description){toast('Selecione pelo menos um dente ou escreva a evolução.');return}
+    const text=record?[completion.procedure||'Procedimento realizado',description].filter(Boolean).join(' — '):description;
     button.disabled=true;
-    const ids=[];
+    const visual=p.odo?.__nexoVisual||(p.odo=p.odo||{},p.odo.__nexoVisual={records:{},notes:{},history:[]});
+    visual.records=visual.records||{};
     (teeth.length?teeth:['']).forEach(n=>{
-      const id=uid();ids.push(id);
+      const id=uid();
       (p.evol=p.evol||[]).push({id,data:date,n:String(n),txt:teeth.length?text:description});
-      if(record&&n===tooth){record.status='finalizado';record.evolutionId=id;}
+      if(record&&n===tooth){
+        record.status='finalizado';
+        record.evolutionId=id;
+      }else if(n){
+        const toothRecords=(visual.records[n]||=[]);
+        const tool=window.NexoOdontogramBudget?.toolFor(text)||'outros';
+        toothRecords.push({tool,surface:'',status:'finalizado',procedureName:text,evolutionId:id});
+      }
     });
-    save();render();toast(record?'Baixa e evolução registradas.':teeth.length?`Evolução salva para ${teeth.length} dente(s).`:'Evolução geral salva.');
+    if(visual.history){
+      visual.history.push(new Date().toLocaleString('pt-BR')+' — Registrou '+(record?'baixa de procedimento':'procedimento realizado')+' nos dentes '+(teeth.join(', ')||'—'));
+      if(visual.history.length>200)visual.history.shift();
+    }
+    save();render();toast(record?'Baixa e evolução registradas no odontograma.':teeth.length?`Procedimento registrado no odontograma para ${teeth.length} dente(s).`:'Evolução geral salva.');
   },
   rmevol:async (b,d,p)=>{
     const evolution=p?.evol?.find(item=>item.id===d.id);
