@@ -21,30 +21,42 @@ function patientPhoneValue(patient){
  const raw=String(candidates.find(v=>v!=null&&String(v).trim()&&String(v).replace(/\D/g,'').length>=6)||'').trim(); return raw.startsWith('00')?'+'+raw.slice(2).replace(/\D/g,''):raw.startsWith('+')?'+'+raw.replace(/\D/g,''):raw;
 }
 function crmNameKey(value){return String(value||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ')}
+function leadBudgetId(lead){
+ const direct=String(lead?.budget_id||'').trim();
+ if(direct)return direct;
+ const match=String(lead?.notes||'').match(/\[NEXODENT_BUDGET:([^\]]+)\]/);
+ if(!match)return '';
+ try{return decodeURIComponent(match[1])}catch{return match[1]}
+}
+function patientPhoneValue(patient){
+ const d=patient?.dados&&typeof patient.dados==='object'?patient.dados:{};
+ const candidates=[d.tel,d.telefone,d.celular,d.whatsapp,d.mobile,d.phone,d.phone_number,d.telefonePrincipal,patient?.tel,patient?.telefone,patient?.celular,patient?.whatsapp];
+ const raw=String(candidates.find(v=>v!=null&&String(v).trim()&&String(v).replace(/\D/g,'').length>=6)||'').trim();
+ return raw.startsWith('00')?'+'+raw.slice(2).replace(/\D/g,''):raw.startsWith('+')?'+'+raw.replace(/\D/g,''):raw;
+}
+function crmNameKey(value){return String(value||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ')}
 async function syncLeadPhonesFromPatients(clinic,leadRows){
  const missing=leadRows.filter(lead=>!String(lead.phone||'').trim());
  if(!missing.length)return;
- // CRM leads imported from budgets keep the legacy budget ID. In the relational
- // schema that ID lives in budgets.dados.id; parent_id points to the patient row.
  let budgetRows=[];
- try{budgetRows=await api('budgets?clinic_id=eq.'+encodeURIComponent(clinic)+'&kind=eq.object&select=id,parent_id,dados&limit=1000')}catch(error){console.warn('Não foi possível consultar a origem do orçamento; será usada a correspondência pelo nome.',error)}
+ try{budgetRows=await api('budgets?clinic_id=eq.'+encodeURIComponent(clinic)+'&kind=eq.object&select=id,parent_id,dados&limit=1000')}
+ catch(error){console.warn('Não foi possível consultar os orçamentos para recuperar telefones.',error)}
  if(!Array.isArray(budgetRows))budgetRows=[];
  const budgetByLegacyId=new Map();
  for(const row of budgetRows){
   const legacyId=row?.dados?.id;
   if(legacyId!=null&&row.parent_id)budgetByLegacyId.set(String(legacyId),String(row.parent_id));
  }
- const patientIds=[...new Set(missing.map(lead=>budgetByLegacyId.get(String(lead.budget_id||''))).filter(Boolean))];
+ const patientIds=[...new Set(missing.map(lead=>budgetByLegacyId.get(leadBudgetId(lead))).filter(Boolean))];
  const patientByRowId=new Map();
- if(patientIds.length){
-  for(let i=0;i<patientIds.length;i+=80){
-   const part=patientIds.slice(i,i+80);
-   const inList=part.map(id=>'"'+id.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"').join(',');
-   try{const rows=await api('patients?clinic_id=eq.'+encodeURIComponent(clinic)+'&kind=eq.object&id=in.('+encodeURIComponent(inList)+')&select=id,dados&limit=1000');
-    if(Array.isArray(rows))for(const row of rows)patientByRowId.set(String(row.id),row)}catch(error){console.warn('Não foi possível resolver o paciente pelo orçamento; será usada a correspondência pelo nome.',error)}
-  }
+ for(let i=0;i<patientIds.length;i+=80){
+  const part=patientIds.slice(i,i+80);
+  const inList=part.map(id=>'"'+id.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"').join(',');
+  try{
+   const rows=await api('patients?clinic_id=eq.'+encodeURIComponent(clinic)+'&kind=eq.object&id=in.('+encodeURIComponent(inList)+')&select=id,dados&limit=1000');
+   if(Array.isArray(rows))for(const row of rows)patientByRowId.set(String(row.id),row);
+  }catch(error){console.warn('Não foi possível consultar os pacientes vinculados aos orçamentos.',error)}
  }
- // Name fallback is intentionally conservative for older leads without budget_id.
  const patients=await api('patients?clinic_id=eq.'+encodeURIComponent(clinic)+'&kind=eq.object&select=id,dados&limit=1000');
  const byName=new Map();
  for(const patient of (Array.isArray(patients)?patients:[])){
@@ -55,14 +67,13 @@ async function syncLeadPhonesFromPatients(clinic,leadRows){
  }
  const updates=[];
  for(const lead of missing){
-  let patient=null;
-  const patientRowId=budgetByLegacyId.get(String(lead.budget_id||''));
-  if(patientRowId)patient=patientByRowId.get(patientRowId)||null;
+  const budgetId=leadBudgetId(lead);
+  const patientRowId=budgetByLegacyId.get(budgetId);
+  const patient=patientRowId?patientByRowId.get(patientRowId):null;
   let phone=patient?patientPhoneValue(patient):'';
   if(!phone){
-   const matches=byName.get(crmNameKey(lead.name))||[];
-   const unique=[...new Set(matches)];
-   if(unique.length===1)phone=unique[0];
+   const matches=[...new Set(byName.get(crmNameKey(lead.name))||[])];
+   if(matches.length===1)phone=matches[0];
   }
   if(!phone)continue;
   lead.phone=phone;

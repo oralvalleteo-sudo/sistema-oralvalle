@@ -145,15 +145,73 @@ function renderActionPanel(){
  $('base-action-more').innerHTML='<div class="base-more-section"><strong>Etapa de contato</strong><label for="base-action-more-status">Mover este lead para outra aba de triagem</label><select id="base-action-more-status" '+(locked?'disabled':'')+'>'+model.statuses.map(s=>'<option value="'+esc(s.value)+'" '+(model.statusOf(x)===s.value?'selected':'')+'>'+esc(s.label)+'</option>').join('')+'</select><p>'+(locked?'Este contato solicitou não receber novas abordagens. A triagem está bloqueada para respeitar essa preferência.':'Ao selecionar uma etapa, o lead será movido para a aba correspondente e a alteração ficará registrada no CRM.')+'</p></div>';
 }
 
+function baseLeadBudgetId(lead){
+ const direct=String(lead?.budget_id||'').trim();
+ if(direct)return direct;
+ const match=String(lead?.notes||'').match(/\[NEXODENT_BUDGET:([^\]]+)\]/);
+ if(!match)return '';
+ try{return decodeURIComponent(match[1])}catch{return match[1]}
+}
+function basePatientPhone(patient){
+ const d=patient?.dados&&typeof patient.dados==='object'?patient.dados:{};
+ const candidates=[d.tel,d.telefone,d.celular,d.whatsapp,d.mobile,d.phone,d.phone_number,d.telefonePrincipal,patient?.tel,patient?.telefone,patient?.celular,patient?.whatsapp];
+ const raw=String(candidates.find(v=>v!=null&&String(v).trim()&&phone(v).length>=6)||'').trim();
+ return raw.startsWith('00')?'+'+raw.slice(2).replace(/\D/g,''):raw.startsWith('+')?'+'+phone(raw):raw;
+}
+function baseNameKey(value){return String(value||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ')}
+async function recoverMissingLeadPhones(leadRows){
+ const missing=leadRows.filter(lead=>!String(phoneOf(lead)||'').trim());
+ if(!missing.length)return;
+ const clinic=clinicId;
+ let budgetRows=[];
+ try{budgetRows=await api('budgets?clinic_id=eq.'+encodeURIComponent(clinic)+'&kind=eq.object&select=id,parent_id,dados&limit=1000')}
+ catch(error){console.warn('CRM: não foi possível consultar os orçamentos vinculados.',error)}
+ if(!Array.isArray(budgetRows))budgetRows=[];
+ const budgetToPatient=new Map();
+ for(const row of budgetRows){
+  const legacyId=row?.dados?.id;
+  if(legacyId!=null&&row.parent_id)budgetToPatient.set(String(legacyId),String(row.parent_id));
+ }
+ const patientIds=[...new Set(missing.map(lead=>budgetToPatient.get(baseLeadBudgetId(lead))).filter(Boolean))];
+ const patientsById=new Map();
+ for(let i=0;i<patientIds.length;i+=80){
+  const part=patientIds.slice(i,i+80);
+  const inList=part.map(id=>'"'+id.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"').join(',');
+  const rows=await api('patients?clinic_id=eq.'+encodeURIComponent(clinic)+'&kind=eq.object&id=in.('+encodeURIComponent(inList)+')&select=id,dados&limit=1000');
+  if(Array.isArray(rows))for(const row of rows)patientsById.set(String(row.id),row);
+ }
+ const allPatients=await api('patients?clinic_id=eq.'+encodeURIComponent(clinic)+'&kind=eq.object&select=id,dados&limit=1000');
+ const byName=new Map();
+ for(const patient of (Array.isArray(allPatients)?allPatients:[])){
+  const name=baseNameKey(patient?.dados?.nome),value=basePatientPhone(patient);
+  if(!name||!value)continue;
+  const list=byName.get(name)||[];list.push(value);byName.set(name,list);
+ }
+ const pending=[];
+ for(const lead of missing){
+  const parentId=budgetToPatient.get(baseLeadBudgetId(lead));
+  const patient=parentId?patientsById.get(parentId):null;
+  let value=patient?basePatientPhone(patient):'';
+  if(!value){
+   const matches=[...new Set(byName.get(baseNameKey(lead.name))||[])];
+   if(matches.length===1)value=matches[0];
+  }
+  if(!value)continue;
+  lead.phone=value;
+  pending.push(api('nexodent_crm_leads?id=eq.'+encodeURIComponent(lead.id)+'&clinic_id=eq.'+encodeURIComponent(clinic),{method:'PATCH',body:{phone:value}}));
+ }
+ if(pending.length)await Promise.allSettled(pending);
+}
 async function fetchAllLeads(){
  const all=[],pageSize=1000;let offset=0;
  while(true){
-  const page=await api('nexodent_crm_leads?clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,name,phone,source,stage,triage_status,created_at,next_contact_at,notes,estimated_value&order=created_at.desc&limit='+pageSize+'&offset='+offset);
+  const page=await api('nexodent_crm_leads?clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,name,phone,source,stage,triage_status,created_at,next_contact_at,notes,estimated_value,budget_id&order=created_at.desc&limit='+pageSize+'&offset='+offset);
   if(!Array.isArray(page))throw new Error('Resposta inesperada ao carregar os leads.');
   all.push(...page.map(x=>({...x,phone:phoneOf(x)})));
   if(page.length<pageSize)break;
   offset+=pageSize;
  }
+ await recoverMissingLeadPhones(all);
  return all;
 }
 async function load(force=false){
