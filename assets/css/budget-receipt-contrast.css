@@ -1,0 +1,36 @@
+/* Contraste dos textos na área financeira dos orçamentos.
+   Mantém controles desabilitados desabilitados; corrige apenas a legibilidade. */
+html body .ob-all,
+html body .ob-all :is(h3,h4,p,span,strong,label,small,summary,li) {
+  color:#263445 !important;
+  opacity:1 !important;
+}
+html body .ob-all .note,
+html body .ob-all p.note {
+  color:#526174 !important;
+  opacity:1 !important;
+}
+html body .ob-all details > summary {
+  display:list-item;
+  color:#263445 !important;
+  font-weight:650 !important;
+  opacity:1 !important;
+  cursor:pointer;
+}
+html body .ob-all button:disabled,
+html body .ob-all button[aria-disabled="true"] {
+  color:#475569 !important;
+  background:#e8edf2 !important;
+  border-color:#c5ced8 !important;
+  opacity:1 !important;
+  text-shadow:none !important;
+  cursor:not-allowed;
+}
+html body .oitem .oitem-h .oitem-n {
+  color:#a94f0b !important;
+  opacity:1 !important;
+  font-weight:800 !important;
+}
+html body .oitem .oitem-h {
+  opacity:1 !important;
+}
