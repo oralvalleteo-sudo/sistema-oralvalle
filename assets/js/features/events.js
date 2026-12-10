@@ -4,7 +4,15 @@ document.addEventListener('click',e=>{
   const f=A[b.dataset.act];if(f)f(b,b.dataset,cur());
 });
 document.addEventListener('change',e=>{
-  const t=e.target;if(!t.matches('input[data-pf-follow]'))return;
+  const t=e.target;
+  if(t.id==='ev-procedure-type'){
+    const box=document.getElementById('evolution-surface-picker');
+    if(box)box.hidden=t.value!=='restauracao';
+    if(t.value!=='restauracao')view.evnSurfaces=[];
+    if(typeof refreshEvolutionSurfacePicker==='function')refreshEvolutionSurfacePicker();
+    return;
+  }
+  if(!t.matches('input[data-pf-follow]'))return;
   const key=t.dataset.pfFollow;if(!['contatoRealizado','segundoContato','propostaMelhorada'].includes(key))return;
   if(!pmAllowed('pfFollow',t.dataset)){t.checked=!t.checked;pmDeny();return}
   const p=db.p.find(x=>String(x.id)===String(t.dataset.pid));

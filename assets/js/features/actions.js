@@ -350,6 +350,18 @@ const A={
     refreshEvolutionToothPicker();
     refreshEvolutionBudgetProcedures(cur(),teeth);
   },
+  evsurface:(b,d)=>{
+    const face=String(d.surface||'');
+    const valid=['M','D','V','P/L','O/I','Todo'];
+    if(!valid.includes(face))return;
+    const selected=(view.evnSurfaces||[]).map(String);
+    const index=selected.indexOf(face);
+    if(index>=0)selected.splice(index,1);
+    else if(face==='Todo')selected.splice(0,selected.length,'Todo');
+    else{const all=selected.indexOf('Todo');if(all>=0)selected.splice(all,1);selected.push(face)}
+    view.evnSurfaces=selected;
+    refreshEvolutionSurfacePicker();
+  },
   evnclear:()=>{
     clearOdontogramCompletion();
     view.evnSel=[];refreshEvolutionToothPicker();refreshEvolutionBudgetProcedures(cur(),[]);
@@ -379,6 +391,7 @@ const A={
     const tool=preset?.value||'';
     const labels={carie:'Cárie',restauracao:'Restauração',canal:'Tratamento de canal',coroa:'Coroa / Prótese',implante:'Implante',ausente:'Dente ausente',extracao:'Extração',fratura:'Fratura',selante:'Selante',outros:'Outro procedimento'};
     const procedureName=labels[tool]||'';
+    const selectedSurfaces=(view.evnSurfaces||[]).map(String);
     const teeth=completion?[String(completion.tooth)]:selected;
     const tooth=teeth[0]||'';
     let record;
@@ -389,6 +402,7 @@ const A={
       }
     }
     if(!completion&&!procedureName){toast('Selecione o procedimento que será realizado.');preset?.focus();return}
+    if(!completion&&tool==='restauracao'&&!selectedSurfaces.length){toast('Selecione pelo menos uma face da restauração.');$('evolution-surface-picker')?.scrollIntoView({behavior:'smooth',block:'center'});return}
     if(tool==='outros'&&!description){toast('Descreva o outro procedimento no campo de observação.');$('evt').focus();return}
     if(!teeth.length){toast('Selecione pelo menos um dente para dar baixa.');return}
     const baseName=completion?(completion.procedure||record?.procedureName||'Procedimento realizado'):procedureName;
@@ -402,10 +416,22 @@ const A={
       if(record&&n===tooth){
         record.status='finalizado';
         record.procedureName=baseName;
+        if(record.tool==='restauracao'&&selectedSurfaces.length){
+          record.surface=selectedSurfaces.join(', ');
+          record.surfaceSelectionExplicit=true;
+        }
         record.evolutionId=id;
       }else{
         const toothRecords=(visual.records[n]||=[]);
-        toothRecords.push({tool:tool||window.NexoOdontogramBudget?.toolFor(baseName)||'outros',surface:'',status:'finalizado',procedureName:text,evolutionId:id});
+        const surfaces=record&&record.tool==='restauracao'
+          ?String(record.surface||'')
+          :(tool==='restauracao'?selectedSurfaces.join(', '):'');
+        toothRecords.push({
+          tool:tool||window.NexoOdontogramBudget?.toolFor(baseName)||'outros',
+          surface:surfaces,
+          ...(tool==='restauracao'||record?.tool==='restauracao'?{surfaceSelectionExplicit:true}:{}),
+          status:'finalizado',procedureName:text,evolutionId:id
+        });
       }
     });
     visual.history=visual.history||[];

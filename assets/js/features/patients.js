@@ -257,6 +257,25 @@ function refreshEvolutionToothPicker(){
   const hidden=$('evn');
   if(hidden)hidden.value=evolutionSelectedTeeth()[0]||'';
 }
+function evolutionSurfacePickerHtml(){
+  const selected=new Set((view.evnSurfaces||[]).map(String));
+  const faces=['M','D','V','P/L','O/I','Todo'];
+  return `<div class="ev-surface-picker" id="evolution-surface-picker" hidden>
+    <div class="ev-surface-picker-head"><strong>Faces da restauração</strong><span>Marque uma ou mais faces</span></div>
+    <div class="ev-surface-picker-buttons">${faces.map(face=>`<button type="button" class="ev-surface-chip${selected.has(face)?' is-active':''}" data-act="evsurface" data-surface="${face}" aria-pressed="${selected.has(face)}">${face}</button>`).join('')}</div>
+    <p class="ev-surface-hint">M: Mesial · D: Distal · V: Vestibular · P/L: Palatina/Lingual · O/I: Oclusal/Incisal. Use “Todo” para marcar o dente inteiro.</p>
+  </div>`;
+}
+function refreshEvolutionSurfacePicker(){
+  const box=$('evolution-surface-picker');
+  if(!box)return;
+  const selected=new Set((view.evnSurfaces||[]).map(String));
+  box.querySelectorAll('[data-act="evsurface"]').forEach(button=>{
+    const active=selected.has(button.dataset.surface);
+    button.classList.toggle('is-active',active);
+    button.setAttribute('aria-pressed',String(active));
+  });
+}
 function evolutionBudgetProcedures(patient,tooth){
   if(!tooth)return '';
   const budgets=(patient.orcs||[]).filter(budget=>!budget.archivedAt&&budget.status!=='Recusado');
@@ -433,6 +452,17 @@ function tabOdo(p){
   .ev-procedure-box label{display:block;margin-top:7px;font-weight:650}
   .ev-procedure-box label small{font-weight:400;color:#75808b}
   .ev-procedure-box textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border:1px solid #cfd7df;border-radius:8px;font:inherit}
+  .ev-surface-picker{margin:10px 0 12px;padding:12px;border:1px solid #e4e8ed;border-radius:10px;background:#f8fafc}
+  .ev-surface-picker[hidden]{display:none!important}
+  .ev-surface-picker-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+  .ev-surface-picker-head strong{font-size:13px;color:#263746}
+  .ev-surface-picker-head span,.ev-surface-hint{font-size:11px;color:#74808c}
+  .ev-surface-picker-buttons{display:flex;gap:7px;flex-wrap:wrap}
+  .ev-surface-chip{min-width:48px;padding:9px 12px;border:1px solid #d5dce3;border-radius:8px;background:#fff;color:#344454;font-size:13px;font-weight:700;cursor:pointer}
+  .ev-surface-chip:hover{border-color:#ea7000}
+  .ev-surface-chip.is-active{background:#fff0e3;border-color:#ea7000;color:#c45b00;box-shadow:inset 0 0 0 1px #ea7000}
+  .ev-surface-hint{margin:8px 0 0;line-height:1.4}
+
 
 
   @media(max-width:650px){.ev-tooth-quadrants{grid-template-columns:1fr}.ev-tooth-quadrant>div{gap:6px}}
@@ -456,6 +486,7 @@ function tabOdo(p){
       <option value="selante">Selante</option>
       <option value="outros">Outro procedimento</option>
     </select>
+    ${evolutionSurfacePickerHtml()}
     <label for="evt">Observação adicional <small>(opcional)</small></label>
     <textarea id="evt" maxlength="3000" placeholder="Ex.: restauração em resina composta, observações clínicas ou detalhes do atendimento."></textarea>
   </div>
