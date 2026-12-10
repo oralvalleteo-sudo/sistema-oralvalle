@@ -375,6 +375,10 @@ const A={
     const completion=form.odontogramCompletion;
     const selected=evolutionSelectedTeeth();
     const date=$('evd').value||tdy(),description=$('evt').value.trim();
+    const preset=$('ev-procedure-type');
+    const tool=preset?.value||'';
+    const labels={carie:'Cárie',restauracao:'Restauração',canal:'Tratamento de canal',coroa:'Coroa / Prótese',implante:'Implante',ausente:'Dente ausente',extracao:'Extração',fratura:'Fratura',selante:'Selante',outros:'Outro procedimento'};
+    const procedureName=labels[tool]||'';
     const teeth=completion?[String(completion.tooth)]:selected;
     const tooth=teeth[0]||'';
     let record;
@@ -384,29 +388,46 @@ const A={
         clearOdontogramCompletion();toast('A marcação mudou. Selecione o procedimento novamente.');return;
       }
     }
-    if(!description){toast('Informe o procedimento realizado antes de salvar.');$('evt').focus();return}
-    if(!teeth.length&&!description){toast('Selecione pelo menos um dente ou escreva a evolução.');return}
-    const text=record?[completion.procedure||'Procedimento realizado',description].filter(Boolean).join(' — '):description;
+    if(!completion&&!procedureName){toast('Selecione o procedimento que será realizado.');preset?.focus();return}
+    if(tool==='outros'&&!description){toast('Descreva o outro procedimento no campo de observação.');$('evt').focus();return}
+    if(!teeth.length){toast('Selecione pelo menos um dente para dar baixa.');return}
+    const baseName=completion?(completion.procedure||record?.procedureName||'Procedimento realizado'):procedureName;
+    const text=[baseName,description].filter(Boolean).join(' — ');
     button.disabled=true;
     const visual=p.odo?.__nexoVisual||(p.odo=p.odo||{},p.odo.__nexoVisual={records:{},notes:{},history:[]});
     visual.records=visual.records||{};
-    (teeth.length?teeth:['']).forEach(n=>{
+    teeth.forEach(n=>{
       const id=uid();
-      (p.evol=p.evol||[]).push({id,data:date,n:String(n),txt:teeth.length?text:description});
+      (p.evol=p.evol||[]).push({id,data:date,n:String(n),txt:text});
       if(record&&n===tooth){
         record.status='finalizado';
+        record.procedureName=baseName;
         record.evolutionId=id;
-      }else if(n){
+      }else{
         const toothRecords=(visual.records[n]||=[]);
-        const tool=window.NexoOdontogramBudget?.toolFor(text)||'outros';
-        toothRecords.push({tool,surface:'',status:'finalizado',procedureName:text,evolutionId:id});
+        toothRecords.push({tool:tool||window.NexoOdontogramBudget?.toolFor(baseName)||'outros',surface:'',status:'finalizado',procedureName:text,evolutionId:id});
       }
     });
-    if(visual.history){
-      visual.history.push(new Date().toLocaleString('pt-BR')+' — Registrou '+(record?'baixa de procedimento':'procedimento realizado')+' nos dentes '+(teeth.join(', ')||'—'));
-      if(visual.history.length>200)visual.history.shift();
-    }
-    save();render();toast(record?'Baixa e evolução registradas no odontograma.':teeth.length?`Procedimento registrado no odontograma para ${teeth.length} dente(s).`:'Evolução geral salva.');
+    visual.history=visual.history||[];
+    visual.history.push(new Date().toLocaleString('pt-BR')+' — Deu baixa em '+baseName+' nos dentes '+teeth.join(', '));
+    if(visual.history.length>200)visual.history.shift();
+    save();
+    clearOdontogramCompletion();
+    render();
+    const syncOdontogram=()=>{
+      const frame=document.querySelector('iframe[title="Odontograma anatômico"]');
+      if(!frame?.contentWindow)return;
+      frame.contentWindow.postMessage({
+        type:'nexodent:odontograma:load',
+        data:{...((p.odo||{}).__nexoVisual||{}),linkedRecords:window.NexoOdontogramBudget?.recordsFor(p)||{},selected:teeth[0],evolutionIds:(p.evol||[]).map(e=>e.id),writable:pmCur()>=2}
+      },window.location.origin);
+    };
+    const frame=document.querySelector('iframe[title="Odontograma anatômico"]');
+    if(frame)frame.addEventListener('load',syncOdontogram,{once:true});
+    syncOdontogram();
+    setTimeout(syncOdontogram,300);
+    setTimeout(()=>document.querySelector('iframe[title="Odontograma anatômico"]')?.scrollIntoView({behavior:'smooth',block:'center'}),350);
+    toast('Baixa registrada. Odontograma atualizado para '+teeth.length+' dente(s).');
   },
   rmevol:async (b,d,p)=>{
     const evolution=p?.evol?.find(item=>item.id===d.id);

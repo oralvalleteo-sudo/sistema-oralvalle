@@ -427,7 +427,13 @@ function tabOdo(p){
   .ev-pending-summary>strong{display:block;margin-bottom:7px;font-size:12px}
   .ev-pending-tooth{display:inline-block;vertical-align:top;margin:4px 8px 0 0;padding:6px 9px;border:1px solid #e7ebef;border-radius:7px;background:#fff}
   .ev-pending-tooth ul{margin:4px 0 0;padding-left:17px}
-  #odo-evolution #evt{min-height:90px;resize:vertical}
+  #odo-evolution #evt{min-height:70px;resize:vertical}
+  .ev-procedure-box{margin-top:14px;padding:12px;border:1px solid #e5e9ee;border-radius:10px;background:#fbfcfd}
+  .ev-procedure-box select{display:block;width:100%;min-height:42px;margin:6px 0 12px;padding:9px 11px;border:1px solid #cfd7df;border-radius:8px;background:#fff;color:#263746;font:inherit}
+  .ev-procedure-box label{display:block;margin-top:7px;font-weight:650}
+  .ev-procedure-box label small{font-weight:400;color:#75808b}
+  .ev-procedure-box textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border:1px solid #cfd7df;border-radius:8px;font:inherit}
+
 
   @media(max-width:650px){.ev-tooth-quadrants{grid-template-columns:1fr}.ev-tooth-quadrant>div{gap:6px}}
   </style>
@@ -435,8 +441,25 @@ function tabOdo(p){
   <div class="row"><div><label for="evd">Data</label><input id="evd" type="date" value="${tdy()}"></div></div>
   <div id="evolution-tooth-picker">${evolutionToothPickerHtml()}</div><select id="evn" hidden>${opts}</select>
   <div id="evolution-budget-procedures" aria-live="polite">${evolutionSelectedTeeth().map(n=>evolutionBudgetProcedures(p,n)).join('')}</div>
-  <label for="evt">Procedimento realizado / evolução clínica</label><textarea id="evt" maxlength="3000" placeholder="Digite o procedimento realizado (ex.: Restauração em resina). A descrição será registrada em cada dente selecionado e aparecerá no odontograma após salvar."></textarea>
-  <button type="button" data-act="addevol" id="nexo-save-evolution" style="width:100%;margin-top:10px">Salvar evolução</button></div>`;
+  <div class="ev-procedure-box">
+    <label for="ev-procedure-type">Procedimento realizado</label>
+    <select id="ev-procedure-type">
+      <option value="">Selecione o procedimento</option>
+      <option value="carie">Cárie</option>
+      <option value="restauracao">Restauração</option>
+      <option value="canal">Tratamento de canal</option>
+      <option value="coroa">Coroa / Prótese</option>
+      <option value="implante">Implante</option>
+      <option value="ausente">Dente ausente</option>
+      <option value="extracao">Extração</option>
+      <option value="fratura">Fratura</option>
+      <option value="selante">Selante</option>
+      <option value="outros">Outro procedimento</option>
+    </select>
+    <label for="evt">Observação adicional <small>(opcional)</small></label>
+    <textarea id="evt" maxlength="3000" placeholder="Ex.: restauração em resina composta, observações clínicas ou detalhes do atendimento."></textarea>
+  </div>
+  <button type="button" data-act="addevol" id="nexo-save-evolution" style="width:100%;margin-top:10px">Dar baixa e atualizar odontograma</button></div>`;
   const hist=`<div class="card"><h2 style="margin:0 0 12px">Evolução do paciente, dia a dia</h2><p class="note">Cada vez que salvar uma evolução, ela ficará registrada separadamente no histórico, junto com a data e o dente informado. Os registros anteriores serão mantidos.</p>${evolHtml(p)}<h3 style="margin-top:20px">Assinatura do paciente</h3><p class="note">Peça ao paciente para assinar no espaço abaixo. A assinatura ficará salva junto ao prontuário e poderá sair na impressão da evolução.</p><canvas id="evsig" width="600" height="180" aria-label="Assinatura do paciente na evolução" style="display:block;width:100%;max-width:600px;height:180px;background:#fff;border:1px solid var(--line);border-radius:8px;touch-action:none"></canvas><div class="row" style="margin-top:8px"><button class="ghost sm" data-act="evsigclr">Limpar assinatura</button><span class="note" id="evsigst">${p.evolSign?"Assinatura salva"+(p.evolSignDate?" em "+esc(p.evolSignDate):""):"Assinatura ainda não registrada"}</span></div><div style="display:flex;justify-content:flex-end;align-items:stretch;gap:14px;max-width:100%;margin:16px 0 0;padding:12px 0 0;border-top:1px solid var(--line);box-sizing:border-box"><button class="sm" data-act="printevol" style="flex:1 1 0;min-width:0;margin:0;box-sizing:border-box;padding:10px 8px;font-size:14px !important;font-weight:600 !important;line-height:1.4 !important;min-height:48px !important">Imprimir evolução completa</button><button class="sm" data-act="evsignprint" style="background:#ea7000;color:white;flex:1 1 0;min-width:0;margin:0;box-sizing:border-box;padding:10px 8px;font-size:14px !important;font-weight:600 !important;line-height:1.4 !important;min-height:48px !important">Assinar evolução (dentista)</button><button class="ghost sm" data-act="evolicp" style="flex:1 1 0;min-width:0;margin:0;box-sizing:border-box;padding:10px 8px;font-size:14px !important;font-weight:600 !important;line-height:1.4 !important;min-height:48px !important">Preparar PDF para ICP-Brasil</button></div></div>`;
   const lg=(p.olog||[]).length?`<details><summary>Histórico de mudanças de situação</summary><div id="olog">${ologHtml(p)}</div></details>`:'';
   return `${evPendHtml(p)}<div class="odo-grid nexo-odo-integrado" style="margin-top:14px;display:block"><div style="width:100%;min-width:0">${arch}${lan}</div><div style="margin-top:16px">${toothPanel(p)}${hist}${nexoTimeline(p)}${lg}</div></div>`;
