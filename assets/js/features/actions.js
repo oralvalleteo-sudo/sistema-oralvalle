@@ -585,10 +585,9 @@ const A={
   print:(b,d,p)=>printOrc(p,getO(p,d.o)),
   pdf:(b,d,p)=>pdfOrc(p,getO(p,d.o)),
   obaixa:(b,d,p)=>{
-    const o=getO(p,d.o),it=o.itens[+d.i];
-    if(!it.dt){toast('Escolha o dentista que vai executar');return}
-    const v=r2(num(it.valor)*fac(o));if(!(v>0)){toast('Informe o valor do item');return}
-    view.obx=o.id+':'+it.id;view.obxAll=null;render()},
+    toast('A baixa é feita exclusivamente no orçamento, não por procedimento.');
+    view.obx=null;view.obxAll=null;render();
+  },
   obcancel:()=>{view.obx=null;view.obxAll=null;render()},
   lemtab:(b,d)=>{view.lemTab=d.t;render()},
   orthowa:(b,d)=>{const p=db.p.find(x=>x.id===d.id);if(!p)return;const nome=String(p.nome||'').trim().split(/\s+/)[0]||'Olá';waOpen(p.tel,'Olá, '+nome+'! Está na hora do seu retorno mensal de ortodontia. Podemos agendar sua próxima manutenção?')},
@@ -654,74 +653,57 @@ const A={
     view.obx=null;view.obxAll=null;save();render();toast('Baixas desfeitas. Edite o orçamento e refaça os lançamentos.',4500);
   },
   oball:(b,d,p)=>{
-    const o=getO(p,d.o),pend=o.itens.filter(it=>!it.vid&&!it.paymentSaleId);
-    const sd=pend.find(it=>!it.dt);if(sd){toast('Escolha o dentista do item "'+(sd.proc||'sem nome')+'" antes de dar baixa',3500);return}
-    const sv=pend.find(it=>!(r2(num(it.valor)*fac(o))>0));if(sv){toast('Informe o valor do item "'+(sv.proc||'sem nome')+'"',3500);return}
-    view.obx=null;view.obxAll=o.id;render()},
+    const o=p&&getO(p,d.o);if(!o||o.status!=='Aprovado')return;
+    if(obBudgetBalance(p,o)<=0.005){toast('Este orçamento já está quitado.');return}
+    view.obx=null;view.obxAll=o.id;render();
+  },
   obfull:(b,d,p)=>{
     const o=p&&getO(p,d.o);
     if(!o||o.status!=='Aprovado')return;
     const method=b.closest('details')?.querySelector('[data-ob-full-method]')?.value;
     if(!method){toast('Selecione a forma realmente utilizada no pagamento.');return}
-    const linked=obLinkedSales(p,o);
-    const pending=o.itens.filter(it=>!it.paymentSaleId&&!it.vid);
-    if(linked.length+pending.length!==o.itens.length){toast('Confira os vínculos financeiros deste orçamento antes de quitar.');return}
-    const value=it=>r2(num(it.valor)*fac(o));
-    if(pending.some(it=>!it.dt||value(it)<=0)){toast('Confira o dentista e o valor de cada item.');return}
-    const due=r2(linked.reduce((sum,sale)=>sum+saldoV(sale),0)+pending.reduce((sum,it)=>sum+value(it),0));
-    if(due<=0||due!==Number(d.amount)){toast('O saldo mudou. Abra novamente o recebimento para conferir.');render();return}
+    const due=obBudgetBalance(p,o);
+    if(due<=0.005||Math.abs(due-Number(d.amount))>0.005){toast('O saldo do orçamento mudou. Confira novamente.');render();return}
     const date=obReceiptDate(b,d.dateField);
     if(!date)return;
-    const sales=[...linked,...pending.map(it=>obLaunch(p,it,value(it),0,'',date,0))];
-    obAllocateReceipts(sales,[ovFeeMake(due,method,date)]);
+    if(!obAppendBudgetReceipt(p,o,due,method,date)){toast('Não foi possível registrar o recebimento no orçamento.');return}
     view.obxAll=null;save();render();toast('Quitação registrada no orçamento.');
   },
   oballconf:(b,d,p)=>{
-    const o=getO(p,d.o),pend=o.itens.filter(it=>!it.vid&&!it.paymentSaleId);if(!pend.length)return;
-    const val=it=>r2(num(it.valor)*fac(o)),tot=r2(pend.reduce((a,it)=>a+val(it),0));
-    if(pend.some(it=>!it.dt||!(val(it)>0))){toast('Confira o dentista e o valor de cada item.');return}
+    const o=p&&getO(p,d.o);if(!o||o.status!=='Aprovado')return;
     const forms=nxPayMethods(nxPayPlan(o));
-
     const amounts=['oab','oab2'].map(field=>r2(num($(field)?.value)));
+    if(amounts.some(amount=>amount<0)||!(amounts.some(amount=>amount>0))){toast('Informe o valor efetivamente recebido.');return}
     const received=r2(amounts.reduce((sum,amount)=>sum+amount,0));
-    if(amounts.some(amount=>amount<0)||!(received>0)){toast('Informe os valores efetivamente recebidos.');return}
-    if(received>tot){toast('O valor recebido é maior que o total da baixa ('+brl(tot)+')',3500);return}
-    const data=obReceiptDate(b,'oad');
-    if(!data)return;
-    const receipts=forms.flatMap((method,index)=>amounts[index]>0?[ovFeeMake(amounts[index],method,data)]:[]);
-    const sales=pend.map(it=>obLaunch(p,it,val(it),0,'',data,0));
-    obAllocateReceipts(sales,receipts);
-    view.obxAll=null;save();render();toast(pend.length+(pend.length===1?' item financeiro':' itens financeiros')+': financeiro registrado, procedimentos permanecem pendentes',3500)},
-  obcollectconf:(b,d,p)=>{
-    const o=getO(p,d.o);if(!o||o.status!=='Aprovado')return;
-    const sales=obLinkedSales(p,o);
-    const outstanding=sales.filter(v=>saldoV(v)>0.005);
-    const totalDue=r2(outstanding.reduce((sum,v)=>sum+saldoV(v),0));
-    if(!outstanding.length){toast('Este orçamento não tem saldo em aberto.');return}
-    const forms=nxPayMethods(nxPayPlan(o));
-
-    const fields=['obc1','obc2'];
-    const panel=b.closest('.ob-pay');
-    const amounts=fields.map(field=>r2(num(panel?.querySelector('input#'+field)?.value)));
-    if(amounts.some(a=>a<0)||amounts.some(a=>!Number.isFinite(a))){toast('Confira os valores informados.');return}
-    const totalReceived=r2(amounts.reduce((sum,a)=>sum+a,0));
-    if(!(totalReceived>0)){toast('Informe pelo menos um valor recebido.');return}
-    if(totalReceived>totalDue+0.005){toast('O recebimento supera o saldo em aberto ('+brl(totalDue)+').');return}
-    const date=obReceiptDate(b,'obcd');
-    if(!date)return;
+    const due=obBudgetBalance(p,o);
+    if(received>due+0.005){toast('O valor recebido é maior que o saldo deste orçamento ('+brl(due)+').');return}
+    const date=obReceiptDate(b,'oad');if(!date)return;
     const receipts=forms.flatMap((method,index)=>amounts[index]>0?[ovFeeMake(amounts[index],method,date)]:[]);
-    obAllocateReceipts(outstanding,receipts);
-    save();render();toast('Recebimento registrado no orçamento e distribuído entre os saldos em aberto.');
+    if(!receipts.length){toast('Selecione uma forma de pagamento válida no planejamento.');return}
+    o.recebimentos=o.recebimentos||[];
+    o.recebimentos.push(...receipts);
+    view.obxAll=null;save();render();toast('Recebimento registrado diretamente no orçamento.');
+  },
+  obcollectconf:(b,d,p)=>{
+    const o=p&&getO(p,d.o);if(!o||o.status!=='Aprovado')return;
+    const forms=nxPayMethods(nxPayPlan(o));
+    const panel=b.closest('.ob-pay');
+    const amounts=['obc1','obc2'].map(field=>r2(num(panel?.querySelector('input#'+field)?.value)));
+    if(amounts.some(amount=>amount<0)||!(amounts.some(amount=>amount>0))){toast('Informe o valor efetivamente recebido.');return}
+    const received=r2(amounts.reduce((sum,amount)=>sum+amount,0));
+    const due=obBudgetBalance(p,o);
+    if(received>due+0.005){toast('O recebimento supera o saldo deste orçamento ('+brl(due)+').');return}
+    const date=obReceiptDate(b,'obcd');if(!date)return;
+    const receipts=forms.flatMap((method,index)=>amounts[index]>0?[ovFeeMake(amounts[index],method,date)]:[]);
+    if(!receipts.length){toast('Selecione uma forma de pagamento válida no planejamento.');return}
+    o.recebimentos=o.recebimentos||[];
+    o.recebimentos.push(...receipts);
+    save();render();toast('Recebimento registrado diretamente no orçamento.');
   },
   obconf:(b,d,p)=>{
-    const o=getO(p,d.o),it=o&&o.itens[+d.i];if(!it)return;
-    if(it.vid||it.paymentSaleId){toast('Este item já possui lançamento financeiro. Registre o recebimento no saldo existente.');return}
-    if(!it.dt){toast('Escolha o dentista que vai executar');return}
-    const vv=num($('obv').value);if(!(vv>0)){toast('Informe o valor do atendimento');return}
-    const rc=num($('obc').value);if(!(rc>0)){toast('Informe o valor efetivamente recebido.');return}
-    if(rc>vv+0.005){toast('O valor recebido é maior que o valor da venda');return}
-    obLaunch(p,it,vv,rc,$('obf').value,$('obd').value||tdy(),0);
-    view.obx=null;save();render();toast('Recebimento registrado. O procedimento permanece pendente.',3000)},
+    toast('A baixa individual por procedimento foi desativada. Registre o recebimento no orçamento.');
+    view.obx=null;render();
+  },
   addvd:()=>{
     const vv=num($('vv').value);if(!(vv>0)){toast('Informe o valor do atendimento');return}
     const dtid=$('vdn').value;if(!dtid){toast('Escolha o dentista');return}
@@ -736,7 +718,12 @@ const A={
       const p=db.p.find(p=>p.id===pid),o=p&&getO(p,view.link.oid),it=o?.itens.find(i=>i.id===view.link.ii);
       if(!it||view.link.pid!==pid){toast('Orçamento não encontrado para este paciente.');return}
       if(it.vid||it.paymentSaleId){toast('O item já possui financeiro. Registre o recebimento no saldo existente.');return}
-      obLaunch(p,it,vv,rc,$('vfm').value,data,0,pct);view.link=null;save();render();toast('Financeiro registrado. Procedimento permanece pendente.');return;
+      if(rc>0){
+        const budgetDue=obBudgetBalance(p,o);
+        if(rc>budgetDue+0.005){toast('O recebimento supera o saldo do orçamento ('+brl(budgetDue)+').');return}
+        if(!obAppendBudgetReceipt(p,o,rc,$('vfm').value,data,pct)){toast('Não foi possível registrar o recebimento no orçamento.');return}
+      }
+      obLaunch(p,it,vv,0,'',data,0,pct);view.link=null;save();render();toast(rc>0?'Recebimento registrado no orçamento. Procedimento permanece pendente.':'Procedimento vinculado ao orçamento.');return;
     }
     const v={id:uid(),pid,dt:dtid,proc,valor:r2(vv),mat:mm.mat,lab:mm.lab,rep:r2(num($('vr').value)),data,pg:[]};
     if(rc>0)v.pg.push(ovFeeMake(rc,$('vfm').value,data,null,pct));

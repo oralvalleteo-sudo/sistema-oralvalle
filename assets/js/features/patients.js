@@ -523,15 +523,36 @@ function obLinkedSales(p,o){
   const ids=new Set(o.itens.map(it=>it.paymentSaleId||it.vid).filter(Boolean).map(String));
   return db.vd.filter(v=>String(v.pid)===String(p.id)&&ids.has(String(v.id)));
 }
+function obBudgetLegacyReceipts(p,o){
+  return obLinkedSales(p,o).flatMap(v=>(v.pg||[]).map(receipt=>({
+    ...receipt,source:'legacy',procedure:v.proc||'Procedimento'
+  })));
+}
+function obBudgetReceipts(o){
+  return Array.isArray(o.recebimentos)?o.recebimentos:[];
+}
+function obBudgetReceived(p,o){
+  const legacy=obBudgetLegacyReceipts(p,o).reduce((sum,receipt)=>sum+num(receipt.valor),0);
+  const current=obBudgetReceipts(o).reduce((sum,receipt)=>sum+num(receipt.valor),0);
+  return r2(legacy+current);
+}
+function obBudgetBalance(p,o){
+  return r2(Math.max(0,total(o)-obBudgetReceived(p,o)));
+}
+function obAppendBudgetReceipt(p,o,amount,method,date,override){
+  const value=r2(Number(amount));
+  if(!o||!(value>0)||value>obBudgetBalance(p,o)+0.005)return false;
+  if(!date||!method)return false;
+  (o.recebimentos=o.recebimentos||[]).push(ovFeeMake(value,method,date,null,override));
+  return true;
+}
 function obReceiptHistoryHtml(p,o){
-  const receipts=obLinkedSales(p,o).flatMap(v=>(v.pg||[]).map(p=>({v,p})));
-  if(!receipts.length)return '';
-  const groups=ovBudgetReceiptGroups(receipts);
-  const rows=groups.map(({indices,method,gross,fee})=>{
-    const date=receipts[indices[0]].p.data;
-    return `<li><strong>${esc(method)} · ${brl(gross)}</strong> <span class="note"> · ${esc(fd(date))} · Taxa ${brl(fee)} · Líquido ${brl(r2(gross-fee))}</span></li>`;
-  });
-  return `<section class="ob-pay"><h4>Recebimentos registrados</h4><ul>${rows.join('')}</ul></section>`;
+  const legacy=obBudgetLegacyReceipts(p,o);
+  const current=obBudgetReceipts(o).map(receipt=>({...receipt,source:'budget'}));
+  const receipts=[...current,...legacy].sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+  if(!receipts.length)return '<section class="ob-pay"><p class="note">Nenhum recebimento registrado neste orçamento.</p></section>';
+  const rows=receipts.map(receipt=>`<li><strong>${esc(receipt.forma||'Forma não informada')} · ${brl(receipt.valor)}</strong><span class="note"> · ${esc(fd(receipt.data))} · ${receipt.source==='budget'?'Recebimento do orçamento':'Registro antigo · '+esc(receipt.procedure)}</span></li>`).join('');
+  return `<section class="ob-pay"><h4>Histórico financeiro deste orçamento</h4><ul>${rows}</ul><div class="tot"><span>Total recebido</span><strong>${brl(obBudgetReceived(p,o))}</strong></div><div class="tot"><span>Saldo do orçamento</span><strong>${brl(obBudgetBalance(p,o))}</strong></div></section>`;
 }
 function obFullPaymentHtml(o,amount,dateField){
   const methods=nxPayMethods(nxPayPlan(o));
@@ -544,37 +565,34 @@ function obFullPaymentHtml(o,amount,dateField){
   </details>`;
 }
 function obAllHtml(p,o){
-  if(o.status!=='Aprovado')return '';
-  const pend=o.itens.filter(it=>!it.vid&&!it.paymentSaleId);
-  if(!o.itens.length)return '';
-  if(!pend.length)return '<div class="ob-st ob-all"><span class="badge stt-ok">Financeiro lançado</span> <span class="note" style="margin:0">Todos os itens já possuem lançamento financeiro. Consulte o saldo em Pagamentos.</span></div>';
-  const val=it=>r2(num(it.valor)*fac(o)),tot=r2(pend.reduce((a,it)=>a+val(it),0));
-  if(view.obxAll!==o.id)return `<div class="ob-all"><button class="sm" style="width:100%" data-act="oball" data-o="${esc(o.id)}">Registrar pagamento do orçamento (${pend.length} ${pend.length===1?'item':'itens'} · ${brl(tot)})</button></div>`;
-  const plan=nxPayPlan(o), [first,second]=nxPayMethods(plan);
-  const fullDue=r2(tot+obLinkedSales(p,o).reduce((sum,sale)=>sum+saldoV(sale),0));
-  return `<div class="ob-all"><div class="ob-pay"><h4>Registrar pagamento do orçamento</h4>
-  ${pend.map(it=>`<div class="ob-li"><span>${esc(it.proc||'Procedimento')}${it.dente?' · dente '+esc(it.dente):''}<br><span class="note" style="margin:0">${esc(dName(it.dt))}</span></span><strong>${brl(val(it))}</strong></div>`).join('')}
-  <div class="tot" style="margin-top:6px"><span>Valor dos itens</span><span>${brl(tot)}</span></div>
-  <div class="row" style="align-items:flex-start"><div><label for="oab">Entrada planejada (R$)</label><input id="oab" inputmode="decimal" value="${plan.entrada&&num(plan.entrada)>0&&num(plan.entrada)<=tot?esc(plan.entrada):''}" placeholder="Valor da entrada"></div><div><label>Forma da entrada (do planejamento)</label><strong style="display:block;padding:9px 0">${esc(first)}</strong></div></div>
-  <details${num(plan.entrada)<tot?' open':''}>
-    <summary>Pagamento do restante / outra forma</summary>
-    <div class="row"><div><label for="oab2">Valor recebido na segunda forma (R$)</label><input id="oab2" inputmode="decimal" value="" placeholder="0,00"></div><div><label>Forma do restante (do planejamento)</label><strong style="display:block;padding:9px 0">${esc(second)}</strong></div></div>
-    <p class="note">Restante planejado: ${brl(num(plan.restante))}</p>
-  </details>
-  <p class="note" style="margin:6px 0 0">Preencha os valores conforme os comprovantes. O valor recebido será distribuído na ordem dos itens. O saldo restante ficará em aberto. Este registro não conclui procedimentos, não cria evolução e não libera comissão por execução.</p>
+  if(o.status!=='Aprovado'||!o.itens.length)return '';
+  const received=obBudgetReceived(p,o),due=obBudgetBalance(p,o),budgetTotal=total(o);
+  if(due<=0.005)return `<div class="ob-all"><span class="badge stt-ok">Orçamento quitado</span><p class="note">Todos os recebimentos deste orçamento estão consolidados no próprio orçamento.</p></div>`;
+  if(view.obxAll!==o.id)return `<div class="ob-all"><button class="sm" style="width:100%" data-act="oball" data-o="${esc(o.id)}">Receber neste orçamento · saldo ${brl(due)}</button><p class="note">Valor do orçamento: ${brl(budgetTotal)} · Recebido: ${brl(received)} · Em aberto: ${brl(due)}. A baixa não é feita por procedimento.</p></div>`;
+  const plan=nxPayPlan(o),[first,second]=nxPayMethods(plan);
+  return `<div class="ob-all"><div class="ob-pay"><h4>Recebimento do orçamento</h4>
+  <div class="tot"><span>Valor total do orçamento</span><strong>${brl(budgetTotal)}</strong></div>
+  <div class="tot"><span>Já recebido</span><strong>${brl(received)}</strong></div>
+  <div class="tot"><span>Saldo a receber</span><strong>${brl(due)}</strong></div>
+  <div class="row" style="align-items:flex-start"><div><label for="oab">Valor recebido (1ª forma)</label><input id="oab" inputmode="decimal" placeholder="0,00"></div><div><label>Forma de pagamento</label><strong style="display:block;padding:9px 0">${esc(first)}</strong></div></div>
+  <details><summary>Adicionar recebimento em outra forma</summary><div class="row"><div><label for="oab2">Valor recebido (2ª forma)</label><input id="oab2" inputmode="decimal" placeholder="0,00"></div><div><label>Forma de pagamento</label><strong style="display:block;padding:9px 0">${esc(second)}</strong></div></div></details>
   <label for="oad">Data do recebimento</label><input id="oad" type="date" value="${tdy()}" required>
-  ${obFullPaymentHtml(o,fullDue,'oad')}
-  <div class="row" style="margin-top:10px"><button data-act="oballconf" data-o="${esc(o.id)}" style="flex:1">Confirmar recebimento</button><button class="ghost" data-act="obcancel" style="flex:none">Cancelar</button></div></div></div>`;
+  <p class="note">O pagamento será salvo uma única vez no orçamento. Nenhum procedimento receberá baixa individual.</p>
+  ${obFullPaymentHtml(o,due,'oad')}
+  <div class="row" style="margin-top:10px"><button data-act="oballconf" data-o="${esc(o.id)}" style="flex:1">Confirmar recebimento do orçamento</button><button class="ghost" data-act="obcancel" style="flex:none">Cancelar</button></div></div></div>`;
 }
-function obCollectHtml(p,o){
-  if(o.status!=='Aprovado')return '';
-  const linked=obLinkedSales(p,o);
-  const outstanding=linked.filter(v=>saldoV(v)>0.005),totalDue=r2(outstanding.reduce((sum,v)=>sum+saldoV(v),0));
-  if(!outstanding.length)return '';
-  const plan=nxPayPlan(o),entry=num(plan.entrada),alreadyReceived=r2(linked.reduce((sum,v)=>sum+recebido(v),0)),[first,second]=nxPayMethods(plan);
-  const defaultEntry=alreadyReceived<=0.005&&entry>0&&entry<=totalDue?entry:0;
-  const defaultRemainder=0;
-  return `<div class="ob-all ob-pay" style="margin-top:12px"><h4>Receber pagamento do orçamento (conjunto)</h4><p class="note">O recebimento é registrado aqui, sem botões de receber dentro de cada procedimento. Os valores são distribuídos automaticamente entre os saldos em aberto.</p><div class="row"><div><label for="obc1">Valor da entrada / 1ª forma (R$)</label><input id="obc1" inputmode="decimal" value="${defaultEntry.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}"></div><div><label>Forma (planejamento)</label><strong style="display:block;padding:9px 0">${esc(first)}</strong></div></div><div class="row"><div><label for="obc2">2ª forma (R$)</label><input id="obc2" inputmode="decimal" value="${defaultRemainder.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}"></div><div><label>Forma (planejamento)</label><strong style="display:block;padding:9px 0">${esc(second)}</strong></div></div><label for="obcd">Data do recebimento</label><input id="obcd" type="date" value="${tdy()}" required><p class="note">Saldo total em aberto: <strong>${brl(totalDue)}</strong></p>${o.itens.every(it=>it.paymentSaleId||it.vid)?obFullPaymentHtml(o,totalDue,'obcd'):''}<button data-act="obcollectconf" data-o="${esc(o.id)}" style="width:100%">Confirmar recebimento conjunto</button></div>`;
+function obCollectHtml(p,o){return ''}
+function obCalc(it,v){return it.dt&&v>0?comCalc(it.dt,it.proc||'',v,qOf(it)).rep:0}
+function obPanel(o,it,i){
+  const p=db.p.find(patient=>(patient.orcs||[]).some(budget=>String(budget.id)===String(o.id)));
+  if(!p)return '';
+  const linked=it.paymentSaleId||it.vid;
+  if(linked){
+    const sale=db.vd.find(x=>String(x.id)===String(linked));
+    if(!sale)return '';
+    return `<div class="ob-st"><span class="badge">Item do orçamento</span><span class="note" style="margin:0">Recebimentos são controlados exclusivamente no orçamento. Este item não possui baixa financeira individual.</span></div>`;
+  }
+  return `<div class="ob-st"><span class="badge stt-wr">Vinculado ao orçamento</span><span class="note" style="margin:0">Acompanhe os pagamentos e o saldo no painel financeiro do orçamento.</span></div>`;
 }
 function obCalc(it,v){return it.dt&&v>0?comCalc(it.dt,it.proc||'',v,qOf(it)).rep:0}
 function obPanel(o,it,i){

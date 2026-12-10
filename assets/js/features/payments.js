@@ -31,24 +31,39 @@ function pgCard(v,i){
   ${pgPlanoHtml(v)}${form}</div>`;
 }
 function tabPag(p){
-  const vs=salesForAccounting().filter(v=>v.pid===p.id).sort((a,b)=>String(b.data).localeCompare(String(a.data)));
-  const tot=vs.reduce((s,v)=>s+num(v.valor),0),rec=vs.reduce((s,v)=>s+recebido(v),0),sd=vs.reduce((s,v)=>s+saldoV(v),0);
-  const all=[];vs.forEach(v=>v.pg.forEach(x=>all.push({v,x})));all.sort((a,b)=>String(b.x.data).localeCompare(String(a.x.data)));
+  const budgets=(p.orcs||[]).filter(o=>o.status==='Aprovado'||(o.recebimentos||[]).length||(o.itens||[]).some(it=>it.paymentSaleId||it.vid));
+  const budgetSaleIds=new Set(budgets.flatMap(o=>(o.itens||[]).map(it=>it.paymentSaleId||it.vid).filter(Boolean).map(String)));
+  const vs=salesForAccounting().filter(v=>v.pid===p.id&&!budgetSaleIds.has(String(v.id))).sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+  const independentTotal=vs.reduce((sum,v)=>sum+num(v.valor),0);
+  const independentReceived=vs.reduce((sum,v)=>sum+recebido(v),0);
+  const independentDue=vs.reduce((sum,v)=>sum+saldoV(v),0);
+  const budgetTotal=budgets.reduce((sum,o)=>sum+total(o),0);
+  const budgetReceived=budgets.reduce((sum,o)=>sum+obBudgetReceived(p,o),0);
+  const budgetDue=budgets.reduce((sum,o)=>sum+obBudgetBalance(p,o),0);
+  const tot=r2(independentTotal+budgetTotal),rec=r2(independentReceived+budgetReceived),sd=r2(independentDue+budgetDue);
+  const all=[];vs.forEach(v=>(v.pg||[]).forEach(x=>all.push({v,x})));all.sort((a,b)=>String(b.x.data).localeCompare(String(a.x.data)));
   const resumo=`<h3 style="margin:8px 0 10px">Resumo financeiro do paciente</h3><div class="pg-top"><div><small>Valor total a pagar</small><b>${brl(tot)}</b></div><div><small>Valor já pago</small><b class="ok">${brl(rec)}</b></div><div><small>Valor que falta pagar</small><b class="${sd>0?'wr':''}">${brl(sd)}</b></div></div>`;
-  // 253: conciliação de recebimentos por atendimento, somente leitura.
+  const budgetCards=budgets.length?`<h2 class="dt-title">Orçamentos (${budgets.length})</h2>${budgets.map(o=>{
+    const amount=total(o),received=obBudgetReceived(p,o),balance=obBudgetBalance(p,o);
+    const status=balance<=0.005?'<span class="badge stt-ok">Pago</span>':received>0?'<span class="badge">Parcial</span>':'<span class="badge stt-wr">A receber</span>';
+    return `<section class="card" style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><strong>Orçamento · ${esc(o.data||'Sem data')}</strong>${status}</div><div class="pg-top" style="margin-top:8px"><div><small>Valor do orçamento</small><b>${brl(amount)}</b></div><div><small>Recebido neste orçamento</small><b class="ok">${brl(received)}</b></div><div><small>Saldo deste orçamento</small><b class="${balance>0?'wr':''}">${brl(balance)}</b></div></div>${obReceiptHistoryHtml(p,o)}</section>`;
+  }).join('')}`:'';
   const inconsistencias=vs.filter(v=>recebido(v)>num(v.valor)+0.01);
   const semDentista=vs.filter(v=>!v.dt||!db.dt.some(d=>String(d.id)===String(v.dt)));
-  const audit=`<details class="card pg-audit" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700;color:var(--ink,#17212b);opacity:1;background:rgba(15,23,42,.06);padding:10px 12px;border-radius:8px">Conferência financeira dos atendimentos</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-top:12px">${stat('Lançamentos financeiros',String(vs.length))}${stat('Recebido',brl(rec))}${stat('Saldo a receber',brl(sd))}${stat('Recebimento acima do valor',String(inconsistencias.length))}${stat('Sem dentista válido',String(semDentista.length))}</div>${inconsistencias.length?`<p class="note" style="color:#a14c00">Confira: ${inconsistencias.map(v=>esc(v.proc||'Atendimento')).join(', ')}</p>`:''}<p class="note">Valores calculados sobre atendimentos com baixa. Inclui lançamentos financeiros de orçamentos, mesmo com procedimentos ainda pendentes. Esta conferência não cria lançamentos.</p></details>`;
-  if(!vs.length)return `<h2 class="dt-title" style="margin-top:6px">Pagamentos de ${esc(p.nome)}</h2>${resumo}<div class="empty">Ainda não há atendimentos com baixa para este paciente. Quando um procedimento receber baixa (aba Tratamentos ou Evolução), ele aparece aqui para você registrar os pagamentos.</div>`;
-  const geral=sd>0?`<div class="card pg-geral"><h3 style="margin:0 0 4px">Receber um valor do paciente</h3><p class="note" style="margin:0 0 6px">O valor é aplicado primeiro nos atendimentos mais antigos. Use quando o paciente paga de uma vez por vários procedimentos.</p><div class="row" style="align-items:flex-end"><div><label style="margin-top:0">Valor (R$)</label><input id="pgGV" inputmode="decimal" value="${sd.toFixed(2).replace('.',',')}"></div><div><label style="margin-top:0">Data</label><input id="pgGD" type="date" value="${tdy()}"></div></div><div class="row" style="align-items:flex-end;margin-top:8px"><div><label style="margin-top:0">Forma</label><select id="pgGF">${pgFormas()}</select></div><button class="sm" data-act="pgall">Receber</button></div></div>`:'<div class="card"><b style="color:var(--ok)">✓ Paciente em dia: nada a receber no momento.</b></div>';
+  const audit=vs.length?`<details class="card pg-audit" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700;color:var(--ink,#17212b);opacity:1;background:rgba(15,23,42,.06);padding:10px 12px;border-radius:8px">Conferência financeira dos atendimentos avulsos</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-top:12px">${stat('Atendimentos avulsos',String(vs.length))}${stat('Recebido',brl(independentReceived))}${stat('Saldo a receber',brl(independentDue))}${stat('Recebimento acima do valor',String(inconsistencias.length))}${stat('Sem dentista válido',String(semDentista.length))}</div>${inconsistencias.length?`<p class="note" style="color:#a14c00">Confira: ${inconsistencias.map(v=>esc(v.proc||'Atendimento')).join(', ')}</p>`:''}<p class="note">Os orçamentos são conferidos separadamente. Esta área mostra somente atendimentos que não pertencem a um orçamento.</p></details>`:'';
+  const geral=independentDue>0.005?`<div class="card pg-geral"><h3 style="margin:0 0 4px">Receber em atendimentos avulsos</h3><p class="note" style="margin:0 0 6px">Este recebimento é aplicado somente a atendimentos fora de orçamento. Para pagar um orçamento, use a baixa dentro daquele orçamento.</p><div class="row" style="align-items:flex-end"><div><label style="margin-top:0">Valor (R$)</label><input id="pgGV" inputmode="decimal" value="${independentDue.toFixed(2).replace('.',',')}"></div><div><label style="margin-top:0">Data</label><input id="pgGD" type="date" value="${tdy()}"></div></div><div class="row" style="align-items:flex-end;margin-top:8px"><div><label style="margin-top:0">Forma</label><select id="pgGF">${pgFormas()}</select></div><button class="sm" data-act="pgall">Receber</button></div></div>`:'';
   const porData={};
   all.forEach(({v,x})=>{const data=x.data||'sem-data';(porData[data]||(porData[data]=[])).push({v,x})});
-  const ext=all.length?`<div class="card"><h3 style="margin:0 0 8px">Histórico de pagamentos por data (${all.length} recebimentos)</h3>${Object.keys(porData).sort((a,b)=>String(b).localeCompare(String(a))).map(data=>{const itens=porData[data],soma=itens.reduce((s,{x})=>s+num(x.valor),0);return `<section class="pg-date-group" style="border:1px solid var(--ln);border-radius:10px;padding:12px;margin:8px 0;background:#fff"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><strong>📅 ${data==='sem-data'?'Data não informada':fd(data)}</strong><strong>Total do dia: ${brl(soma)}</strong></div>${itens.map(({v,x})=>`<div class="pg"><span>${esc(v.proc||'Atendimento')}<br><span class="note" style="margin:0">${esc(x.forma||'Forma não informada')}</span></span><span><b>${brl(x.valor)}</b></span></div>`).join('')}</section>`}).join('')}<div class="tot"><span>Total já pago</span><span>${brl(rec)}</span></div><div class="tot"><span>Saldo que falta pagar</span><span>${brl(sd)}</span></div></div>`:'';
-  return `<h2 class="dt-title" style="margin-top:6px">Pagamentos de ${esc(p.nome)}</h2>${resumo}${audit}${geral}<h2 class="dt-title">Atendimentos (${vs.length})</h2>${vs.map(pgCard).join('')}${ext}`;
+  const ext=all.length?`<div class="card"><h3 style="margin:0 0 8px">Histórico de pagamentos de atendimentos avulsos (${all.length} recebimentos)</h3>${Object.keys(porData).sort((a,b)=>String(b).localeCompare(String(a))).map(data=>{const itens=porData[data],soma=itens.reduce((sum,{x})=>sum+num(x.valor),0);return `<section class="pg-date-group" style="border:1px solid var(--ln);border-radius:10px;padding:12px;margin:8px 0;background:#fff"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><strong>📅 ${data==='sem-data'?'Data não informada':fd(data)}</strong><strong>Total do dia: ${brl(soma)}</strong></div>${itens.map(({v,x})=>`<div class="pg"><span>${esc(v.proc||'Atendimento')}<br><span class="note" style="margin:0">${esc(x.forma||'Forma não informada')}</span></span><span><b>${brl(x.valor)}</b></span></div>`).join('')}</section>`}).join('')}<div class="tot"><span>Total recebido em atendimentos avulsos</span><span>${brl(independentReceived)}</span></div><div class="tot"><span>Saldo de atendimentos avulsos</span><span>${brl(independentDue)}</span></div></div>`:'';
+  const independentCards=vs.length?`<h2 class="dt-title">Atendimentos avulsos (${vs.length})</h2>${vs.map(pgCard).join('')}`:'';
+  const empty=!budgets.length&&!vs.length?'<div class="empty">Ainda não há orçamentos ou atendimentos financeiros para este paciente.</div>':'';
+  return `<h2 class="dt-title" style="margin-top:6px">Pagamentos de ${esc(p.nome)}</h2>${resumo}${budgetCards}${audit}${geral}${independentCards}${ext}${empty}`;
 }
 Object.assign(A,{
-  pgrcv:(b,d)=>{
+  pgrcv:(b,d,p)=>{
     const v=db.vd.find(x=>x.id===d.id);if(!v)return;
+    const budgetLinked=(p?.orcs||[]).some(o=>(o.itens||[]).some(it=>String(it.paymentSaleId||it.vid||'')===String(v.id)));
+    if(budgetLinked){toast('Este atendimento pertence a um orçamento. Registre o recebimento no orçamento correspondente.');return}
     const q=a=>document.querySelector(`[${a}="${d.id}"]`),val=num(q('data-pgv').value),data=q('data-pgd').value||tdy(),forma=q('data-pgf').value;
     if(!(val>0)){toast('Informe o valor recebido');return}
     if(val>saldoV(v)+0.005){toast('Valor maior que o que falta ('+brl(saldoV(v))+')',3000);return}
@@ -56,7 +71,8 @@ Object.assign(A,{
   pgall:(b,d,p)=>{
     let val=num($('pgGV').value);const data=$('pgGD').value||tdy(),forma=$('pgGF').value;
     if(!(val>0)){toast('Informe o valor recebido');return}
-    const vs=salesForAccounting().filter(v=>v.pid===p.id&&saldoV(v)>0).sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+    const budgetSaleIds=new Set((p.orcs||[]).flatMap(o=>(o.itens||[]).map(it=>it.paymentSaleId||it.vid).filter(Boolean).map(String)));
+    const vs=salesForAccounting().filter(v=>v.pid===p.id&&!budgetSaleIds.has(String(v.id))&&saldoV(v)>0).sort((a,b)=>String(a.data).localeCompare(String(b.data)));
     const max=vs.reduce((s,v)=>s+saldoV(v),0);
     if(val>max+0.005){toast('Valor maior que o total a receber ('+brl(max)+')',3000);return}
     vs.forEach(v=>{if(val<=0.004)return;const u=Math.min(val,saldoV(v));v.pg.push(ovFeeMake(u,forma,data));val=r2(val-u)});
