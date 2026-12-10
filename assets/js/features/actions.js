@@ -341,6 +341,15 @@ const A={
     if(db.vd.some(v=>v.pid===p.id)||db.ag.some(a=>a.pid===p.id)){toast('Há vendas ou consultas ligadas a este paciente. Mantenha arquivado.',3500);return}
     arm(p.id,()=>{db.p=db.p.filter(x=>x.id!==p.id);save();view.id=null;render();toast('Paciente excluído')})},
   tooth:(b,d)=>{view.tsel=d.n;render()},
+  evntoggle:(b,d)=>{
+    const teeth=evolutionSelectedTeeth(),n=String(d.n),i=teeth.indexOf(n);
+    if(i>=0)teeth.splice(i,1);else teeth.push(n);
+    view.evnSel=teeth;refreshEvolutionToothPicker();
+    refreshEvolutionBudgetProcedures(cur(),teeth);
+  },
+  evnclear:()=>{
+    view.evnSel=[];refreshEvolutionToothPicker();refreshEvolutionBudgetProcedures(cur(),[]);
+  },
   ttsel:(b,d)=>{const s=(view.trSel||[]).map(String),i=s.indexOf(d.n);if(i>=0)s.splice(i,1);else s.push(d.n);view.trSel=s;b.classList.toggle('sel');ttRefresh()},
   ttmode:(b,d)=>{view.trMode=d.m;ttRefresh()},
   ttmore:(b,d,p)=>{const c=ttCollect();if(c.err){toast(c.err[0],2800);ttFocus(c.err[1]);return}
@@ -359,8 +368,11 @@ const A={
   addevol:(button,d,p)=>{
     const form=$('odo-evolution');
     if(!p||!form||button.disabled)return;
-    const tooth=$('evn').value, date=$('evd').value||tdy(), description=$('evt').value.trim();
     const completion=form.odontogramCompletion;
+    const selected=evolutionSelectedTeeth();
+    const date=$('evd').value||tdy(),description=$('evt').value.trim();
+    const teeth=completion?[String(completion.tooth)]:selected;
+    const tooth=teeth[0]||'';
     let record;
     if(completion){
       record=p.odo?.__nexoVisual?.records?.[tooth]?.[completion.index];
@@ -368,14 +380,17 @@ const A={
         clearOdontogramCompletion();toast('A marcação mudou. Selecione o procedimento novamente.');return;
       }
     }
-    if(!description&&!tooth){toast('Selecione um dente ou escreva a evolução.');return}
+    if(!description&&!teeth.length){toast('Selecione pelo menos um dente ou escreva a evolução.');return}
     const text=record?[completion.procedure||'Procedimento realizado',description].filter(Boolean).join(' — '):
       description||'Evolução registrada para o dente '+tooth+'.';
     button.disabled=true;
-    const id=uid();
-    (p.evol=p.evol||[]).push({id,data:date,n:tooth,txt:text});
-    if(record){record.status='finalizado';record.evolutionId=id;}
-    save();render();toast(record?'Baixa e evolução registradas.':'Evolução salva');
+    const ids=[];
+    (teeth.length?teeth:['']).forEach(n=>{
+      const id=uid();ids.push(id);
+      (p.evol=p.evol||[]).push({id,data:date,n:String(n),txt:teeth.length?text:description});
+      if(record&&n===tooth){record.status='finalizado';record.evolutionId=id;}
+    });
+    save();render();toast(record?'Baixa e evolução registradas.':teeth.length?`Evolução salva para ${teeth.length} dente(s).`:'Evolução geral salva.');
   },
   rmevol:async (b,d,p)=>{
     const evolution=p?.evol?.find(item=>item.id===d.id);

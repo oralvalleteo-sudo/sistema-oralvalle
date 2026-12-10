@@ -233,6 +233,30 @@ function editClinicalCompletion(patient,evolution,label,applyLinkedChanges,admin
   document.body.append(dialog);
   dialog.showModal();
 }
+function evolutionSelectedTeeth(){
+  const selected=(view.evnSel||[]).map(String).filter(n=>dentesTodos().map(String).includes(n));
+  return [...new Set(selected)];
+}
+function evolutionToothPickerHtml(){
+  const selected=new Set(evolutionSelectedTeeth());
+  const quadrants=[
+    {label:'Superior direito',teeth:[18,17,16,15,14,13,12,11]},
+    {label:'Superior esquerdo',teeth:[21,22,23,24,25,26,27,28]},
+    {label:'Inferior direito',teeth:[48,47,46,45,44,43,42,41]},
+    {label:'Inferior esquerdo',teeth:[31,32,33,34,35,36,37,38]}
+  ];
+  return `<div class="ev-tooth-picker" role="group" aria-label="Selecione um ou mais dentes">
+    <div class="ev-tooth-picker-head"><strong>Selecione os dentes</strong><span>${selected.size} selecionado(s)</span></div>
+    <div class="ev-tooth-quadrants">${quadrants.map(q=>`<section class="ev-tooth-quadrant"><small>${q.label}</small><div>${q.teeth.map(n=>`<button type="button" class="ev-tooth-chip${selected.has(String(n))?' is-active':''}" data-act="evntoggle" data-n="${n}" aria-pressed="${selected.has(String(n))}">${n}</button>`).join('')}</div></section>`).join('')}</div>
+    <div class="ev-tooth-picker-foot"><span>${selected.size?`Dentes: ${[...selected].sort((x,y)=>Number(x)-Number(y)).join(', ')}`:'Nenhum dente selecionado — evolução geral'}</span><button type="button" class="ev-tooth-clear" data-act="evnclear">Limpar seleção</button></div>
+  </div>`;
+}
+function refreshEvolutionToothPicker(){
+  const picker=$('evolution-tooth-picker');
+  if(picker)picker.innerHTML=evolutionToothPickerHtml();
+  const hidden=$('evn');
+  if(hidden)hidden.value=evolutionSelectedTeeth()[0]||'';
+}
 function evolutionBudgetProcedures(patient,tooth){
   if(!tooth)return '';
   const budgets=(patient.orcs||[]).filter(budget=>!budget.archivedAt&&budget.status!=='Recusado');
@@ -253,14 +277,19 @@ function evolutionBudgetProcedures(patient,tooth){
 }
 function refreshEvolutionBudgetProcedures(patient,tooth){
   const list=$('evolution-budget-procedures');
-  if(list&&patient)list.innerHTML=evolutionBudgetProcedures(patient,tooth);
+  if(list&&patient){
+    const teeth=Array.isArray(tooth)?tooth.map(String):[String(tooth||'')].filter(Boolean);
+    list.innerHTML=teeth.map(n=>evolutionBudgetProcedures(patient,n)).join('');
+  }
 }
 function selectEvolutionTooth(tooth){
   const select=$('evn');
   if(!select||![...select.options].some(option=>option.value===tooth))return false;
+  view.evnSel=[String(tooth)];
   select.value=tooth;
   view.tsel=tooth;
   clearOdontogramCompletion();
+  refreshEvolutionToothPicker();
   refreshEvolutionBudgetProcedures(cur(),tooth);
   return true;
 }
@@ -379,11 +408,27 @@ function tabOdo(p){
   const odoRow=(a,b,up)=>`<div style="display:flex;justify-content:center;gap:0;min-width:610px"><div style="display:flex;justify-content:flex-end;gap:3px;padding-right:8px;border-right:1px solid var(--line)">${a.map(n=>odoTooth(n,up)).join('')}</div><div style="display:flex;justify-content:flex-start;gap:3px;padding-left:8px">${b.map(n=>odoTooth(n,up)).join('')}</div></div>`;
   // HTML original fornecido pelo usuário: interface isolada para evitar conflito de CSS/JS.
   const arch=`<div style="width:100%;min-width:0"><iframe title="Odontograma anatômico" src="assets/odontograma_nexodent_visual.html?v=385" data-patient-id="${esc(String(p.id))}" loading="eager" style="display:block;width:100%;height:1550px;max-width:100%;overflow:hidden;border:0;border-radius:10px;background:#fff" sandbox="allow-scripts allow-same-origin"></iframe></div>`;
-  const opts='<option value="">Geral (sem dente específico)</option>'+dentesTodos().map(n=>`<option value="${n}"${sel===String(n)?' selected':''}>Dente ${n}</option>`).join('');
-  const lan=`<div class="card" id="odo-evolution" style="margin-top:4px"><h2>Lançar evolução do dia</h2><p id="odo-evolution-context" class="note" role="status" hidden></p>
-  <div class="row"><div><label for="evd">Data</label><input id="evd" type="date" value="${tdy()}"></div><div><label for="evn">Dente</label><select id="evn">${opts}</select></div></div>
-  <div id="evolution-budget-procedures" aria-live="polite">${evolutionBudgetProcedures(p,sel)}</div>
-  <label for="evt">Descrição da evolução</label><textarea id="evt" maxlength="3000" placeholder="Descreva o procedimento ou deixe em branco ao registrar o dente selecionado."></textarea>
+  if(!Array.isArray(view.evnSel))view.evnSel=sel?[String(sel)]:[];
+  const opts='<option value="">Geral (sem dente específico)</option>'+dentesTodos().map(n=>`<option value="${n}">Dente ${n}</option>`).join('');
+  const lan=`<style>
+  .ev-tooth-picker{margin:12px 0 16px;padding:14px;border:1px solid #e4e8ed;border-radius:12px;background:linear-gradient(180deg,#fff,#fafbfc)}
+  .ev-tooth-picker-head,.ev-tooth-picker-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .ev-tooth-picker-head strong{font-size:14px;color:#263746}.ev-tooth-picker-head span{font-size:12px;color:#ea7000;font-weight:700}
+  .ev-tooth-quadrants{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .ev-tooth-quadrant{padding:10px;border:1px solid #edf0f3;border-radius:9px;background:#fff}
+  .ev-tooth-quadrant small{display:block;margin-bottom:8px;color:#74808c;font-size:11px;font-weight:600}
+  .ev-tooth-quadrant>div{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+  .ev-tooth-chip{min-width:0;padding:8px 2px;border:1px solid #dce2e8;border-radius:7px;background:#f8fafb;color:#344454;font-size:12px;font-weight:600;cursor:pointer}
+  .ev-tooth-chip:hover{border-color:#ea7000}.ev-tooth-chip.is-active{background:#fff0e3;border-color:#ea7000;color:#c45b00;box-shadow:inset 0 0 0 1px #ea7000}
+  .ev-tooth-picker-foot{margin-top:12px;padding-top:10px;border-top:1px solid #edf0f3;font-size:12px;color:#66727e}
+  .ev-tooth-clear{border:0;background:transparent;color:#c45b00;font-weight:600;cursor:pointer}
+  @media(max-width:650px){.ev-tooth-quadrants{grid-template-columns:1fr}.ev-tooth-quadrant>div{gap:6px}}
+  </style>
+  <div class="card" id="odo-evolution" style="margin-top:4px"><h2>Lançar evolução do dia</h2><p id="odo-evolution-context" class="note" role="status" hidden></p>
+  <div class="row"><div><label for="evd">Data</label><input id="evd" type="date" value="${tdy()}"></div></div>
+  <div id="evolution-tooth-picker">${evolutionToothPickerHtml()}</div><select id="evn" hidden>${opts}</select>
+  <div id="evolution-budget-procedures" aria-live="polite">${evolutionSelectedTeeth().map(n=>evolutionBudgetProcedures(p,n)).join('')}</div>
+  <label for="evt">Descrição da evolução</label><textarea id="evt" maxlength="3000" placeholder="Descreva o procedimento. A mesma descrição será registrada em todos os dentes selecionados."></textarea>
   <button type="button" data-act="addevol" id="nexo-save-evolution" style="width:100%;margin-top:10px">Salvar evolução</button></div>`;
   const hist=`<div class="card"><h2 style="margin:0 0 12px">Evolução do paciente, dia a dia</h2><p class="note">Cada vez que salvar uma evolução, ela ficará registrada separadamente no histórico, junto com a data e o dente informado. Os registros anteriores serão mantidos.</p>${evolHtml(p)}<h3 style="margin-top:20px">Assinatura do paciente</h3><p class="note">Peça ao paciente para assinar no espaço abaixo. A assinatura ficará salva junto ao prontuário e poderá sair na impressão da evolução.</p><canvas id="evsig" width="600" height="180" aria-label="Assinatura do paciente na evolução" style="display:block;width:100%;max-width:600px;height:180px;background:#fff;border:1px solid var(--line);border-radius:8px;touch-action:none"></canvas><div class="row" style="margin-top:8px"><button class="ghost sm" data-act="evsigclr">Limpar assinatura</button><span class="note" id="evsigst">${p.evolSign?"Assinatura salva"+(p.evolSignDate?" em "+esc(p.evolSignDate):""):"Assinatura ainda não registrada"}</span></div><div style="display:flex;justify-content:flex-end;align-items:stretch;gap:14px;max-width:100%;margin:16px 0 0;padding:12px 0 0;border-top:1px solid var(--line);box-sizing:border-box"><button class="sm" data-act="printevol" style="flex:1 1 0;min-width:0;margin:0;box-sizing:border-box;padding:10px 8px;font-size:14px !important;font-weight:600 !important;line-height:1.4 !important;min-height:48px !important">Imprimir evolução completa</button><button class="sm" data-act="evsignprint" style="background:#ea7000;color:white;flex:1 1 0;min-width:0;margin:0;box-sizing:border-box;padding:10px 8px;font-size:14px !important;font-weight:600 !important;line-height:1.4 !important;min-height:48px !important">Assinar evolução (dentista)</button><button class="ghost sm" data-act="evolicp" style="flex:1 1 0;min-width:0;margin:0;box-sizing:border-box;padding:10px 8px;font-size:14px !important;font-weight:600 !important;line-height:1.4 !important;min-height:48px !important">Preparar PDF para ICP-Brasil</button></div></div>`;
   const lg=(p.olog||[]).length?`<details><summary>Histórico de mudanças de situação</summary><div id="olog">${ologHtml(p)}</div></details>`:'';
@@ -608,7 +653,7 @@ function trChips(){
 
 document.addEventListener('change',event=>{
   const select=event.target;
-  if(select.id!=='evn')return;
+  if(select.id!=='evn'||!select.value)return;
   if(!selectEvolutionTooth(select.value))return;
   document.querySelector('iframe[title="Odontograma anatômico"]')?.contentWindow.postMessage(
     {type:'nexodent:odontograma:tooth',tooth:select.value},location.origin);
