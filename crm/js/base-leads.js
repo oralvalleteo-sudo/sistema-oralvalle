@@ -145,19 +145,16 @@ function renderActionPanel(){
  $('base-action-more').innerHTML='<div class="base-more-section"><strong>Etapa de contato</strong><label for="base-action-more-status">Mover este lead para outra aba de triagem</label><select id="base-action-more-status" '+(locked?'disabled':'')+'>'+model.statuses.map(s=>'<option value="'+esc(s.value)+'" '+(model.statusOf(x)===s.value?'selected':'')+'>'+esc(s.label)+'</option>').join('')+'</select><p>'+(locked?'Este contato solicitou não receber novas abordagens. A triagem está bloqueada para respeitar essa preferência.':'Ao selecionar uma etapa, o lead será movido para a aba correspondente e a alteração ficará registrada no CRM.')+'</p></div>';
 }
 
-
-function linkedBudgetId(lead){
+function baseLinkedBudgetId(lead){
  const direct=String(lead?.budget_id||'').trim();
  if(direct)return direct;
  const marker=String(lead?.notes||'').match(/\[NEXODENT_BUDGET:([^\]\r\n]+)\]/);
  if(!marker)return '';
  try{return decodeURIComponent(marker[1])}catch{return marker[1]}
 }
-function patientIdFromBudgetParent(value){
+function basePatientLegacyIdFromParent(value){
  let parsed=value;
- if(typeof value==='string'){
-  try{parsed=JSON.parse(value)}catch{return ''}
- }
+ if(typeof value==='string'){try{parsed=JSON.parse(value)}catch{return ''}}
  if(Array.isArray(parsed)){
   const pair=parsed.find(part=>Array.isArray(part)&&part[0]==='id');
   return pair&&pair[1]!=null?String(pair[1]):'';
@@ -165,48 +162,70 @@ function patientIdFromBudgetParent(value){
  if(parsed&&typeof parsed==='object'&&parsed.id!=null)return String(parsed.id);
  return '';
 }
-function patientPhoneFromRow(row){
- const d=row?.dados&&typeof row.dados==='object'?row.dados:{};
- const candidates=[d.tel,d.telefone,d.celular,d.whatsapp,d.mobile,d.phone,d.phone_number,d.telefonePrincipal,row?.tel,row?.telefone,row?.celular,row?.whatsapp];
- const raw=String(candidates.find(v=>v!=null&&String(v).trim()&&phone(v).length>=6)||'').trim();
- if(!raw)return '';
- return raw.startsWith('00')?'+'+phone(raw).slice(2):raw.startsWith('+')?'+'+phone(raw):raw;
+function basePhoneFromPatientData(patient){
+ const raw=String(patient?.dados?.tel??'').trim();
+ if(raw.replace(/\D/g,'').length<6)return '';
+ return raw.startsWith('00')?'+'+raw.slice(2).replace(/\D/g,''):raw.startsWith('+')?'+'+raw.replace(/\D/g,''):raw;
 }
-async function syncMissingPhonesFromBudgetPatients(leads){
- const missing=leads.filter(lead=>!String(lead.phone||'').trim()&&linkedBudgetId(lead));
+async function baseSyncPhonesFromPatients(leads){
+ const missing=leads.filter(lead=>!String(lead.phone||'').trim()&&baseLinkedBudgetId(lead));
  if(!missing.length)return;
- const budgetIds=[...new Set(missing.map(lead=>linkedBudgetId(lead)))],budgetToPatient=new Map();
+ const budgetIds=[...new Set(missing.map(baseLinkedBudgetId))],legacyByBudget=new Map();
  for(let i=0;i<budgetIds.length;i+=80){
   const part=budgetIds.slice(i,i+80);
   const inList=part.map(id=>'"'+id.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"').join(',');
   const budgets=await api('budgets?clinic_id=eq.'+encodeURIComponent(clinicId)+'&kind=eq.object&id=in.('+encodeURIComponent(inList)+')&select=id,parent_id&limit=1000');
   if(!Array.isArray(budgets))throw new Error('Resposta inválida ao consultar os orçamentos.');
   for(const budget of budgets){
-   const patientId=patientIdFromBudgetParent(budget.parent_id);
-   if(patientId)budgetToPatient.set(String(budget.id),patientId);
+   const legacyId=basePatientLegacyIdFromParent(budget.parent_id);
+   if(legacyId)legacyByBudget.set(String(budget.id),legacyId);
   }
  }
- const patientIds=[...new Set(missing.map(lead=>budgetToPatient.get(linkedBudgetId(lead))).filter(Boolean))],patientsById=new Map();
- for(let i=0;i<patientIds.length;i+=80){
-  const part=patientIds.slice(i,i+80);
+ const legacyIds=[...new Set(missing.map(lead=>legacyByBudget.get(baseLinkedBudgetId(lead))).filter(Boolean))],patientsByLegacyId=new Map();
+ for(let i=0;i<legacyIds.length;i+=80){
+  const part=legacyIds.slice(i,i+80);
   const inList=part.map(id=>'"'+id.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"').join(',');
-  const patients=await api('patients?clinic_id=eq.'+encodeURIComponent(clinicId)+'&kind=eq.object&id=in.('+encodeURIComponent(inList)+')&select=id,dados&limit=1000');
-  if(!Array.isArray(patients))throw new Error('Resposta inválida ao consultar os pacientes.');
-  for(const patient of patients)patientsById.set(String(patient.id),patient);
+  const patients=await api('patients?clinic_id=eq.'+encodeURIComponent(clinicId)+'&slot=eq.p&kind=eq.object&legacy_id=in.('+encodeURIComponent(inList)+')&select=id,legacy_id,dados&limit=1000');
+  if(!Array.isArray(patients))throw new Error('Resposta inválida ao consultar os dados dos pacientes.');
+  for(const patient of patients)patientsByLegacyId.set(String(patient.legacy_id),patient);
+ }
+ const byPatientName=new Map();
+ const unresolved=missing.filter(lead=>{
+  const legacyId=legacyByBudget.get(baseLinkedBudgetId(lead));
+  return !basePhoneFromPatientData(legacyId?patientsByLegacyId.get(legacyId):null);
+ });
+ if(unresolved.length){
+  let offset=0;
+  while(true){
+   const patients=await api('patients?clinic_id=eq.'+encodeURIComponent(clinicId)+'&slot=eq.p&kind=eq.object&select=legacy_id,dados&limit=1000&offset='+offset);
+   if(!Array.isArray(patients))throw new Error('Resposta inválida ao consultar pacientes para correspondência exata.');
+   for(const patient of patients){
+    const name=String(patient?.dados?.nome||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ');
+    const phone=basePhoneFromPatientData(patient);
+    if(!name||!phone)continue;
+    const values=byPatientName.get(name)||[];
+    values.push(phone);byPatientName.set(name,values);
+   }
+   if(patients.length<1000)break;
+   offset+=1000;
+  }
  }
  const updates=[];
  for(const lead of missing){
-  const patientId=budgetToPatient.get(linkedBudgetId(lead));
-  const patient=patientId?patientsById.get(patientId):null;
-  const recovered=patient?patientPhoneFromRow(patient):'';
-  if(!recovered)continue;
-  lead.phone=recovered;
-  updates.push(api('nexodent_crm_leads?id=eq.'+encodeURIComponent(lead.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{phone:recovered}}));
+  const legacyId=legacyByBudget.get(baseLinkedBudgetId(lead));
+  const patient=legacyId?patientsByLegacyId.get(legacyId):null;
+  const directPhone=basePhoneFromPatientData(patient);
+  const name=String(lead.name||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ');
+  const namePhones=[...new Set(byPatientName.get(name)||[])];
+  const phone=directPhone||(namePhones.length===1?namePhones[0]:'');
+  if(!phone)continue;
+  lead.phone=phone;
+  updates.push(api('nexodent_crm_leads?id=eq.'+encodeURIComponent(lead.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{phone}}));
  }
  if(updates.length){
   const results=await Promise.allSettled(updates);
-  const failures=results.filter(result=>result.status==='rejected');
-  if(failures.length)console.warn('Falha ao gravar alguns telefones recuperados:',failures);
+  const failed=results.filter(result=>result.status==='rejected');
+  if(failed.length)console.warn('Falha ao gravar telefones recuperados dos pacientes:',failed);
  }
 }
 async function fetchAllLeads(){
@@ -218,8 +237,7 @@ async function fetchAllLeads(){
   if(page.length<pageSize)break;
   offset+=pageSize;
  }
- try{await syncMissingPhonesFromBudgetPatients(all)}
- catch(error){console.warn('Não foi possível recuperar telefones dos pacientes vinculados aos orçamentos:',error)}
+ try{await baseSyncPhonesFromPatients(all)}catch(error){console.warn('Não foi possível recuperar telefones diretamente dos pacientes:',error)}
  return all;
 }
 async function load(force=false){
