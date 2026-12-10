@@ -52,6 +52,9 @@ function salesForAccounting(data=db){
         if(item.vid)sales.add(String(item.vid));
         if(item.paymentSaleId)sales.add(String(item.paymentSaleId));
       }
+      for(const sale of data.vd||[]){
+        if(sale.budgetReceiptOnly&&String(sale.budgetId)===String(budget.id))sales.add(String(sale.id));
+      }
     }
     for(const treatment of patient.trat||[]){
       const budget=budgets.get(String(treatment.oid));
