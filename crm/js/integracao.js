@@ -82,7 +82,7 @@ async function consultar(lead,clinicId,cloud){
  try{
   // Todas as consultas são restritas à clínica; o Supabase também aplica RLS.
   const url='clinic_id=eq.'+encodeURIComponent(clinicId);
-  const patients=await cloud.request('/rest/v1/patients?'+url+'&select=id,nome,dados&limit=1000');
+  const patients=await cloud.request('/rest/v1/patients?'+url+'&select=id,dados,kind&limit=1000');
   if(request!==seq)return;
   const phone=digits(lead.phone);const name=norm(lead.name);
   // Não vincular automaticamente: nome ou telefone podem coincidir entre pessoas.
@@ -175,7 +175,7 @@ async function listarPendentes(clinicId,cloud){
    for(let i=0;i<parentIds.length;i+=20){
     const part=parentIds.slice(i,i+20);
     const encoded=part.map(id=>JSON.stringify(id)).join(',');
-    const rows=await cloud.request('/rest/v1/patients?'+scope+'&id=in.('+encodeURIComponent(encoded)+')&select=id,nome,dados&limit=100');
+    const rows=await cloud.request('/rest/v1/patients?'+scope+'&id=in.('+encodeURIComponent(encoded)+')&select=id,dados,kind&limit=100');
     if(Array.isArray(rows))ps.push(...rows);
    }
    if(current!==pendingSeq)return;
