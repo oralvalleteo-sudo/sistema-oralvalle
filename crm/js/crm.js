@@ -14,8 +14,36 @@
  if(br.length<=10)return '('+br.slice(0,2)+') '+br.slice(2,6)+'-'+br.slice(6);
  return '('+br.slice(0,2)+') '+br.slice(2,7)+'-'+br.slice(7,11);
 };
-const status=(msg,error=false)=>{$('status').textContent=msg;$('status').style.color=error?'#b42318':'#9a5200'};const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function api(path,options){return cloud.request('/rest/v1/'+path,options)}const phoneField=document.querySelector('#form [name="phone"]');if(phoneField){phoneField.placeholder='+55 (11) 99999-9999 ou +1 202 555 0123';phoneField.addEventListener('input',()=>{phoneField.value=formatPhoneField(phoneField.value)})}
-let leadLoad=0;async function load(){if(!clinicId)return;const id=clinicId,request=++leadLoad;status('Carregando oportunidades…');try{const rows=await api('nexodent_crm_leads?clinic_id=eq.'+encodeURIComponent(id)+'&select=*&order=created_at.desc');if(request!==leadLoad||id!==clinicId)return;leads=rows;render();renderGoals();window.dispatchEvent(new CustomEvent('nexocrm:leads-loaded',{detail:{clinicId,leads}}));if(window.NexoCRMIntegracao)window.NexoCRMIntegracao.listarPendentes(clinicId,cloud);status('Dados atualizados.');await fetchGoal()}catch(e){if(request===leadLoad&&id===clinicId)status('Não foi possível carregar o CRM: '+e.message,true)}}function localDay(v){if(!v)return '';const d=new Date(v);if(Number.isNaN(d.getTime()))return String(v).slice(0,10);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+const status=(msg,error=false)=>{$('status').textContent=msg;$('status').style.color=error?'#b42318':'#9a5200'};const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function api(path,options){return cloud.request('/rest/v1/'+path,options)}
+function patientPhoneValue(patient){
+ const d=patient?.dados&&typeof patient.dados==='object'?patient.dados:{};
+ const candidates=[d.tel,d.telefone,d.celular,d.whatsapp,d.mobile,d.phone,d.phone_number,d.telefonePrincipal,patient?.tel,patient?.telefone,patient?.celular,patient?.whatsapp];
+ return String(candidates.find(v=>v!=null&&String(v).trim()&&String(v).replace(/\\D/g,'').length>=6)||'').trim();
+}
+function crmNameKey(value){return String(value||'').trim().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase('pt-BR').replace(/\\s+/g,' ')}
+async function syncLeadPhonesFromPatients(clinic,leadRows){
+ const patients=await api('patients?clinic_id=eq.'+encodeURIComponent(clinic)+'&kind=eq.object&select=id,nome,dados&limit=1000');
+ if(!Array.isArray(patients))return;
+ const byName=new Map();
+ for(const patient of patients){
+  const d=patient.dados||{},name=crmNameKey(d.nome||patient.nome),phone=patientPhoneValue(patient);
+  if(!name||!phone)continue;
+  const list=byName.get(name)||[];list.push(phone);byName.set(name,list);
+ }
+ const updates=[];
+ for(const lead of leadRows){
+  if(String(lead.phone||'').trim())continue;
+  const matches=byName.get(crmNameKey(lead.name))||[];
+  const unique=[...new Set(matches)];
+  if(unique.length!==1)continue;
+  const phone=unique[0];
+  lead.phone=phone;
+  updates.push(api('nexodent_crm_leads?id=eq.'+encodeURIComponent(lead.id)+'&clinic_id=eq.'+encodeURIComponent(clinic),{method:'PATCH',body:{phone}}));
+ }
+ if(updates.length)await Promise.allSettled(updates);
+}
+const phoneField=document.querySelector('#form [name="phone"]');if(phoneField){phoneField.placeholder='+55 (11) 99999-9999 ou +1 202 555 0123';phoneField.addEventListener('input',()=>{phoneField.value=formatPhoneField(phoneField.value)})}
+let leadLoad=0;async function load(){if(!clinicId)return;const id=clinicId,request=++leadLoad;status('Carregando oportunidades…');try{const rows=await api('nexodent_crm_leads?clinic_id=eq.'+encodeURIComponent(id)+'&select=*&order=created_at.desc');if(request!==leadLoad||id!==clinicId)return;try{await syncLeadPhonesFromPatients(id,rows)}catch(syncError){console.warn('Sincronização de telefones dos pacientes não concluída:',syncError)}if(request!==leadLoad||id!==clinicId)return;leads=rows;render();renderGoals();window.dispatchEvent(new CustomEvent('nexocrm:leads-loaded',{detail:{clinicId,leads}}));if(window.NexoCRMIntegracao)window.NexoCRMIntegracao.listarPendentes(clinicId,cloud);status('Dados atualizados.');await fetchGoal()}catch(e){if(request===leadLoad&&id===clinicId)status('Não foi possível carregar o CRM: '+e.message,true)}}function localDay(v){if(!v)return '';const d=new Date(v);if(Number.isNaN(d.getTime()))return String(v).slice(0,10);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function today(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 // Metas comerciais sincronizadas por clínica e mês no Supabase.
 const goalMonthEl=$('goal-month');
@@ -334,7 +362,7 @@ window.addEventListener('nexocrm:classify-marketing',async event=>{
    $('formtitle').textContent='Classificar origem do orçamento';
    const fields=$('form').elements;
    fields.name.value=String(patient.dados?.nome||patient.nome).slice(0,140);
-   fields.phone.value=String(patient.dados?.tel||'').slice(0,35);
+   fields.phone.value=patientPhoneValue(patient).slice(0,35);
    fields.estimated_value.value=budget.total===null?'':budget.total/100;
    fields.stage.value='Orçamento';
    fields.source.value='';
