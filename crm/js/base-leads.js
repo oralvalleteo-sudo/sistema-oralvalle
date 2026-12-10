@@ -89,11 +89,18 @@ function formatLeadPhone(value){
  const raw=String(value||'').trim(),digits=raw.replace(/\D/g,'');
  if(!digits)return '—';
  if(raw.startsWith('+')&&!digits.startsWith('55')){
-  const cc=['1','7','20','27','30','31','32','33','34','36','39','40','41','43','44','45','46','47','48','49','51','52','53','54','55','56','57','58','60','61','62','63','64','65','66','81','82','84','86','90','91','92','93','94','95','98','212','213','216','218','220','221','222','223','224','225','226','227','228','229','230','231','232','233','234','235','236','237','238','239','240','241','242','243','244','245','246','248','249','250','251','252','253','254','255','256','257','258','260','261','262','263','264','265','266','267','268','269','290','291','350','351','352','353','354','355','356','357','358','359','370','371','372','373','374','375','376','377','378','380','381','382','383','385','386','387','389','420','421','423','500','501','502','503','504','505','506','507','508','509','590','591','592','593','594','595','596','597','598','599','670','672','673','674','675','676','677','678','679','680','681','682','683','685','686','687','688','689','690','691','692','850','852','853','855','856','880','886','960','961','962','963','964','965','966','967','968','970','971','972','973','974','975','976','977','992','993','994','995','996','998'].find(code=>digits.startsWith(code))||digits.slice(0,1);
+  const countryCodes=['1','7','20','27','30','31','32','33','34','36','39','40','41','43','44','45','46','47','48','49','51','52','53','54','55','56','57','58','60','61','62','63','64','65','66','81','82','84','86','90','91','92','93','94','95','98','212','213','216','218','220','221','222','223','224','225','226','227','228','229','230','231','232','233','234','235','236','237','238','239','240','241','242','243','244','245','246','248','249','250','251','252','253','254','255','256','257','258','260','261','262','263','264','265','266','267','268','269','290','291','350','351','352','353','354','355','356','357','358','359','370','371','372','373','374','375','376','377','378','380','381','382','383','385','386','387','389','420','421','423','500','501','502','503','504','505','506','507','508','509','590','591','592','593','594','595','596','597','598','599','670','672','673','674','675','676','677','678','679','680','681','682','683','685','686','687','688','689','690','691','692','850','852','853','855','856','880','886','960','961','962','963','964','965','966','967','968','970','971','972','973','974','975','976','977','992','993','994','995','996','998'];
+  const cc=countryCodes.find(code=>digits.startsWith(code))||digits.slice(0,1);
   const rest=digits.slice(cc.length);
-  if(rest.length===10)return '+'+cc+' ('+rest.slice(0,3)+') '+rest.slice(3,6)+'-'+rest.slice(6);
-  if(rest.length===9)return '+'+cc+' '+rest.slice(0,2)+' '+rest.slice(2,5)+'-'+rest.slice(5);
-  return '+'+cc+' '+rest;
+  // Portugal: +351 9xx xxx xxx (mobile) / +351 2xx xxx xxx (landline)
+  if(cc==='351'&&rest.length===9)return '+'+cc+' '+rest.slice(0,3)+' '+rest.slice(3,6)+' '+rest.slice(6);
+  // NANP: +1 (AAA) BBB-CCCC
+  if(cc==='1'&&rest.length===10)return '+'+cc+' ('+rest.slice(0,3)+') '+rest.slice(3,6)+'-'+rest.slice(6);
+  // Generic 10-digit international number
+  if(rest.length===10)return '+'+cc+' '+rest.slice(0,3)+' '+rest.slice(3,6)+' '+rest.slice(6);
+  // Generic 9-digit international number
+  if(rest.length===9)return '+'+cc+' '+rest.slice(0,3)+' '+rest.slice(3,6)+' '+rest.slice(6);
+  return '+'+cc+(rest?' '+rest:'');
  }
  const br=digits.startsWith('55')&&digits.length>=12?digits.slice(2):digits;
  if(br.length===11)return '('+br.slice(0,2)+') '+br.slice(2,7)+'-'+br.slice(7);
@@ -145,99 +152,15 @@ function renderActionPanel(){
  $('base-action-more').innerHTML='<div class="base-more-section"><strong>Etapa de contato</strong><label for="base-action-more-status">Mover este lead para outra aba de triagem</label><select id="base-action-more-status" '+(locked?'disabled':'')+'>'+model.statuses.map(s=>'<option value="'+esc(s.value)+'" '+(model.statusOf(x)===s.value?'selected':'')+'>'+esc(s.label)+'</option>').join('')+'</select><p>'+(locked?'Este contato solicitou não receber novas abordagens. A triagem está bloqueada para respeitar essa preferência.':'Ao selecionar uma etapa, o lead será movido para a aba correspondente e a alteração ficará registrada no CRM.')+'</p></div>';
 }
 
-function baseLinkedBudgetId(lead){
- const direct=String(lead?.budget_id||'').trim();
- if(direct)return direct;
- const marker=String(lead?.notes||'').match(/\[NEXODENT_BUDGET:([^\]\r\n]+)\]/);
- if(!marker)return '';
- try{return decodeURIComponent(marker[1])}catch{return marker[1]}
-}
-function basePatientLegacyIdFromParent(value){
- let parsed=value;
- if(typeof value==='string'){try{parsed=JSON.parse(value)}catch{return ''}}
- if(Array.isArray(parsed)){
-  const pair=parsed.find(part=>Array.isArray(part)&&part[0]==='id');
-  return pair&&pair[1]!=null?String(pair[1]):'';
- }
- if(parsed&&typeof parsed==='object'&&parsed.id!=null)return String(parsed.id);
- return '';
-}
-function basePhoneFromPatientData(patient){
- const raw=String(patient?.dados?.tel??'').trim();
- if(raw.replace(/\D/g,'').length<6)return '';
- return raw.startsWith('00')?'+'+raw.slice(2).replace(/\D/g,''):raw.startsWith('+')?'+'+raw.replace(/\D/g,''):raw;
-}
-async function baseSyncPhonesFromPatients(leads){
- const missing=leads.filter(lead=>!String(lead.phone||'').trim()&&baseLinkedBudgetId(lead));
- if(!missing.length)return;
- const budgetIds=[...new Set(missing.map(baseLinkedBudgetId))],legacyByBudget=new Map();
- for(let i=0;i<budgetIds.length;i+=80){
-  const part=budgetIds.slice(i,i+80);
-  const inList=part.map(id=>'"'+id.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"').join(',');
-  const budgets=await api('budgets?clinic_id=eq.'+encodeURIComponent(clinicId)+'&kind=eq.object&id=in.('+encodeURIComponent(inList)+')&select=id,parent_id&limit=1000');
-  if(!Array.isArray(budgets))throw new Error('Resposta inválida ao consultar os orçamentos.');
-  for(const budget of budgets){
-   const legacyId=basePatientLegacyIdFromParent(budget.parent_id);
-   if(legacyId)legacyByBudget.set(String(budget.id),legacyId);
-  }
- }
- const legacyIds=[...new Set(missing.map(lead=>legacyByBudget.get(baseLinkedBudgetId(lead))).filter(Boolean))],patientsByLegacyId=new Map();
- for(let i=0;i<legacyIds.length;i+=80){
-  const part=legacyIds.slice(i,i+80);
-  const inList=part.map(id=>'"'+id.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"').join(',');
-  const patients=await api('patients?clinic_id=eq.'+encodeURIComponent(clinicId)+'&slot=eq.p&kind=eq.object&legacy_id=in.('+encodeURIComponent(inList)+')&select=id,legacy_id,dados&limit=1000');
-  if(!Array.isArray(patients))throw new Error('Resposta inválida ao consultar os dados dos pacientes.');
-  for(const patient of patients)patientsByLegacyId.set(String(patient.legacy_id),patient);
- }
- const byPatientName=new Map();
- const unresolved=missing.filter(lead=>{
-  const legacyId=legacyByBudget.get(baseLinkedBudgetId(lead));
-  return !basePhoneFromPatientData(legacyId?patientsByLegacyId.get(legacyId):null);
- });
- if(unresolved.length){
-  let offset=0;
-  while(true){
-   const patients=await api('patients?clinic_id=eq.'+encodeURIComponent(clinicId)+'&slot=eq.p&kind=eq.object&select=legacy_id,dados&limit=1000&offset='+offset);
-   if(!Array.isArray(patients))throw new Error('Resposta inválida ao consultar pacientes para correspondência exata.');
-   for(const patient of patients){
-    const name=String(patient?.dados?.nome||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ');
-    const phone=basePhoneFromPatientData(patient);
-    if(!name||!phone)continue;
-    const values=byPatientName.get(name)||[];
-    values.push(phone);byPatientName.set(name,values);
-   }
-   if(patients.length<1000)break;
-   offset+=1000;
-  }
- }
- const updates=[];
- for(const lead of missing){
-  const legacyId=legacyByBudget.get(baseLinkedBudgetId(lead));
-  const patient=legacyId?patientsByLegacyId.get(legacyId):null;
-  const directPhone=basePhoneFromPatientData(patient);
-  const name=String(lead.name||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ');
-  const namePhones=[...new Set(byPatientName.get(name)||[])];
-  const phone=directPhone||(namePhones.length===1?namePhones[0]:'');
-  if(!phone)continue;
-  lead.phone=phone;
-  updates.push(api('nexodent_crm_leads?id=eq.'+encodeURIComponent(lead.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{phone}}));
- }
- if(updates.length){
-  const results=await Promise.allSettled(updates);
-  const failed=results.filter(result=>result.status==='rejected');
-  if(failed.length)console.warn('Falha ao gravar telefones recuperados dos pacientes:',failed);
- }
-}
 async function fetchAllLeads(){
  const all=[],pageSize=1000;let offset=0;
  while(true){
-  const page=await api('nexodent_crm_leads?clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,name,phone,source,stage,triage_status,created_at,next_contact_at,notes,estimated_value,budget_id&order=created_at.desc&limit='+pageSize+'&offset='+offset);
+  const page=await api('nexodent_crm_leads?clinic_id=eq.'+encodeURIComponent(clinicId)+'&select=id,clinic_id,name,phone,source,stage,triage_status,created_at,next_contact_at,notes,estimated_value&order=created_at.desc&limit='+pageSize+'&offset='+offset);
   if(!Array.isArray(page))throw new Error('Resposta inesperada ao carregar os leads.');
   all.push(...page.map(x=>({...x,phone:phoneOf(x)})));
   if(page.length<pageSize)break;
   offset+=pageSize;
  }
- try{await baseSyncPhonesFromPatients(all)}catch(error){console.warn('Não foi possível recuperar telefones diretamente dos pacientes:',error)}
  return all;
 }
 async function load(force=false){
