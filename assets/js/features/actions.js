@@ -100,7 +100,8 @@ function ovSyncBudgetFinancial(p,o){
 
 // Valida o conjunto completo antes de alterar qualquer lançamento.
 function ovBudgetUndoRows(p,o){
-  const itens=(o.itens||[]).filter(i=>i.vid),ids=new Set(itens.map(i=>String(i.vid)));
+  const itemIds=(o.itens||[]).map(i=>i.vid||i.paymentSaleId).filter(Boolean).map(String);
+  const ids=new Set([...itemIds,...(o.recebimentoSaleId?[String(o.recebimentoSaleId)]:[])]);
   const rows=(db.vd||[]).filter(v=>ids.has(String(v.id)));
   const compartilhado=(db.p||[]).some(q=>{
     const outrosOrcamentos=(q.orcs||[]).some(b=>
@@ -109,7 +110,7 @@ function ovBudgetUndoRows(p,o){
       t.vid&&ids.has(String(t.vid))&&(q!==p||String(t.oid)!==String(o.id)));
     return outrosOrcamentos||outrosTratamentos;
   });
-  if(ids.size!==itens.length||rows.length!==ids.size||rows.some(v=>String(v.pid)!==String(p.id))||compartilhado)
+  if(rows.length!==ids.size||rows.some(v=>String(v.pid)!==String(p.id))||compartilhado)
     return null;
   return rows;
 }
@@ -645,6 +646,7 @@ const A={
     const registro={id:uid(),data:new Date().toISOString(),usuario:ME&&(ME.nome||ME.login||ME.id)||'Usuário',recebido:total,vendas:JSON.parse(JSON.stringify(rows))};
     (o.baixasDesfeitas=o.baixasDesfeitas||[]).push(registro);
     o.itens.forEach(i=>{if(i.vid&&ids.has(String(i.vid)))delete i.vid;if(i.paymentSaleId&&ids.has(String(i.paymentSaleId)))delete i.paymentSaleId});
+    if(o.recebimentoSaleId&&ids.has(String(o.recebimentoSaleId)))delete o.recebimentoSaleId;
     (p.trat||[]).forEach(t=>{if(t.vid&&ids.has(String(t.vid))){t.vid=null;t.status='Pendente';t.rep=0;t.data=''}});
     (db.ag||[]).forEach(a=>{if(a.vid&&ids.has(String(a.vid))){delete a.vid;if(a.st==='Compareceu')a.st='Confirmado'}});
     // Não apaga nem altera evoluções anteriores, inclusive as assinadas.
@@ -671,18 +673,17 @@ const A={
   },
   oballconf:(b,d,p)=>{
     const o=p&&getO(p,d.o);if(!o||o.status!=='Aprovado')return;
-    const forms=nxPayMethods(nxPayPlan(o));
-    const amounts=['oab','oab2'].map(field=>r2(num($(field)?.value)));
-    if(amounts.some(amount=>amount<0)||!(amounts.some(amount=>amount>0))){toast('Informe o valor efetivamente recebido.');return}
-    const received=r2(amounts.reduce((sum,amount)=>sum+amount,0));
+    const amount=r2(num($('obrValor')?.value));
+    const method=$('obrForma')?.value;
     const due=obBudgetBalance(p,o);
-    if(received>due+0.005){toast('O valor recebido é maior que o saldo deste orçamento ('+brl(due)+').');return}
-    const date=obReceiptDate(b,'oad');if(!date)return;
-    const receipts=forms.flatMap((method,index)=>amounts[index]>0?[ovFeeMake(amounts[index],method,date)]:[]);
-    if(!receipts.length){toast('Selecione uma forma de pagamento válida no planejamento.');return}
-    o.recebimentos=o.recebimentos||[];
-    o.recebimentos.push(...receipts);
-    view.obxAll=null;save();render();toast('Recebimento registrado diretamente no orçamento.');
+    if(!(amount>0)){toast('Informe o valor que realmente recebeu.');return}
+    if(amount>due+0.005){toast('O valor recebido não pode ser maior que o saldo em aberto ('+brl(due)+').');return}
+    if(!method){toast('Selecione a forma de pagamento utilizada.');return}
+    const date=obReceiptDate(b,'obrData');if(!date)return;
+    if(!obAppendBudgetReceipt(p,o,amount,method,date)){toast('Não foi possível registrar o recebimento. Confira o valor e tente novamente.');return}
+    const remaining=obBudgetBalance(p,o);
+    view.obxAll=null;save();render();
+    toast(remaining<=0.005?'Orçamento quitado. Recebimento registrado.':'Recebimento parcial registrado. Saldo restante: '+brl(remaining),3500);
   },
   obcollectconf:(b,d,p)=>{
     const o=p&&getO(p,d.o);if(!o||o.status!=='Aprovado')return;
