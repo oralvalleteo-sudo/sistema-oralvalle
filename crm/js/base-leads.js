@@ -13,7 +13,7 @@ const strip=n=>String(n||'').replace(/\n?\[NEXODENT_BASE_LEAD:[^\]]+\]/g,'').tri
 const phone=v=>String(v??'').replace(/\D/g,'');
 const phoneOf=x=>{
  const candidates=[x?.phone,x?.telefone,x?.celular,x?.whatsapp,x?.mobile,x?.contact_phone,x?.phone_number,x?.telephone,meta(x).phone,meta(x).telefone,meta(x).celular,meta(x).whatsapp];
- return String(candidates.find(v=>v!==null&&v!==undefined&&String(v).trim()&&phone(v))||'').trim();
+ const raw=String(candidates.find(v=>v!==null&&v!==undefined&&String(v).trim()&&phone(v))||'').trim(); return (raw.startsWith('+')?'+':'')+phone(raw);
 };
 const phoneFromSheet=norm=>{
  const aliases=new Set(['telefone','telefone1','telefoneprincipal','contato','contato1','celular','celular1','whatsapp','whatsapp1','fone','fone1','phone','phonenumber','mobilenumber','contactphone','numerotelefone','numerocontato']);
@@ -85,13 +85,28 @@ function interestVisual(value){
  if(/médio|medio|talvez|avaliando|pensando/.test(n))return {level:2,tone:'medium',label:v};
  return {level:1,tone:'neutral',label:v};
 }
+function formatLeadPhone(value){
+ const raw=String(value||'').trim(),digits=raw.replace(/\D/g,'');
+ if(!digits)return '—';
+ if(raw.startsWith('+')&&!digits.startsWith('55')){
+  const cc=digits.length>10?digits.slice(0,Math.min(3,digits.length-8)):digits.slice(0,1);
+  const rest=digits.slice(cc.length);
+  if(rest.length===10)return '+'+cc+' ('+rest.slice(0,3)+') '+rest.slice(3,6)+'-'+rest.slice(6);
+  if(rest.length===9)return '+'+cc+' '+rest.slice(0,2)+' '+rest.slice(2,5)+'-'+rest.slice(5);
+  return '+'+cc+' '+rest;
+ }
+ const br=digits.startsWith('55')&&digits.length>=12?digits.slice(2):digits;
+ if(br.length===11)return '('+br.slice(0,2)+') '+br.slice(2,7)+'-'+br.slice(7);
+ if(br.length===10)return '('+br.slice(0,2)+') '+br.slice(2,6)+'-'+br.slice(6);
+ return raw.startsWith('+')?'+'+digits:digits;
+}
 function render(){
  const persistentPanel=$('base-action-panel');
  if(persistentPanel&&actionPanelAnchor&&actionPanelAnchor.parentNode){
   actionPanelAnchor.parentNode.insertBefore(persistentPanel,actionPanelAnchor.nextSibling);
  }
 const annual=selectedYearRows(),stats=model.stats(annual,meta);$('base-total').textContent=stats.total;$('base-answered').textContent=stats.answered;$('base-unanswered').textContent=stats.unanswered;$('base-interested').textContent=stats.interested;renderTabs();
- $('base-rows').innerHTML=visible().map(x=>{const m=meta(x),status=model.statusOf(x),locked=hasOptout(x);return '<tr data-lead-row="'+esc(x.id)+'" class="'+(String(selectedLeadId)===String(x.id)?'base-row-selected':'')+'"><td><strong>'+esc(x.name)+'</strong></td><td><span class="base-phone-cell"><span class="base-phone-icon" aria-hidden="true">☎</span>'+esc(phoneOf(x)||'—')+'</span></td><td>'+esc(x.source||'—')+'</td><td><span class="base-pill base-status-pill base-status-'+statusVisualClass(status)+'"><span class="base-status-dot" aria-hidden="true"></span>'+esc(model.statusLabels[status]||'Novo')+'</span><small>'+esc(m.response||'Atendimento pendente')+'</small>'+((x.next_contact_at||m.nextContactAt)?(String(x.next_contact_at||m.nextContactAt).slice(0,10)<todayLocal()?'<small class="base-return-due">Retorno vencido · '+esc(formatDateOnly(x.next_contact_at||m.nextContactAt))+'</small>':'<small class="base-return-upcoming">Retorno · '+esc(formatDateOnly(x.next_contact_at||m.nextContactAt))+'</small>'):'')+'</td><td>'+(()=>{const iv=interestVisual(m.interest);return '<span class="base-interest-cell"><span class="base-interest-bars base-interest-'+iv.tone+'" aria-label="Nível visual de interesse"><i class="'+(iv.level>=1?'is-active':'')+'"></i><i class="'+(iv.level>=2?'is-active':'')+'"></i><i class="'+(iv.level>=3?'is-active':'')+'"></i></span><span>'+esc(iv.label)+'</span></span>'})()+'</td><td>'+esc(m.observation||'')+'</td><td><div class="base-row-actions"><button type="button" class="base-icon-action" data-edit="'+esc(x.id)+'" aria-label="Editar ações de '+esc(x.name)+'" title="Editar ações">✎</button><button type="button" class="base-icon-action" data-history="'+esc(x.id)+'" aria-label="Ver histórico de '+esc(x.name)+'" title="Ver histórico">◷</button><button type="button" class="base-icon-action" data-more="'+esc(x.id)+'" aria-label="Mais opções para '+esc(x.name)+'" title="Mais opções">⋯</button></div></td></tr>'}).join('')||'<tr><td colspan="7">Nenhum lead encontrado nesta seleção.</td></tr>';renderActionPanel()}
+ $('base-rows').innerHTML=visible().map(x=>{const m=meta(x),status=model.statusOf(x),locked=hasOptout(x);return '<tr data-lead-row="'+esc(x.id)+'" class="'+(String(selectedLeadId)===String(x.id)?'base-row-selected':'')+'"><td><strong>'+esc(x.name)+'</strong></td><td><span class="base-phone-cell"><span class="base-phone-icon" aria-hidden="true">☎</span>'+esc(formatLeadPhone(phoneOf(x)))+'</span></td><td>'+esc(x.source||'—')+'</td><td><span class="base-pill base-status-pill base-status-'+statusVisualClass(status)+'"><span class="base-status-dot" aria-hidden="true"></span>'+esc(model.statusLabels[status]||'Novo')+'</span><small>'+esc(m.response||'Atendimento pendente')+'</small>'+((x.next_contact_at||m.nextContactAt)?(String(x.next_contact_at||m.nextContactAt).slice(0,10)<todayLocal()?'<small class="base-return-due">Retorno vencido · '+esc(formatDateOnly(x.next_contact_at||m.nextContactAt))+'</small>':'<small class="base-return-upcoming">Retorno · '+esc(formatDateOnly(x.next_contact_at||m.nextContactAt))+'</small>'):'')+'</td><td>'+(()=>{const iv=interestVisual(m.interest);return '<span class="base-interest-cell"><span class="base-interest-bars base-interest-'+iv.tone+'" aria-label="Nível visual de interesse"><i class="'+(iv.level>=1?'is-active':'')+'"></i><i class="'+(iv.level>=2?'is-active':'')+'"></i><i class="'+(iv.level>=3?'is-active':'')+'"></i></span><span>'+esc(iv.label)+'</span></span>'})()+'</td><td>'+esc(m.observation||'')+'</td><td><div class="base-row-actions"><button type="button" class="base-icon-action" data-edit="'+esc(x.id)+'" aria-label="Editar ações de '+esc(x.name)+'" title="Editar ações">✎</button><button type="button" class="base-icon-action" data-history="'+esc(x.id)+'" aria-label="Ver histórico de '+esc(x.name)+'" title="Ver histórico">◷</button><button type="button" class="base-icon-action" data-more="'+esc(x.id)+'" aria-label="Mais opções para '+esc(x.name)+'" title="Mais opções">⋯</button></div></td></tr>'}).join('')||'<tr><td colspan="7">Nenhum lead encontrado nesta seleção.</td></tr>';renderActionPanel()}
 function renderActionPanel(){
  const panel=$('base-action-panel');if(!panel)return;
  const x=rows.find(a=>String(a.id)===String(selectedLeadId));
