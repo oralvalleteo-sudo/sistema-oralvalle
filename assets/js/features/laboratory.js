@@ -91,7 +91,7 @@ async function fetchOrdersImpl(force=false,sequence){
   loadedClinic=id||'local';publishOrders();
   // Recupera históricos de laboratório e últimas etapas/altas de prótese e implantes já existentes.
   // A rotina usa chaves estáveis, então abrir/atualizar a tela não duplica lançamentos.
-  try{window.NexoBackfillCareEvolution?.();window.NexoBackfillLabEvolution?.(orders);}catch(backfillError){console.error('Falha ao recuperar evolução histórica:',backfillError);}
+  try{if(window.NexoBackfillCareEvolution)await window.NexoBackfillCareEvolution();if(window.NexoBackfillLabEvolution)await window.NexoBackfillLabEvolution(orders);}catch(backfillError){console.error('Falha ao recuperar evolução histórica:',backfillError);}
  }catch(e){if(sequence!==orderEpoch)return;orders=[];loadedClinic=null;error='Não foi possível carregar os trabalhos: '+(e.message||'erro de conexão');}
  finally{if(sequence===orderEpoch){loading=false;renderLab();}}
 }
@@ -467,7 +467,7 @@ async function execute(action,id,button){
    const label=String(o.work_description||'Trabalho laboratorial');
    const detail=action==='complete'?'Trabalho entregue ao paciente':`Etapa atualizada: ${oldStage} → ${newStage}`;
    if(typeof window.NexoRecordPatientEvolution==='function'){
-    window.NexoRecordPatientEvolution(o.patient_id,{data:eventDate,sourceType:'laboratorio',sourceId:o.id,
+    await window.NexoRecordPatientEvolution(o.patient_id,{data:eventDate,sourceType:'laboratorio',sourceId:o.id,
      sourceEventKey:['laboratorio',o.id,oldStage,newStage,action].join(':'),
      txt:'[Laboratório] '+label+' — '+detail+(delivered?' | Situação: Entregue':' | Situação: '+String(o.status||'Em andamento'))});
    }else{throw new Error('Integração com a evolução do paciente não foi carregada. Atualize os arquivos do sistema.');}

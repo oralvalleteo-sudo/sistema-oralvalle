@@ -1,14 +1,27 @@
 /* ===== ações ===== */
 /* Registro centralizado de procedimentos na evolução do paciente.
    sourceEventKey torna cada transição idempotente: repetir uma ação não duplica o histórico. */
-window.NexoRecordPatientEvolution = function(patientId, entry) {
+window.NexoEnsurePatientEvolutionLoaded = async function(patientId) {
   const patient=(db.p||[]).find(item=>String(item.id)===String(patientId));
   if(!patient) throw new Error('Paciente não encontrado para registrar a evolução.');
+  const clinic=window.OralCloud?.clinicId||null;
+  if(window.OralCloud?.enabled&&window.OralCloudData?.loadPatient&&
+     !window.OralCloudData.patientLoaded(patient.id)){
+    const details=await window.OralCloudData.loadPatient(patient.id);
+    if(clinic!==(window.OralCloud?.clinicId||null)) throw new Error('A clínica mudou durante o carregamento. Abra o paciente novamente.');
+    if(!details) throw new Error('Não foi possível carregar o histórico clínico do paciente.');
+    Object.assign(patient,details);
+  }
+  patient.evol=Array.isArray(patient.evol)?patient.evol:[];
+  return patient;
+};
+
+window.NexoRecordPatientEvolution = async function(patientId, entry) {
+  const patient=await window.NexoEnsurePatientEvolutionLoaded(patientId);
   const data=String(entry?.data||tdy()).slice(0,10);
   const sourceType=String(entry?.sourceType||'');
   const sourceId=String(entry?.sourceId||'');
   const sourceEventKey=String(entry?.sourceEventKey||'');
-  patient.evol=Array.isArray(patient.evol)?patient.evol:[];
   if(sourceEventKey&&patient.evol.some(item=>item.sourceEventKey===sourceEventKey))return false;
   patient.evol.push({id:uid(),data,n:'',txt:String(entry?.txt||'Procedimento registrado.'),
     sourceType,sourceId,sourceEventKey,auto:true});
@@ -18,10 +31,11 @@ window.NexoRecordPatientEvolution = function(patientId, entry) {
 
 /* Recupera no prontuário os registros antigos que ainda possuem data/origem nos dados do paciente.
    A rotina é idempotente e não inventa etapas antigas que o sistema não armazenou. */
-window.NexoBackfillCareEvolution = function() {
+window.NexoBackfillCareEvolution = async function() {
   let changed=false;
-  for(const patient of (db.p||[])){
-    patient.evol=Array.isArray(patient.evol)?patient.evol:[];
+  for(const summary of (db.p||[])){
+    if(!(summary.protUltimaData||summary.implUltimaData||summary.protAltaEm||summary.implAltaEm))continue;
+    const patient=await window.NexoEnsurePatientEvolutionLoaded(summary.id);
     const known=new Set(patient.evol.map(item=>String(item.sourceEventKey||'')).filter(Boolean));
     const add=(kind,date,label,detail)=>{
       if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||'')))return;
@@ -41,32 +55,40 @@ window.NexoBackfillCareEvolution = function() {
   return changed;
 };
 
-window.NexoBackfillLabEvolution = function(labOrders) {
+window.NexoBackfillLabEvolution = async function(labOrders) {
   let changed=false;
+  const grouped=new Map();
   for(const order of (Array.isArray(labOrders)?labOrders:[])){
-    const patient=(db.p||[]).find(item=>String(item.id)===String(order.patient_id));
-    if(!patient)continue;
-    patient.evol=Array.isArray(patient.evol)?patient.evol:[];
-    const known=new Set(patient.evol.map(item=>String(item.sourceEventKey||'')).filter(Boolean));
-    const add=(date,key,text)=>{
-      const normalized=String(date||'').slice(0,10);
-      if(!/^\d{4}-\d{2}-\d{2}$/.test(normalized)||known.has(key))return;
-      patient.evol.push({id:uid(),data:normalized,n:'',txt:'[Laboratório] '+String(order.work_description||'Trabalho laboratorial')+' — '+text,
-        sourceType:'laboratorio',sourceId:String(order.id),sourceEventKey:key,auto:true,backfilled:true});
-      known.add(key);changed=true;
-    };
-    const history=Array.isArray(order.history)?order.history:[];
-    history.forEach((event,index)=>{
-      const at=String(event?.at||'');
-      const date=(at.match(/^\d{4}-\d{2}-\d{2}/)||[])[0]||'';
-      const text=String(event?.text||'').trim();
-      if(!text)return;
-      add(date,'backfill:laboratorio:'+order.id+':history:'+index+':'+at+':'+text.slice(0,80),text);
-    });
     const delivered=String(order.status||'')==='Entregue'||String(order.stage||'')==='Entregue ao paciente';
-    if(delivered){
-      const date=String(order.received_at||order.updated_at||order.created_at||'').slice(0,10);
-      add(date,'backfill:laboratorio:'+order.id+':entrega:'+date,'Trabalho entregue ao paciente'+(order.teeth?' | Dentes/região: '+order.teeth:''));
+    if(!delivered&&!(Array.isArray(order.history)&&order.history.length))continue;
+    const key=String(order.patient_id);
+    if(!grouped.has(key))grouped.set(key,[]);
+    grouped.get(key).push(order);
+  }
+  for(const [patientId,patientOrders] of grouped){
+    const patient=await window.NexoEnsurePatientEvolutionLoaded(patientId);
+    for(const order of patientOrders){
+      const known=new Set(patient.evol.map(item=>String(item.sourceEventKey||'')).filter(Boolean));
+      const add=(date,key,text)=>{
+        const normalized=String(date||'').slice(0,10);
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(normalized)||known.has(key))return;
+        patient.evol.push({id:uid(),data:normalized,n:'',txt:'[Laboratório] '+String(order.work_description||'Trabalho laboratorial')+' — '+text,
+          sourceType:'laboratorio',sourceId:String(order.id),sourceEventKey:key,auto:true,backfilled:true});
+        known.add(key);changed=true;
+      };
+      const history=Array.isArray(order.history)?order.history:[];
+      history.forEach((event,index)=>{
+        const at=String(event?.at||'');
+        const date=(at.match(/^\d{4}-\d{2}-\d{2}/)||[])[0]||'';
+        const text=String(event?.text||'').trim();
+        if(!text)return;
+        add(date,'backfill:laboratorio:'+order.id+':history:'+index+':'+at+':'+text.slice(0,80),text);
+      });
+      const delivered=String(order.status||'')==='Entregue'||String(order.stage||'')==='Entregue ao paciente';
+      if(delivered){
+        const date=String(order.received_at||order.updated_at||order.created_at||'').slice(0,10);
+        add(date,'backfill:laboratorio:'+order.id+':entrega:'+date,'Trabalho entregue ao paciente'+(order.teeth?' | Dentes/região: '+order.teeth:''));
+      }
     }
   }
   if(changed)save();
@@ -346,9 +368,10 @@ const A={
   orthonav:()=>{view.h='ortho';view.id=null;render();topo()},
   implnav:()=>{view.h='impl';view.id=null;render();topo()},
   protnav:()=>{view.h='prot';view.id=null;render();topo()},
-  carebaixa:(b,d)=>{
-    const p=db.p.find(x=>String(x.id)===String(d.id)),kind=d.kind;if(!p||!['ortho','impl','prot'].includes(kind))return;
+  carebaixa:async (b,d)=>{
+    let p=db.p.find(x=>String(x.id)===String(d.id)),kind=d.kind;if(!p||!['ortho','impl','prot'].includes(kind))return;
     if(kind==='ortho')return ovOrthoMaintenance(b,p);
+    try{p=await window.NexoEnsurePatientEvolutionLoaded(p.id)}catch(error){toast('Não foi possível carregar o prontuário: '+error.message,5000);return}
     if(!(kind==='impl'?p.implAtivo:p.protAtivo))return;
     const today=tdy(),stages=kind==='impl'?IMPL_ETAPAS:PROT_ETAPAS,key=kind==='impl'?'implEtapa':'protEtapa';
     const current=p[key]||stages[0];
@@ -356,18 +379,19 @@ const A={
     if(detail===null)return;if(!detail.trim()){toast('Informe o procedimento realizado');return}
     const next=stages[Math.min(stages.indexOf(current)+1,stages.length-1)];
     if(!confirm('Registrar a etapa "'+current+'" e avançar para "'+next+'"?'))return;
-    window.NexoRecordPatientEvolution(p.id,{data:today,sourceType:kind==='impl'?'implantodontia':'protese',sourceId:p.id,
+    try{await window.NexoRecordPatientEvolution(p.id,{data:today,sourceType:kind==='impl'?'implantodontia':'protese',sourceId:p.id,
       sourceEventKey:[kind,p.id,today,'etapa',current,'para',next].join(':'),
-      txt:'['+(kind==='impl'?'Implantodontia':'Prótese')+'] '+detail.trim()+(kind==='prot'&&p.protCor?' | Cor: '+p.protCor:'')+' | Etapa: '+current+' → '+next});
+      txt:'['+(kind==='impl'?'Implantodontia':'Prótese')+'] '+detail.trim()+(kind==='prot'&&p.protCor?' | Cor: '+p.protCor:'')+' | Etapa: '+current+' → '+next});}catch(error){toast('Não foi possível registrar na evolução: '+error.message,5000);return}
     p[key]=next;p[kind==='impl'?'implUltimaData':'protUltimaData']=today;
     save();view.id=p.id;view.tab='odo';render();topo();toast('Baixa registrada na evolução. Paciente permanece em acompanhamento.');
   },
-  carealta:(b,d)=>{const p=db.p.find(x=>String(x.id)===String(d.id)),kind=d.kind;if(!p||!['ortho','impl','prot'].includes(kind))return;
+  carealta:async (b,d)=>{let p=db.p.find(x=>String(x.id)===String(d.id)),kind=d.kind;if(!p||!['ortho','impl','prot'].includes(kind))return;
+    try{p=await window.NexoEnsurePatientEvolutionLoaded(p.id)}catch(error){toast('Não foi possível carregar o prontuário: '+error.message,5000);return}
     if(!confirm('Confirmar '+(kind==='ortho'?'alta ortodôntica':'conclusão do tratamento')+' de '+p.nome+'? O paciente sairá desta lista.'))return;
     const label=kind==='ortho'?'Ortodontia':kind==='impl'?'Implantodontia':'Prótese';
     const today=tdy();
-    window.NexoRecordPatientEvolution(p.id,{data:today,sourceType:kind==='impl'?'implantodontia':kind==='prot'?'protese':'ortodontia',sourceId:p.id,
-      sourceEventKey:[kind,p.id,today,'alta'].join(':'),txt:'['+label+'] Tratamento finalizado / alta registrada.'});
+    try{await window.NexoRecordPatientEvolution(p.id,{data:today,sourceType:kind==='impl'?'implantodontia':kind==='prot'?'protese':'ortodontia',sourceId:p.id,
+      sourceEventKey:[kind,p.id,today,'alta'].join(':'),txt:'['+label+'] Tratamento finalizado / alta registrada.'});}catch(error){toast('Não foi possível registrar na evolução: '+error.message,5000);return}
     if(kind==='ortho')p.orthoMensal=false;else if(kind==='impl'){p.implAtivo=false;p.implEtapa='Tratamento concluído';p.implAltaEm=today}else{p.protAtivo=false;p.protEtapa='Tratamento concluído';p.protAltaEm=today}
     save();render();toast('Alta registrada no prontuário');
   },
