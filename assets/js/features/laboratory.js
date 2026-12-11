@@ -282,6 +282,39 @@ window.nexoLabHtml=function(){
  <div class="nxlab-filters"><label>Filtrar por<select id="nxlab-filter"><option value="ativos" ${filter==='ativos'?'selected':''}>Em aberto</option><option value="observacao" ${filter==='observacao'?'selected':''}>Em observação</option><option value="atrasados" ${filter==='atrasados'?'selected':''}>Atrasados</option><option value="proximos" ${filter==='proximos'?'selected':''}>Próximos 7 dias</option><option value="sem-prazo" ${filter==='sem-prazo'?'selected':''}>Sem prazo definido</option><option value="todos" ${filter==='todos'?'selected':''}>Todos</option></select></label><label>Local<select id="nxlab-execution-filter"><option value="all"${executionFilter==='all'?' selected':''}>Todos os locais</option><option value="laboratory"${executionFilter==='laboratory'?' selected':''}>Laboratório externo</option><option value="clinic"${executionFilter==='clinic'?' selected':''}>Na clínica</option></select></label><label>Buscar<input id="nxlab-search" type="search" placeholder="Buscar paciente, laboratório ou trabalho" value="${safe(search)}"></label></div>
  ${careQueue()}<div>${items.length?'<div class="ov-work-columns" aria-hidden="true"><span>Paciente e trabalho</span><span>Etapa atual</span></div>'+items.map(card).join(''):'<div class="card nxlab-empty">Nenhum trabalho encontrado.</div>'}</div></div>`;
 };
+async function loadPatientForLabDelivery(order){
+ if(!order?.id||!order?.patient_id)throw Error('Não foi possível identificar o paciente e o trabalho entregue.');
+ if(typeof pmTabLvl==='function'&&pmTabLvl('odo')<2)
+  throw Error('Seu usuário não tem permissão para editar a aba Evolução do paciente. Solicite acesso de edição em Pacientes > Evolução.');
+ const activeClinic=clinic();
+ const patient=(db.p||[]).find(p=>String(p.id)===String(order.patient_id));
+ if(!patient)throw Error('Paciente não encontrado na clínica ativa.');
+ if(cloud()&&window.OralCloudData?.loadPatient&&!OralCloudData.patientLoaded(patient.id)){
+  const details=await OralCloudData.loadPatient(patient.id);
+  if(!details)throw Error('Não foi possível carregar o prontuário completo do paciente.');
+  Object.assign(patient,details);
+  OralCloudData.prepareDefaults(db);
+ }
+ if(clinic()!==activeClinic)throw Error('A clínica ativa mudou durante o registro da entrega.');
+ return patient;
+}
+// Registra a entrega do trabalho também no prontuário clínico do paciente.
+// labOrderId torna a operação idempotente: repetir a ação não duplica a evolução.
+async function recordPatientLabDelivery(order, deliveryDate){
+ const patient=await loadPatientForLabDelivery(order);
+ patient.evol=Array.isArray(patient.evol)?patient.evol:[];
+ const existing=patient.evol.find(entry=>String(entry.labOrderId||'')===String(order.id));
+ if(existing)return false;
+ const dateValue=date(deliveryDate)||isoToday();
+ const description='[Laboratório] Trabalho entregue ao paciente: '+String(order.work_description||'Trabalho laboratorial')+
+  (order.teeth?' · Dente(s)/região: '+String(order.teeth):'')+
+  (order.laboratory?' · Laboratório: '+String(order.laboratory):'')+'.';
+ patient.evol.push({id:crypto.randomUUID(),data:dateValue,n:String(order.teeth||''),txt:description,
+  labOrderId:String(order.id),entry_origin:'laboratory_delivery'});
+ save();
+ return true;
+}
+
 async function persist(o,additional=[]){
  const records=[o,...additional].map(({_new,...record})=>record);
  if(cloud()){
@@ -445,16 +478,21 @@ async function execute(action,id,button){
  }else return;
  busy=true;
  try{
+  const isPatientDelivery=action==='complete'||action==='advance-save'&&o.status==='Entregue'&&old.status!=='Entregue';
+  if(isPatientDelivery)await loadPatientForLabDelivery(old);
   if(retroPayment){
    await OralCloud.request('/rest/v1/rpc/nexodent_complete_lab_with_payment',{method:'POST',body:retroPayment});
    if(clinic()!==retroPayment.p_clinic)return;
    await fetchOrders(true);
    if(clinic()!==retroPayment.p_clinic)return;
+   await recordPatientLabDelivery(old,retroPayment.p_reference);
    window.dispatchEvent(new CustomEvent('nexodent:lab-payments-updated',{detail:{source:'historical-completion'}}));
-   if(typeof toast==='function')toast('Baixa retroativa e pagamento registrados.');
+   if(typeof toast==='function')toast('Baixa retroativa, entrega na evolução e pagamento registrados.');
    return;
   }
   await persist(o,additional);
+  if((action==='complete'||action==='advance-save'&&o.status==='Entregue')&&old.status!=='Entregue')
+   await recordPatientLabDelivery(o,action==='complete'?$id('nxlab-completion-'+id)?.value:isoToday());
   if(action==='save'&&!cloud())for(const record of [o,...additional])saveLink(record.id,pendingLink.tid,pendingLink.cost);
   publishOrders();
   if(action==='save'){editing=null;careDraft=null;}
