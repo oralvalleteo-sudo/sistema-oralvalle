@@ -1,4 +1,78 @@
 /* ===== ações ===== */
+/* Registro centralizado de procedimentos na evolução do paciente.
+   sourceEventKey torna cada transição idempotente: repetir uma ação não duplica o histórico. */
+window.NexoRecordPatientEvolution = function(patientId, entry) {
+  const patient=(db.p||[]).find(item=>String(item.id)===String(patientId));
+  if(!patient) throw new Error('Paciente não encontrado para registrar a evolução.');
+  const data=String(entry?.data||tdy()).slice(0,10);
+  const sourceType=String(entry?.sourceType||'');
+  const sourceId=String(entry?.sourceId||'');
+  const sourceEventKey=String(entry?.sourceEventKey||'');
+  patient.evol=Array.isArray(patient.evol)?patient.evol:[];
+  if(sourceEventKey&&patient.evol.some(item=>item.sourceEventKey===sourceEventKey))return false;
+  patient.evol.push({id:uid(),data,n:'',txt:String(entry?.txt||'Procedimento registrado.'),
+    sourceType,sourceId,sourceEventKey,auto:true});
+  save();
+  return true;
+};
+
+/* Recupera no prontuário os registros antigos que ainda possuem data/origem nos dados do paciente.
+   A rotina é idempotente e não inventa etapas antigas que o sistema não armazenou. */
+window.NexoBackfillCareEvolution = function() {
+  let changed=false;
+  for(const patient of (db.p||[])){
+    patient.evol=Array.isArray(patient.evol)?patient.evol:[];
+    const known=new Set(patient.evol.map(item=>String(item.sourceEventKey||'')).filter(Boolean));
+    const add=(kind,date,label,detail)=>{
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||'')))return;
+      const key=['backfill',kind,patient.id,date,label].join(':');
+      if(known.has(key))return;
+      patient.evol.push({id:uid(),data:date,n:'',txt:'['+label+'] '+detail,sourceType:kind,sourceId:String(patient.id),sourceEventKey:key,auto:true,backfilled:true});
+      known.add(key);changed=true;
+    };
+    if(patient.protUltimaData && patient.protEtapa && patient.protEtapa!=='Tratamento concluído')
+      add('protese',patient.protUltimaData,'Prótese','Última etapa registrada: '+String(patient.protEtapa)+(patient.protCor?' | Cor: '+String(patient.protCor):''));
+    if(patient.implUltimaData && patient.implEtapa && patient.implEtapa!=='Tratamento concluído')
+      add('implantodontia',patient.implUltimaData,'Implantodontia','Última etapa registrada: '+String(patient.implEtapa));
+    if(patient.protAltaEm) add('protese',patient.protAltaEm,'Prótese','Tratamento finalizado / alta registrada.');
+    if(patient.implAltaEm) add('implantodontia',patient.implAltaEm,'Implantodontia','Tratamento finalizado / alta registrada.');
+  }
+  if(changed)save();
+  return changed;
+};
+
+window.NexoBackfillLabEvolution = function(labOrders) {
+  let changed=false;
+  for(const order of (Array.isArray(labOrders)?labOrders:[])){
+    const patient=(db.p||[]).find(item=>String(item.id)===String(order.patient_id));
+    if(!patient)continue;
+    patient.evol=Array.isArray(patient.evol)?patient.evol:[];
+    const known=new Set(patient.evol.map(item=>String(item.sourceEventKey||'')).filter(Boolean));
+    const add=(date,key,text)=>{
+      const normalized=String(date||'').slice(0,10);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(normalized)||known.has(key))return;
+      patient.evol.push({id:uid(),data:normalized,n:'',txt:'[Laboratório] '+String(order.work_description||'Trabalho laboratorial')+' — '+text,
+        sourceType:'laboratorio',sourceId:String(order.id),sourceEventKey:key,auto:true,backfilled:true});
+      known.add(key);changed=true;
+    };
+    const history=Array.isArray(order.history)?order.history:[];
+    history.forEach((event,index)=>{
+      const at=String(event?.at||'');
+      const date=(at.match(/^\d{4}-\d{2}-\d{2}/)||[])[0]||'';
+      const text=String(event?.text||'').trim();
+      if(!text)return;
+      add(date,'backfill:laboratorio:'+order.id+':history:'+index+':'+at+':'+text.slice(0,80),text);
+    });
+    const delivered=String(order.status||'')==='Entregue'||String(order.stage||'')==='Entregue ao paciente';
+    if(delivered){
+      const date=String(order.received_at||order.updated_at||order.created_at||'').slice(0,10);
+      add(date,'backfill:laboratorio:'+order.id+':entrega:'+date,'Trabalho entregue ao paciente'+(order.teeth?' | Dentes/região: '+order.teeth:''));
+    }
+  }
+  if(changed)save();
+  return changed;
+};
+
 /* Janelas próprias da agenda, compatíveis com celular e desktop. */
 function ovAgDialog(title, content, onSubmit) {
   document.querySelector('.ov-ag-modal-backdrop')?.remove();
@@ -282,15 +356,19 @@ const A={
     if(detail===null)return;if(!detail.trim()){toast('Informe o procedimento realizado');return}
     const next=stages[Math.min(stages.indexOf(current)+1,stages.length-1)];
     if(!confirm('Registrar a etapa "'+current+'" e avançar para "'+next+'"?'))return;
-    (p.evol=p.evol||[]).push({id:uid(),data:today,n:'',txt:'['+(kind==='impl'?'Implantodontia':'Prótese')+'] '+detail.trim()+(kind==='prot'&&p.protCor?' | Cor: '+p.protCor:'')});
+    window.NexoRecordPatientEvolution(p.id,{data:today,sourceType:kind==='impl'?'implantodontia':'protese',sourceId:p.id,
+      sourceEventKey:[kind,p.id,today,'etapa',current,'para',next].join(':'),
+      txt:'['+(kind==='impl'?'Implantodontia':'Prótese')+'] '+detail.trim()+(kind==='prot'&&p.protCor?' | Cor: '+p.protCor:'')+' | Etapa: '+current+' → '+next});
     p[key]=next;p[kind==='impl'?'implUltimaData':'protUltimaData']=today;
     save();view.id=p.id;view.tab='odo';render();topo();toast('Baixa registrada na evolução. Paciente permanece em acompanhamento.');
   },
   carealta:(b,d)=>{const p=db.p.find(x=>String(x.id)===String(d.id)),kind=d.kind;if(!p||!['ortho','impl','prot'].includes(kind))return;
     if(!confirm('Confirmar '+(kind==='ortho'?'alta ortodôntica':'conclusão do tratamento')+' de '+p.nome+'? O paciente sairá desta lista.'))return;
     const label=kind==='ortho'?'Ortodontia':kind==='impl'?'Implantodontia':'Prótese';
-    (p.evol=p.evol||[]).push({id:uid(),data:tdy(),n:'',txt:'['+label+'] Tratamento finalizado / alta registrada.'});
-    if(kind==='ortho')p.orthoMensal=false;else if(kind==='impl'){p.implAtivo=false;p.implEtapa='Tratamento concluído';p.implAltaEm=tdy()}else{p.protAtivo=false;p.protEtapa='Tratamento concluído';p.protAltaEm=tdy()}
+    const today=tdy();
+    window.NexoRecordPatientEvolution(p.id,{data:today,sourceType:kind==='impl'?'implantodontia':kind==='prot'?'protese':'ortodontia',sourceId:p.id,
+      sourceEventKey:[kind,p.id,today,'alta'].join(':'),txt:'['+label+'] Tratamento finalizado / alta registrada.'});
+    if(kind==='ortho')p.orthoMensal=false;else if(kind==='impl'){p.implAtivo=false;p.implEtapa='Tratamento concluído';p.implAltaEm=today}else{p.protAtivo=false;p.protEtapa='Tratamento concluído';p.protAltaEm=today}
     save();render();toast('Alta registrada no prontuário');
   },
   nav:(b,d)=>{view.obx=null;view.obxAll=null;view.h=d.t;view.id=null;view.trForm=false;view.trDraft=null;view.link=null;view.novoPac=false;delArm=null;view.prOpen=null;if(d.t==='pf'){view.pfPid='';view.pfNew=false}if(d.t!=='cm')view.cmDent='';render();topo()},
