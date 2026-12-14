@@ -514,17 +514,30 @@ function obLaunch(p,it,vv,rc,forma,data,rep,taxaPct){
   it.paymentSaleId=v.id;
   db.vd.push(v);return v;
 }
+function obBudgetTreatmentSaleIds(p,o){
+  return (p.trat||[]).filter(treatment=>{
+    if(!treatment.vid)return false;
+    const itemMatch=(o.itens||[]).some(item=>
+      (treatment.oiid&&String(item.id)===String(treatment.oiid))||
+      (item.tid&&String(item.tid)===String(treatment.id))
+    );
+    return String(treatment.oid||'')===String(o.id)||itemMatch;
+  }).map(treatment=>String(treatment.vid));
+}
 function obUndoHtml(o){
-  const ids=new Set([...(o.itens||[]).map(it=>it.vid||it.paymentSaleId).filter(Boolean).map(String),...(o.recebimentoSaleId?[String(o.recebimentoSaleId)]:[])]);
+  const p=db.p.find(patient=>(patient.orcs||[]).some(budget=>String(budget.id)===String(o.id)));
+  const ids=new Set([...(o.itens||[]).flatMap(it=>[it.vid,it.paymentSaleId]).filter(Boolean).map(String),...(p?obBudgetTreatmentSaleIds(p,o):[]),...(o.recebimentoSaleId?[String(o.recebimentoSaleId)]:[])]);
   const historico=(o.baixasDesfeitas||[]).map(h=>`<div class="note">${esc(new Date(h.data).toLocaleString('pt-BR'))} · ${esc(h.usuario||'Usuário')} · ${h.vendas.length} lançamento(s) · ${brl(h.recebido)} em recebimentos removidos</div>`).join('');
   return (ids.size?`<div class="ob-all"><button type="button" class="danger sm" data-act="obundoall" data-o="${esc(o.id)}">Desfazer lançamentos financeiros (${ids.size})</button><p class="note">Remove os recebimentos financeiros vinculados a este orçamento para correção. O histórico clínico é preservado.</p></div>`:'')+(historico?`<details style="margin:10px 0"><summary>Histórico de baixas desfeitas</summary>${historico}</details>`:'');
 }
 function obLinkedSales(p,o){
   const ids=new Set([
     ...(o.itens||[]).flatMap(it=>[it.paymentSaleId,it.vid]).filter(Boolean).map(String),
+    ...obBudgetTreatmentSaleIds(p,o),
     ...(o.recebimentoSaleId?[String(o.recebimentoSaleId)]:[])
   ]);
-  return db.vd.filter(v=>String(v.pid)===String(p.id)&&ids.has(String(v.id)));
+  return db.vd.filter(v=>String(v.pid)===String(p.id)&&
+    (ids.has(String(v.id))||String(v.budgetId||'')===String(o.id)));
 }
 function obBudgetLegacyReceipts(p,o){
   return obLinkedSales(p,o).filter(v=>!v.budgetReceiptOnly).flatMap(v=>(v.pg||[]).map(receipt=>({

@@ -1,4 +1,31 @@
 /* ===== aba Pagamentos do paciente (baixa integral, parcial ou parcelada, com data) ===== */
+/* IDs financeiros que pertencem a um orçamento, inclusive vendas ligadas
+   por tratamentos antigos (trat[].oid/oiid/vid). */
+function pgTreatmentBelongsToBudget(p,o,treatment){
+  const itemMatch=(o.itens||[]).some(item=>
+    (treatment.oiid&&String(item.id)===String(treatment.oiid))||
+    (item.tid&&String(item.tid)===String(treatment.id))
+  );
+  return String(treatment.oid||'')===String(o.id)||itemMatch;
+}
+function pgBudgetSaleIds(p,budgets=(p.orcs||[])){
+  const ids=new Set();
+  for(const budget of budgets){
+    for(const item of budget.itens||[]){
+      for(const id of [item.paymentSaleId,item.vid])if(id)ids.add(String(id));
+    }
+    if(budget.recebimentoSaleId)ids.add(String(budget.recebimentoSaleId));
+    for(const treatment of p.trat||[]){
+      if(treatment.vid&&pgTreatmentBelongsToBudget(p,budget,treatment))ids.add(String(treatment.vid));
+    }
+  }
+  salesForAccounting().forEach(sale=>{
+    if(String(sale.pid)===String(p.id)&&budgets.some(budget=>
+      String(budget.id)===String(sale.budgetId)||String(budget.recebimentoSaleId||'')===String(sale.id)
+    ))ids.add(String(sale.id));
+  });
+  return ids;
+}
 const pgSt=v=>{const sd=saldoV(v),rc=recebido(v);return sd<=0?['Pago','stt-ok']:rc>0?['Parcial','']:['A receber','stt-wr']};
 const pgPlano=v=>(Array.isArray(v.plano)?v.plano:[]).slice().sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));
 const pgParPg=(v,par)=>par.pgid?v.pg.find(x=>x.id===par.pgid):null;
@@ -31,16 +58,11 @@ function pgCard(v,i){
   ${pgPlanoHtml(v)}${form}</div>`;
 }
 function tabPag(p){
-  const budgets=(p.orcs||[]).filter(o=>o.status==='Aprovado'||(o.recebimentos||[]).length||(o.itens||[]).some(it=>it.paymentSaleId||it.vid));
-  const budgetIds=new Set(budgets.map(o=>String(o.id)));
-  const budgetSaleIds=new Set(budgets.flatMap(o=>[
-    ...(o.itens||[]).flatMap(it=>[it.paymentSaleId,it.vid]).filter(Boolean).map(String),
-    ...(o.recebimentoSaleId?[String(o.recebimentoSaleId)]:[])
-  ]));
-  salesForAccounting().forEach(v=>{
-    if(v.budgetReceiptOnly&&String(v.pid)===String(p.id)&&budgetIds.has(String(v.budgetId)))budgetSaleIds.add(String(v.id));
-  });
-  const vs=salesForAccounting().filter(v=>v.pid===p.id&&!budgetSaleIds.has(String(v.id))).sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+  const budgets=(p.orcs||[]).filter(o=>o.status==='Aprovado'||(o.recebimentos||[]).length||
+    (o.itens||[]).some(it=>it.paymentSaleId||it.vid)||
+    (p.trat||[]).some(treatment=>treatment.vid&&pgTreatmentBelongsToBudget(p,o,treatment)));
+  const budgetSaleIds=pgBudgetSaleIds(p,budgets);
+  const vs=salesForAccounting().filter(v=>String(v.pid)===String(p.id)&&!budgetSaleIds.has(String(v.id))).sort((a,b)=>String(b.data).localeCompare(String(a.data)));
   const independentTotal=vs.reduce((sum,v)=>sum+num(v.valor),0);
   const independentReceived=vs.reduce((sum,v)=>sum+recebido(v),0);
   const independentDue=vs.reduce((sum,v)=>sum+saldoV(v),0);
@@ -69,7 +91,7 @@ function tabPag(p){
 Object.assign(A,{
   pgrcv:(b,d,p)=>{
     const v=db.vd.find(x=>x.id===d.id);if(!v)return;
-    const budgetLinked=(p?.orcs||[]).some(o=>(o.itens||[]).some(it=>String(it.paymentSaleId||it.vid||'')===String(v.id)));
+    const budgetLinked=p&&pgBudgetSaleIds(p,p.orcs||[]).has(String(v.id));
     if(budgetLinked){toast('Este atendimento pertence a um orçamento. Registre o recebimento no orçamento correspondente.');return}
     const q=a=>document.querySelector(`[${a}="${d.id}"]`),val=num(q('data-pgv').value),data=q('data-pgd').value||tdy(),forma=q('data-pgf').value;
     if(!(val>0)){toast('Informe o valor recebido');return}
@@ -78,8 +100,8 @@ Object.assign(A,{
   pgall:(b,d,p)=>{
     let val=num($('pgGV').value);const data=$('pgGD').value||tdy(),forma=$('pgGF').value;
     if(!(val>0)){toast('Informe o valor recebido');return}
-    const budgetSaleIds=new Set((p.orcs||[]).flatMap(o=>(o.itens||[]).map(it=>it.paymentSaleId||it.vid).filter(Boolean).map(String)));
-    const vs=salesForAccounting().filter(v=>v.pid===p.id&&!budgetSaleIds.has(String(v.id))&&saldoV(v)>0).sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+    const budgetSaleIds=pgBudgetSaleIds(p,p.orcs||[]);
+    const vs=salesForAccounting().filter(v=>String(v.pid)===String(p.id)&&!budgetSaleIds.has(String(v.id))&&saldoV(v)>0).sort((a,b)=>String(a.data).localeCompare(String(b.data)));
     const max=vs.reduce((s,v)=>s+saldoV(v),0);
     if(val>max+0.005){toast('Valor maior que o total a receber ('+brl(max)+')',3000);return}
     vs.forEach(v=>{if(val<=0.004)return;const u=Math.min(val,saldoV(v));v.pg.push(ovFeeMake(u,forma,data));val=r2(val-u)});

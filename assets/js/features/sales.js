@@ -20,11 +20,23 @@ function ovBudgetLookup(data=db){
       for(const item of budget.itens||[]){
         for(const id of [item.paymentSaleId,item.vid])if(id)lookup.set(key(id),{patient,budget});
       }
+      // Tratamentos podem guardar a venda em trat[].vid, mesmo quando o item
+      // antigo do orçamento não tem paymentSaleId/vid. Isso continua sendo
+      // financeiro do orçamento, nunca um atendimento avulso.
+      for(const treatment of patient.trat||[]){
+        if(!treatment.vid)continue;
+        const itemMatch=(budget.itens||[]).some(item=>
+          (treatment.oiid&&String(item.id)===String(treatment.oiid))||
+          (item.tid&&String(item.tid)===String(treatment.id))
+        );
+        if(String(treatment.oid||'')===String(budget.id)||itemMatch)
+          lookup.set(key(treatment.vid),{patient,budget});
+      }
       if(budget.recebimentoSaleId)lookup.set(key(budget.recebimentoSaleId),{patient,budget});
     }
   }
   for(const sale of data.vd||[]){
-    if(!sale.budgetReceiptOnly||!sale.budgetId)continue;
+    if(!sale.budgetId)continue;
     const patient=(data.p||[]).find(item=>String(item.id)===String(sale.pid));
     const budget=patient&&(patient.orcs||[]).find(item=>!item.archivedAt&&String(item.id)===String(sale.budgetId));
     if(patient&&budget)lookup.set(JSON.stringify([String(patient.id),String(sale.id)]),{patient,budget});
@@ -50,7 +62,16 @@ function ovBudgetReferenceDate(budget,linkedSales=[]){
 }
 function ovBudgetReceiptRecords(patient,budget,allSales){
   const ids=new Set((budget.itens||[]).flatMap(item=>[item.paymentSaleId,item.vid]).filter(Boolean).map(String));
-  const linkedSales=allSales.filter(sale=>String(sale.pid)===String(patient.id)&&ids.has(String(sale.id))&&!sale.budgetReceiptOnly);
+  (patient.trat||[]).forEach(treatment=>{
+    if(!treatment.vid)return;
+    const itemMatch=(budget.itens||[]).some(item=>
+      (treatment.oiid&&String(item.id)===String(treatment.oiid))||
+      (item.tid&&String(item.tid)===String(treatment.id))
+    );
+    if(String(treatment.oid||'')===String(budget.id)||itemMatch)ids.add(String(treatment.vid));
+  });
+  const linkedSales=allSales.filter(sale=>String(sale.pid)===String(patient.id)&&!sale.budgetReceiptOnly&&
+    (ids.has(String(sale.id))||String(sale.budgetId||'')===String(budget.id)));
   const receiptSales=allSales.filter(sale=>sale.budgetReceiptOnly&&String(sale.pid)===String(patient.id)&&
     (String(sale.id)===String(budget.recebimentoSaleId||'')||String(sale.budgetId)===String(budget.id)));
   const records=[
