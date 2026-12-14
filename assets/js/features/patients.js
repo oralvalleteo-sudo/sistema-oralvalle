@@ -536,8 +536,13 @@ function obLinkedSales(p,o){
     ...obBudgetTreatmentSaleIds(p,o),
     ...(o.recebimentoSaleId?[String(o.recebimentoSaleId)]:[])
   ]);
-  return db.vd.filter(v=>String(v.pid)===String(p.id)&&
-    (ids.has(String(v.id))||String(v.budgetId||'')===String(o.id)));
+  const lookup=typeof ovBudgetLookup==='function'?ovBudgetLookup():null;
+  return db.vd.filter(v=>{
+    if(String(v.pid)!==String(p.id))return false;
+    if(ids.has(String(v.id))||String(v.budgetId||'')===String(o.id))return true;
+    const ref=lookup&&typeof ovBudgetRefForSale==='function'?ovBudgetRefForSale(v,lookup):null;
+    return Boolean(ref&&String(ref.patient.id)===String(p.id)&&String(ref.budget.id)===String(o.id));
+  });
 }
 function obBudgetLegacyReceipts(p,o){
   return obLinkedSales(p,o).filter(v=>!v.budgetReceiptOnly).flatMap(v=>(v.pg||[]).map(receipt=>({

@@ -19,9 +19,14 @@ function pgBudgetSaleIds(p,budgets=(p.orcs||[])){
       if(treatment.vid&&pgTreatmentBelongsToBudget(p,budget,treatment))ids.add(String(treatment.vid));
     }
   }
+  const lookup=typeof ovBudgetLookup==='function'?ovBudgetLookup():null;
   salesForAccounting().forEach(sale=>{
-    if(String(sale.pid)===String(p.id)&&budgets.some(budget=>
-      String(budget.id)===String(sale.budgetId)||String(budget.recebimentoSaleId||'')===String(sale.id)
+    if(String(sale.pid)!==String(p.id))return;
+    const ref=lookup&&typeof ovBudgetRefForSale==='function'?ovBudgetRefForSale(sale,lookup):null;
+    if(budgets.some(budget=>
+      String(budget.id)===String(sale.budgetId)||
+      String(budget.recebimentoSaleId||'')===String(sale.id)||
+      Boolean(ref&&String(ref.budget.id)===String(budget.id))
     ))ids.add(String(sale.id));
   });
   return ids;
