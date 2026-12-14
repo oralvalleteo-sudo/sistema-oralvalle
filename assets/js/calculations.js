@@ -39,8 +39,10 @@ const dName=id=>{const d=db.dt.find(x=>x.id===id);return d?d.nome:(id?'Dentista 
 const pName=id=>{const p=db.p.find(x=>x.id===id);return p?p.nome:'Paciente removido'};
 const recebido=v=>v.pg.reduce((s,p)=>s+num(p.valor),0);
 // O orçamento arquivado mantém os vínculos para auditoria e restauração.
+// Recebimentos antigos gravados diretamente em orçamento.recebimentos são
+// expostos como lançamentos virtuais, sem alterar os dados persistidos.
 function salesForAccounting(data=db){
-  const excluded=new Map(), active=new Map();
+  const excluded=new Map(), active=new Map(), legacyBudgetReceipts=[];
   for(const patient of data.p||[]){
     const budgets=new Map((patient.orcs||[]).map(budget=>[String(budget.id),budget]));
     for(const budget of budgets.values()){
@@ -53,7 +55,25 @@ function salesForAccounting(data=db){
         if(item.paymentSaleId)sales.add(String(item.paymentSaleId));
       }
       for(const sale of data.vd||[]){
-        if(sale.budgetReceiptOnly&&String(sale.budgetId)===String(budget.id))sales.add(String(sale.id));
+        if(sale.budgetReceiptOnly&&String(sale.pid)===key&&
+          (String(sale.budgetId)===String(budget.id)||String(sale.id)===String(budget.recebimentoSaleId||'')))sales.add(String(sale.id));
+      }
+      if(!budget.archivedAt&&Array.isArray(budget.recebimentos)&&budget.recebimentos.length){
+        const stored=(data.vd||[]).filter(sale=>sale.budgetReceiptOnly&&String(sale.pid)===key&&
+          (String(sale.budgetId)===String(budget.id)||String(sale.id)===String(budget.recebimentoSaleId||'')))
+          .flatMap(sale=>Array.isArray(sale.pg)?sale.pg:[]);
+        const signature=receipt=>[receipt.data||'',Number(receipt.valor)||0,String(receipt.forma||''),Number(receipt.taxaValor)||0].join('|');
+        const ids=new Set(stored.map(receipt=>String(receipt.id||'')).filter(Boolean));
+        const signatures=new Set(stored.map(signature));
+        const missing=budget.recebimentos.filter(receipt=>
+          !(receipt.id&&ids.has(String(receipt.id)))&&!signatures.has(signature(receipt))
+        );
+        if(missing.length)legacyBudgetReceipts.push({
+          id:'legacy-budget-receipts-'+key+'-'+String(budget.id),pid:patient.id,budgetId:budget.id,
+          budgetReceiptOnly:true,dt:'',proc:'Recebimento de orçamento',valor:0,mat:0,lab:0,rep:0,
+          data:missing.map(receipt=>String(receipt.data||'')).filter(Boolean).sort()[0]||budget.data||'',
+          pg:missing.map((receipt,index)=>({...receipt,id:receipt.id||'legacy-budget-'+String(budget.id)+'-'+index}))
+        });
       }
     }
     for(const treatment of patient.trat||[]){
@@ -61,10 +81,11 @@ function salesForAccounting(data=db){
       if(budget&&treatment.vid)(budget.archivedAt?excluded:active).get(String(patient.id)).add(String(treatment.vid));
     }
   }
-  return (data.vd||[]).filter(sale=>{
+  const persisted=(data.vd||[]).filter(sale=>{
     const patient=String(sale.pid), id=String(sale.id);
     return !excluded.get(patient)?.has(id)||active.get(patient)?.has(id);
   });
+  return [...persisted,...legacyBudgetReceipts];
 }
 const saldoV=v=>Math.max(0,r2(num(v.valor)-recebido(v)));
 const liberada=v=>{const val=num(v.valor);return val>0?num(v.rep)*Math.min(1,recebido(v)/val):0};
