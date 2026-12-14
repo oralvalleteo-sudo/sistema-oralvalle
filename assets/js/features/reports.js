@@ -198,7 +198,7 @@
  }
  function rows(type,a,b,asOf){
   const accounting=salesForAccounting();
-  const sales=accounting.filter(v=>dateOK(v.data,a,b));
+  const sales=accounting.filter(v=>!v.budgetReceiptOnly&&dateOK(v.data,a,b));
   // Recebimentos do período devem considerar TODAS as vendas carregadas,
   // inclusive as realizadas antes do início do filtro.
   const pay=accounting.flatMap(v=>(Array.isArray(v.pg)?v.pg:[]).filter(x=>dateOK(x.data,a,b)).map(x=>({v,x})));
@@ -511,7 +511,16 @@
    output.push(['TOTAL',cash(totals.sold),cash(totals.received),cash(totals.fees),cash(totals.commission),ledgerReady?cash(totals.lab/100):'Indisponível',ledgerReady?cash(totals.dentists/100):'Indisponível',ledgerReady?cash(totals.outcome):'Indisponível',ledgerReady?cash(totals.result):'Indisponível']);
    return {heads:['Mês / ano','Vendas','Recebimentos','Taxas','Comissões geradas','Laboratórios pagos','Dentistas pagos','Saídas efetivas conciliadas','Resultado operacional'],items:output,summary:'Valores derivados exclusivamente dos lançamentos cadastrados. Meses sem movimentação exibem R$ 0,00. Laboratório e repasses entram pela data do pagamento e já fazem parte das saídas conciliadas. '+(ledgerReady?'Despesas e laboratório carregados. ':'Despesas ou laboratório não carregados: resultado e saídas indisponíveis; clique em Carregar dados financeiros. ')+'Resultado operacional = recebimentos menos saídas conciliadas e taxas registradas; não é lucro líquido contábil. Não duplicar taxas ou repasses já lançados como despesas. Período exibido: todos os meses entre o primeiro e o último ano com dados, respeitando os filtros.'};
   }
-  if(type==='finance')return {heads:['Data da venda','Paciente','Procedimento','Venda','Recebido até hoje','Saldo atual'],items:sales.map(v=>[v.data,patient(v.pid),v.proc||'',cash(v.valor),cash(typeof recebido==='function'?recebido(v):0),cash(typeof saldoV==='function'?saldoV(v):0)]),summary:`Vendas realizadas no período: ${cash(salesTotal)} · Recebimentos registrados no período (inclusive de vendas anteriores): ${cash(receivedPeriod)} · Saldo atual das vendas realizadas no período: ${cash(balance)}. As colunas Recebido até hoje e Saldo atual refletem a situação atual de cada venda, não somente os pagamentos do período.`};
+  if(type==='finance'){
+   const financeRows=(typeof ovBudgetFinancialRows==='function'?ovBudgetFinancialRows(accounting):sales.filter(v=>!v.budgetReceiptOnly).map(v=>({data:v.data,pid:v.pid,proc:v.proc||'Atendimento',valor:v.valor,received:recebido(v),balance:saldoV(v)})))
+    .filter(row=>dateOK(row.data,a,b));
+   const financeTotal=financeRows.reduce((sum,row)=>sum+n(row.valor),0);
+   const financeReceived=financeRows.reduce((sum,row)=>sum+n(row.received),0);
+   const financeBalance=financeRows.reduce((sum,row)=>sum+n(row.balance),0);
+   return {heads:['Data referência','Paciente','Orçamento / atendimento','Valor total','Recebido até hoje','Saldo atual'],
+    items:financeRows.map(row=>[row.data,patient(row.pid),row.proc||'Atendimento',cash(row.valor),cash(row.received),cash(row.balance)]),
+    summary:`Valores consolidados por orçamento (procedimentos avulsos continuam individuais): ${financeRows.length} registro(s) · Total: ${cash(financeTotal)} · Recebido até hoje: ${cash(financeReceived)} · Saldo atual: ${cash(financeBalance)}. Recebimentos consideram o histórico completo de cada orçamento, inclusive pagamentos anteriores ao período.`};
+  }
   if(type==='dentists')return {heads:['Data','Dentista','Procedimento','Produção','Comissão'],items:sales.map(v=>[v.data,dentist(v.dt),v.proc||'',cash(v.valor),cash(v.rep)]),summary:`Produção: ${cash(sales.reduce((t,v)=>t+n(v.valor),0))} · Comissões geradas: ${cash(sales.reduce((t,v)=>t+n(v.rep),0))}`};
   if(type==='procedures')return {heads:['Procedimento','Quantidade','Valor de vendas'],items:Object.values(sales.reduce((acc,v)=>{const key=v.proc||'Não informado';const x=acc[key]||(acc[key]={name:key,count:0,total:0});x.count++;x.total+=n(v.valor);return acc},{})).sort((x,y)=>y.total-x.total).map(x=>[x.name,x.count,cash(x.total)]),summary:`${sales.length} venda(s) no período`};
   const pts=(db.p||[]).filter(p=>dateOK(p.created_at||p.createdAt||p.dataCadastro||p.data_cadastro,a,b));

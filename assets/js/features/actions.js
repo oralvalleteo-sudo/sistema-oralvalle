@@ -196,7 +196,8 @@ function ovSyncBudgetFinancial(p,o){
 
 // Valida o conjunto completo antes de alterar qualquer lançamento.
 function ovBudgetUndoRows(p,o){
-  const itemIds=(o.itens||[]).map(i=>i.vid||i.paymentSaleId).filter(Boolean).map(String);
+  const itemIds=(o.itens||[]).flatMap(i=>[...new Set([i.vid,i.paymentSaleId].filter(Boolean).map(String))]);
+  if(new Set(itemIds).size!==itemIds.length)return null;
   const ids=new Set([...itemIds,...(o.recebimentoSaleId?[String(o.recebimentoSaleId)]:[])]);
   const rows=(db.vd||[]).filter(v=>ids.has(String(v.id)));
   const compartilhado=(db.p||[]).some(q=>{
@@ -797,11 +798,14 @@ const A={
     const due=obBudgetBalance(p,o);
     if(received>due+0.005){toast('O recebimento supera o saldo deste orçamento ('+brl(due)+').');return}
     const date=obReceiptDate(b,'obcd');if(!date)return;
-    const receipts=forms.flatMap((method,index)=>amounts[index]>0?[ovFeeMake(amounts[index],method,date)]:[]);
+    const receipts=forms.flatMap((method,index)=>amounts[index]>0?[{amount:amounts[index],method}]:[]);
     if(!receipts.length){toast('Selecione uma forma de pagamento válida no planejamento.');return}
-    o.recebimentos=o.recebimentos||[];
-    o.recebimentos.push(...receipts);
-    save();render();toast('Recebimento registrado diretamente no orçamento.');
+    for(const receipt of receipts){
+      if(!obAppendBudgetReceipt(p,o,receipt.amount,receipt.method,date)){
+        toast('Não foi possível registrar todos os recebimentos. Confira o saldo do orçamento.');return;
+      }
+    }
+    save();render();toast('Recebimento registrado no financeiro do orçamento.');
   },
   obconf:(b,d,p)=>{
     toast('A baixa individual por procedimento foi desativada. Registre o recebimento no orçamento.');

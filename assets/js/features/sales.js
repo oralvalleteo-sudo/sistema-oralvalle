@@ -11,87 +11,182 @@ function salesReferenceDate(sale) {
   const dates=(sale.pg||[]).map(receipt=>receipt.data).filter(date=>typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date));
   return dates.sort()[0]||sale.data;
 }
+function ovBudgetLookup(data=db){
+  const lookup=new Map();
+  for(const patient of data.p||[]){
+    for(const budget of patient.orcs||[]){
+      if(budget.archivedAt)continue;
+      const key=id=>JSON.stringify([String(patient.id),String(id)]);
+      for(const item of budget.itens||[]){
+        for(const id of [item.paymentSaleId,item.vid])if(id)lookup.set(key(id),{patient,budget});
+      }
+      if(budget.recebimentoSaleId)lookup.set(key(budget.recebimentoSaleId),{patient,budget});
+    }
+  }
+  for(const sale of data.vd||[]){
+    if(!sale.budgetReceiptOnly||!sale.budgetId)continue;
+    const patient=(data.p||[]).find(item=>String(item.id)===String(sale.pid));
+    const budget=patient&&(patient.orcs||[]).find(item=>!item.archivedAt&&String(item.id)===String(sale.budgetId));
+    if(patient&&budget)lookup.set(JSON.stringify([String(patient.id),String(sale.id)]),{patient,budget});
+  }
+  return lookup;
+}
+function ovBudgetRefForSale(sale,lookup=ovBudgetLookup()){
+  const direct=lookup.get(JSON.stringify([String(sale.pid),String(sale.id)]));
+  if(direct)return direct;
+  if(sale.budgetReceiptOnly&&sale.budgetId){
+    const patient=(db.p||[]).find(item=>String(item.id)===String(sale.pid));
+    const budget=patient&&(patient.orcs||[]).find(item=>!item.archivedAt&&String(item.id)===String(sale.budgetId));
+    if(patient&&budget)return {patient,budget};
+  }
+  return null;
+}
+function ovBudgetReferenceDate(budget,linkedSales=[]){
+  const raw=String(budget?.data||'');
+  if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
+  const br=raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if(br)return `${br[3]}-${br[2]}-${br[1]}`;
+  return linkedSales.map(salesReferenceDate).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(String(date||''))).sort()[0]||'';
+}
+function ovBudgetReceiptRecords(patient,budget,allSales){
+  const ids=new Set((budget.itens||[]).flatMap(item=>[item.paymentSaleId,item.vid]).filter(Boolean).map(String));
+  const linkedSales=allSales.filter(sale=>String(sale.pid)===String(patient.id)&&ids.has(String(sale.id))&&!sale.budgetReceiptOnly);
+  const receiptSales=allSales.filter(sale=>sale.budgetReceiptOnly&&String(sale.pid)===String(patient.id)&&
+    (String(sale.id)===String(budget.recebimentoSaleId||'')||String(sale.budgetId)===String(budget.id)));
+  const records=[
+    ...linkedSales.flatMap(sale=>(sale.pg||[]).map(payment=>({v:sale,p:payment,source:'legacy'}))),
+    ...receiptSales.flatMap(sale=>(sale.pg||[]).map(payment=>({v:sale,p:payment,source:'budget'})))
+  ];
+  return {linkedSales,receiptSales,records};
+}
+function ovBudgetFinancialRows(all=salesForAccounting()){
+  const rows=[],linkedIds=new Set();
+  for(const patient of db.p||[]){
+    for(const budget of patient.orcs||[]){
+      if(budget.archivedAt)continue;
+      const {linkedSales,receiptSales,records}=ovBudgetReceiptRecords(patient,budget,all);
+      if(!linkedSales.length&&!receiptSales.length)continue;
+      linkedSales.forEach(sale=>linkedIds.add(JSON.stringify([String(sale.pid),String(sale.id)])));
+      receiptSales.forEach(sale=>linkedIds.add(JSON.stringify([String(sale.pid),String(sale.id)])));
+      const amount=r2(typeof total==='function'?total(budget):(budget.itens||[]).reduce((sum,item)=>sum+num(item.valor),0)-num(budget.desc));
+      const received=r2(records.reduce((sum,{p})=>sum+num(p.valor),0));
+      rows.push({id:'budget-'+String(patient.id)+'-'+String(budget.id),pid:patient.id,budgetId:budget.id,
+        isBudget:true,data:ovBudgetReferenceDate(budget,linkedSales),proc:`Orçamento · ${(budget.itens||[]).length} procedimento(s)`,
+        valor:amount,received,balance:Math.max(0,r2(amount-received)),rep:r2(linkedSales.reduce((sum,sale)=>sum+num(sale.rep),0))});
+    }
+  }
+  for(const sale of all){
+    if(sale.budgetReceiptOnly||linkedIds.has(JSON.stringify([String(sale.pid),String(sale.id)])))continue;
+    rows.push({id:sale.id,pid:sale.pid,data:sale.data,proc:sale.proc||'Atendimento',valor:num(sale.valor),
+      received:recebido(sale),balance:saldoV(sale),rep:num(sale.rep),isBudget:false});
+  }
+  return rows;
+}
+function ovBudgetPendingRows(all,month,historical){
+  const pending=[],linkedIds=new Set();
+  for(const patient of db.p||[]){
+    for(const budget of patient.orcs||[]){
+      if(budget.archivedAt)continue;
+      const {linkedSales,receiptSales,records}=ovBudgetReceiptRecords(patient,budget,all);
+      linkedSales.forEach(sale=>linkedIds.add(JSON.stringify([String(sale.pid),String(sale.id)])));
+      receiptSales.forEach(sale=>linkedIds.add(JSON.stringify([String(sale.pid),String(sale.id)])));
+      const hasFinancial=linkedSales.length||receiptSales.length||(budget.status==='Aprovado'&&(budget.itens||[]).length);
+      if(!hasFinancial)continue;
+      const date=ovBudgetReferenceDate(budget,linkedSales);
+      if(historical&&(!date||date.slice(0,7)>month))continue;
+      const relevant=records.filter(({p})=>!historical||(p.data&&String(p.data).slice(0,7)<=month));
+      const paid=r2(relevant.reduce((sum,{p})=>sum+num(p.valor),0));
+      const amount=r2(typeof total==='function'?total(budget):(budget.itens||[]).reduce((sum,item)=>sum+num(item.valor),0)-num(budget.desc));
+      const balance=Math.max(0,r2(amount-paid));
+      if(balance<=0.005)continue;
+      const model={id:'budget-'+String(patient.id)+'-'+String(budget.id),pid:patient.id,budgetId:budget.id,
+        isBudget:true,budget,items:budget.itens||[],budgetReceipts:relevant,date,data:date,
+        proc:`Orçamento · ${(budget.itens||[]).length} procedimento(s)`,dt:'',valor:amount,
+        rep:r2(linkedSales.reduce((sum,sale)=>sum+num(sale.rep),0)),pg:[]};
+      pending.push({v:model,paid,balance});
+    }
+  }
+  for(const sale of all){
+    if(sale.budgetReceiptOnly||linkedIds.has(JSON.stringify([String(sale.pid),String(sale.id)])))continue;
+    const date=salesReferenceDate(sale);
+    if(historical&&(!date||date.slice(0,7)>month))continue;
+    const paid=historical?(sale.pg||[]).filter(payment=>payment.data&&String(payment.data).slice(0,7)<=month).reduce((sum,payment)=>sum+num(payment.valor),0):recebido(sale);
+    const balance=Math.max(0,r2(num(sale.valor)-paid));
+    if(balance>0.005)pending.push({v:sale,paid:r2(paid),balance});
+  }
+  return pending.sort((a,b)=>String(salesReferenceDate(a.v)||'').localeCompare(String(salesReferenceDate(b.v)||'')));
+}
 function salesPeriod() {
   const today=tdy(), current=today.slice(0,7), month=view.salesMonth||current;
   const all=salesForAccounting();
-  const monthly=all.filter(v=>String(salesReferenceDate(v)||'').slice(0,7)===month);
-  const todaySales=all.filter(v=>salesReferenceDate(v)===today);
+  // Produção e comissões continuam por procedimento; a cobrança de orçamento é consolidada.
+  const sales=all.filter(v=>!v.budgetReceiptOnly);
+  const monthly=sales.filter(v=>String(salesReferenceDate(v)||'').slice(0,7)===month);
+  const todaySales=sales.filter(v=>salesReferenceDate(v)===today);
   const payments=all.flatMap(v=>(v.pg||[]).filter(p=>String(p.data||'').slice(0,7)===month).map(p=>({v,p})));
   const historical=month<current;
-  const pending=all.flatMap(v=>{
-    const date=salesReferenceDate(v);
-    if(historical&&(!date||date.slice(0,7)>month))return [];
-    const paid=historical?(v.pg||[]).filter(p=>p.data&&p.data.slice(0,7)<=month).reduce((sum,p)=>sum+num(p.valor),0):recebido(v);
-    const balance=historical?Math.max(0,r2(num(v.valor)-paid)):saldoV(v);
-    return balance>0?[{v,paid,balance}]:[];
-  });
-  return {today,month,monthly,todaySales,payments,pending,historical};
+  const pending=ovBudgetPendingRows(all,month,historical);
+  const paymentGroups=ovBudgetReceiptGroups(payments);
+  return {today,month,monthly,todaySales,payments,paymentGroups,pending,historical};
 }
 function ovBudgetReceiptGroups(payments){
-  const budgets=new Map();
-  for(const patient of db.p||[]){
-    for(const budget of patient.orcs||[]){
-      for(const item of budget.itens||[]){
-        for(const id of [item.paymentSaleId,item.vid]){
-          if(id)budgets.set(JSON.stringify([String(patient.id),String(id)]),String(budget.id));
-        }
-      }
-    }
-  }
+  const lookup=ovBudgetLookup();
   const groups=new Map();
   payments.forEach(({v,p},index)=>{
-    const budget=budgets.get(JSON.stringify([String(v.pid),String(v.id)]));
-    const method=ovFeeMethod(p.forma)||'—';
-    const key=budget?JSON.stringify([v.pid,budget,p.data,method]):index;
-    if(!groups.has(key))groups.set(key,{method,indices:[],gross:0,fee:0});
+    const ref=ovBudgetRefForSale(v,lookup);
+    const key=ref?JSON.stringify(['budget',String(ref.patient.id),String(ref.budget.id)]):'single:'+index;
+    if(!groups.has(key))groups.set(key,{budget:ref?.budget||null,patient:ref?.patient||null,indices:[],gross:0,fee:0,dates:new Set(),methods:new Set()});
     const group=groups.get(key);
     group.indices.push(index);
     group.gross=r2(group.gross+num(p.valor));
     group.fee=r2(group.fee+ovFeeTax(p));
+    if(p.data)group.dates.add(String(p.data));
+    group.methods.add(ovFeeMethod(p.forma)||'—');
   });
-  return [...groups.values()];
+  return [...groups.values()].map(group=>({...group,
+    dateLabel:group.dates.size===1?fd([...group.dates][0]):group.dates.size?'Várias datas':'—',
+    methodLabel:group.methods.size===1?[...group.methods][0]:group.methods.size?'Múltiplas formas':'—',
+    procedureCount:group.budget?(group.budget.itens||[]).length:0,
+    net:r2(group.gross-group.fee)
+  }));
 }
 function ovFinDetail(type){
-  const {month,monthly,todaySales,payments,pending,historical}=salesPeriod();
-  const types={today:['Vendas de hoje',todaySales,'sale'],month:['Vendas do mês',monthly,'sale'],received:['Recebido no mês',payments,'payment'],pending:[historical?'A receber no fim do mês':'A receber de pacientes',pending,'pending'],commission:['Comissões do mês',monthly,'commission'],net:['Sobra após comissões (mês)',monthly,'net']};
+  const {month,monthly,todaySales,payments,paymentGroups,pending,historical}=salesPeriod();
+  const types={today:['Vendas de hoje',todaySales,'sale'],month:['Vendas do mês',monthly,'sale'],received:['Recebido no mês',paymentGroups,'payment'],pending:[historical?'A receber no fim do mês':'A receber de pacientes',pending,'pending'],commission:['Comissões do mês',monthly,'commission'],net:['Sobra após comissões (mês)',monthly,'net']};
   const selected=types[type];if(!selected)return;
   const [title,items,kind]=selected;
-  const amount=kind==='payment'?payments.reduce((s,x)=>s+num(x.p.valor),0):kind==='pending'?pending.reduce((s,item)=>s+item.balance,0):kind==='commission'?sum(monthly,'rep'):kind==='net'?sum(monthly,'valor')-sum(monthly,'rep'):sum(items,'valor');
-  const headers=kind==='payment'?['Data do recebimento','Paciente','Procedimento','Forma','Recebido','Taxa','Líquido']:kind==='pending'?['Data da venda','Paciente','Procedimento','Recebido','Pendente']:kind==='commission'?['Data','Paciente','Dentista','Procedimento','Comissão']:kind==='net'?['Data','Paciente','Venda','Comissão','Sobra']:['Data','Paciente','Procedimento','Valor'];
-  // A exportação reutiliza exatamente os dados apresentados na janela.
+  const amount=kind==='payment'?payments.reduce((sum,item)=>sum+num(item.p.valor),0):kind==='pending'?pending.reduce((sum,item)=>sum+item.balance,0):kind==='commission'?sum(monthly,'rep'):kind==='net'?sum(monthly,'valor')-sum(monthly,'rep'):sum(items,'valor');
+  const headers=kind==='payment'?['Data','Paciente','Referência','Forma','Recebido','Taxa','Líquido']:kind==='pending'?['Data','Paciente','Orçamento / atendimento','Recebido','Pendente']:kind==='commission'?['Data','Paciente','Dentista','Procedimento','Comissão']:kind==='net'?['Data','Paciente','Venda','Comissão','Sobra']:['Data','Paciente','Procedimento','Valor'];
+  const paymentRows=payments.map(item=>{
+    const budget=ovBudgetRefForSale(item.v)?.budget;
+    const reference=budget?'Orçamento':(item.v.proc||'Atendimento');
+    const row=[fd(item.p.data),pName(item.v.pid),reference,item.p.forma||'—',brl(item.p.valor),brl(ovFeeTax(item.p)),brl(ovFeeNet(item.p))];
+    const actions=ME?.admin?`<td><button type="button" class="ghost sm" data-act="ovPaymentMethodEdit" data-id="${esc(item.v.id)}" data-pg="${esc(item.p.id)}">Corrigir forma ou data</button> ${ovFeeApplies(item.p.forma)?`<button type="button" class="ghost sm" data-act="ovFeeEdit" data-id="${esc(item.v.id)}" data-pg="${esc(item.p.id)}">Corrigir taxa</button>`:''}</td>`:'';
+    return `<tr>${row.map((value,i)=>`<td data-label="${esc(headers[i])}">${esc(value)}</td>`).join('')}${actions}</tr>`;
+  });
   const reportRows=items.map(item=>{
-    const v=kind==='payment'||kind==='pending'?item.v:item;
-    if(kind==='payment')return [fd(item.p.data),pName(v.pid),v.proc||'Atendimento',item.p.forma||'—',brl(item.p.valor),brl(ovFeeTax(item.p)),brl(ovFeeNet(item.p))];
-    if(kind==='pending')return [fd(salesReferenceDate(v)),pName(v.pid),v.proc||'Atendimento',brl(item.paid),brl(item.balance)];
+    if(kind==='payment'){
+      if(!item.budget){const raw=payments[item.indices[0]];return [fd(raw.p.data),pName(raw.v.pid),raw.v.proc||'Atendimento',raw.p.forma||'—',brl(raw.p.valor),brl(ovFeeTax(raw.p)),brl(ovFeeNet(raw.p))]}
+      return [item.dateLabel,pName(item.patient.id),`Orçamento · ${item.procedureCount} procedimento(s)`,item.methodLabel,brl(item.gross),brl(item.fee),brl(item.net)];
+    }
+    const v=kind==='pending'?item.v:item;
+    if(kind==='pending')return [fd(salesReferenceDate(v)),pName(v.pid),v.isBudget?`Orçamento · ${(v.items||[]).length} procedimento(s)`:(v.proc||'Atendimento'),brl(item.paid),brl(item.balance)];
     if(kind==='commission')return [fd(salesReferenceDate(v)),pName(v.pid),dName(v.dt),v.proc||'Atendimento',brl(v.rep)];
     if(kind==='net')return [fd(salesReferenceDate(v)),pName(v.pid),brl(v.valor),brl(v.rep),brl(num(v.valor)-num(v.rep))];
     return [fd(salesReferenceDate(v)),pName(v.pid),v.proc||'Atendimento',brl(v.valor)];
   });
   const canEditFees=kind==='payment'&&ME?.admin;
   const cells=row=>row.map((value,i)=>`<td data-label="${esc(headers[i])}">${esc(value)}</td>`).join('');
-  const rows=reportRows.map((row,index)=>{
-    const payment=canEditFees?payments[index]:null;
-    const action=payment&&ovFeeApplies(payment.p.forma)?`<button type="button" class="ghost sm" data-act="ovFeeEdit" data-id="${esc(payment.v.id)}" data-pg="${esc(payment.p.id)}">Corrigir taxa</button>`:'';
-    return `<tr>${cells(row)}${canEditFees?`<td>${payment?`<button type="button" class="ghost sm" data-act="ovPaymentMethodEdit" data-id="${esc(payment.v.id)}" data-pg="${esc(payment.p.id)}">Corrigir forma ou data</button> `:''}${action}</td>`:''}</tr>`;
-  });
-  let exportRows=reportRows;
-  let visibleRows=rows;
+  let exportRows=reportRows,visibleRows=[];
   if(kind==='payment'){
-    const groups=ovBudgetReceiptGroups(payments);
-    exportRows=groups.map(group=>{
-      const original=reportRows[group.indices[0]];
-      return group.indices.length===1?original:[original[0],original[1],'Orçamento · total por forma',group.method,brl(group.gross),brl(group.fee),brl(r2(group.gross-group.fee))];
-    });
-    visibleRows=groups.map((group,index)=>{
-      if(group.indices.length===1)return rows[group.indices[0]];
-      const anchor=payments[group.indices[0]];
+    visibleRows=items.map((group,index)=>{
+      if(!group.budget)return paymentRows[group.indices[0]];
+      if(group.indices.length===1)return paymentRows[group.indices[0]];
       const columns=headers.length+Number(Boolean(canEditFees));
-      const parts=group.indices.map(i=>rows[i]).join('');
-      const edit=canEditFees?`<td><button type="button" class="ghost sm" data-act="ovPaymentMethodEdit" data-id="${esc(anchor.v.id)}" data-pg="${esc(anchor.p.id)}" data-group="1">Editar recebimento</button></td>`:'';
-      return `<tr class="ov-fin-group">${cells(exportRows[index])}${edit}</tr>
-        <tr class="ov-fin-parts"><td colspan="${columns}"><details><summary>${group.indices.length} lançamentos por procedimento</summary><table class="ov-fin-detail-table" aria-label="Lançamentos por procedimento"><tbody>${parts}</tbody></table></details></td></tr>`;
+      const parts=group.indices.map(i=>paymentRows[i]).join('');
+      return `<tr class="ov-fin-group">${cells(reportRows[index])}${canEditFees?'<td></td>':''}</tr><tr class="ov-fin-parts"><td colspan="${columns}"><details><summary>Ver ${group.indices.length} recebimento(s) deste orçamento</summary><table class="ov-fin-detail-table" aria-label="Detalhes dos recebimentos do orçamento"><tbody>${parts}</tbody></table></details></td></tr>`;
     });
-  }
+  }else visibleRows=reportRows.map(row=>`<tr>${cells(row)}</tr>`);
   window.ovFinCurrentReport={title,headers,rows:exportRows,total:brl(amount),count:exportRows.length,period:type==='today'?tdy():month};
   const dialog=document.getElementById('ov-fin-detail-dialog');if(!dialog)return;
   dialog.innerHTML=`<div class="ov-fin-detail-heading"><h2 id="ov-fin-detail-title" style="margin:0">${esc(title)}</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="sm" data-act="ovFinPdf">⬇ Gerar PDF</button><form method="dialog"><button type="submit" class="ghost sm">✕ Fechar</button></form></div></div><p class="note" style="margin:12px 0">${exportRows.length} registro(s) · Total: <strong>${brl(amount)}</strong></p><div class="ov-fin-detail-scroll"><table class="ov-fin-detail-table"><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}${canEditFees?'<th scope="col">Ação</th>':''}</tr></thead><tbody>${visibleRows.join('')||`<tr><td colspan="${headers.length+Number(Boolean(canEditFees))}" style="padding:16px">Nenhum registro encontrado.</td></tr>`}</tbody></table></div><p style="text-align:right"><strong>Total: ${brl(amount)}</strong></p>`;
@@ -254,7 +349,33 @@ function fillRep(src){
   fmtMoney(document);
   ovFeeUpdatePreview(false);
 }
+function ovBudgetForSale(sale){
+  return ovBudgetLookup().get(JSON.stringify([String(sale.pid),String(sale.id)]))?.budget||null;
+}
+function vdBudgetCard(x,snapshot){
+  const received=snapshot?snapshot.paid:(x.budgetReceipts||[]).reduce((sum,item)=>sum+num(item.p.valor),0);
+  const balance=snapshot?snapshot.balance:Math.max(0,r2(num(x.valor)-received));
+  const status=balance<=0.005?['Pago','stt-ok']:received>0?['Parcial','']:['A receber','stt-wr'];
+  const procedures=[...new Set((x.items||[]).map(item=>String(item.proc||'Procedimento').trim()).filter(Boolean))];
+  const receipts=(x.budgetReceipts||[]).slice().sort((a,b)=>String(b.p.data||'').localeCompare(String(a.p.data||'')));
+  const history=receipts.length?`<details style="margin-top:8px"><summary>Histórico de recebimentos (${receipts.length})</summary>${receipts.map(({v,p,source})=>{
+    const removable=(db.vd||[]).some(sale=>String(sale.id)===String(v.id));
+    return `<div class="pg"><span>${fd(p.data)} · ${esc(p.forma||'Forma não informada')}<small class="note" style="display:block;margin:0">${source==='legacy'?'Registro antigo vinculado ao orçamento':'Recebimento do orçamento'}${ovFeeSummary(p)}</small></span><span>${brl(p.valor)} ${removable?`<button class="danger sm" data-act="rmpg" data-id="${esc(v.id)}" data-pg="${esc(p.id)}" aria-label="Remover recebimento">${delArm===p.id?'Confirmar':'×'}</button>`:''}</span></div>`;
+  }).join('')}</details>`:'<p class="note" style="margin:8px 0 0">Nenhum recebimento registrado neste orçamento.</p>';
+  return `<div class="card"><div class="ag"><span><strong>${fd(salesReferenceDate(x))} · ${esc(pName(x.pid))}</strong><br><strong>Orçamento · ${(x.items||[]).length} procedimento(s)</strong></span><span style="text-align:right"><strong>${brl(x.valor)}</strong><br><span class="note" style="margin:0">Total do orçamento</span></span></div>
+    <div class="row" style="margin:8px 0 4px;flex-wrap:wrap"><span class="badge ${status[1]}" style="flex:none">${status[0]}</span><span class="note" style="margin:0">Recebido ${brl(received)} · Pendente ${brl(balance)}</span></div>
+    <details><summary>Ver procedimentos incluídos</summary><ul>${procedures.map(name=>`<li>${esc(name)}</li>`).join('')||'<li>Itens do orçamento</li>'}</ul></details>
+    ${history}
+  </div>`;
+}
 function vdCard(x,snapshot){
+  if(x.isBudget)return vdBudgetCard(x,snapshot);
+  const linkedBudget=ovBudgetForSale(x);
+  if(linkedBudget){
+    return `<div class="card"><div class="ag"><span><strong>${fd(salesReferenceDate(x))} · ${esc(pName(x.pid))}</strong><br>${esc(x.proc||'Atendimento')} · ${esc(dName(x.dt))}</span><span style="text-align:right"><strong>${brl(x.valor)}</strong><br><span class="note" style="margin:0">Comissão ${brl(x.rep)}</span></span></div>
+      <div class="row" style="margin:8px 0 4px;flex-wrap:wrap"><span class="badge" style="flex:none">Cobrança por orçamento</span><span class="note" style="margin:0">O pagamento e o saldo são acompanhados no orçamento.</span></div>
+    </div>`;
+  }
   const rc=snapshot?snapshot.paid:recebido(x),sd=snapshot?snapshot.balance:saldoV(x),st=sd<=0?['Pago','stt-ok']:rc>0?['Parcial','']:['A receber','stt-wr'];
   return `<div class="card"><div class="ag"><span><strong>${fd(salesReferenceDate(x))} · ${esc(pName(x.pid))}</strong><br>${esc(x.proc||'Atendimento')} · ${esc(dName(x.dt))}</span><span style="text-align:right"><strong>${brl(x.valor)}</strong><br><span class="note" style="margin:0">Comissão ${brl(x.rep)}</span></span></div>
   <div class="row" style="margin:8px 0 4px;flex-wrap:wrap"><span class="badge ${st[1]}" style="flex:none">${st[0]}</span><span class="note" style="margin:0">Recebido ${brl(rc)} de ${brl(x.valor)}</span></div>

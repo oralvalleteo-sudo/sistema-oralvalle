@@ -32,10 +32,14 @@ function pgCard(v,i){
 }
 function tabPag(p){
   const budgets=(p.orcs||[]).filter(o=>o.status==='Aprovado'||(o.recebimentos||[]).length||(o.itens||[]).some(it=>it.paymentSaleId||it.vid));
+  const budgetIds=new Set(budgets.map(o=>String(o.id)));
   const budgetSaleIds=new Set(budgets.flatMap(o=>[
-    ...(o.itens||[]).map(it=>it.paymentSaleId||it.vid).filter(Boolean).map(String),
+    ...(o.itens||[]).flatMap(it=>[it.paymentSaleId,it.vid]).filter(Boolean).map(String),
     ...(o.recebimentoSaleId?[String(o.recebimentoSaleId)]:[])
   ]));
+  salesForAccounting().forEach(v=>{
+    if(v.budgetReceiptOnly&&String(v.pid)===String(p.id)&&budgetIds.has(String(v.budgetId)))budgetSaleIds.add(String(v.id));
+  });
   const vs=salesForAccounting().filter(v=>v.pid===p.id&&!budgetSaleIds.has(String(v.id))).sort((a,b)=>String(b.data).localeCompare(String(a.data)));
   const independentTotal=vs.reduce((sum,v)=>sum+num(v.valor),0);
   const independentReceived=vs.reduce((sum,v)=>sum+recebido(v),0);

@@ -521,7 +521,7 @@ function obUndoHtml(o){
 }
 function obLinkedSales(p,o){
   const ids=new Set([
-    ...(o.itens||[]).map(it=>it.paymentSaleId||it.vid).filter(Boolean).map(String),
+    ...(o.itens||[]).flatMap(it=>[it.paymentSaleId,it.vid]).filter(Boolean).map(String),
     ...(o.recebimentoSaleId?[String(o.recebimentoSaleId)]:[])
   ]);
   return db.vd.filter(v=>String(v.pid)===String(p.id)&&ids.has(String(v.id)));
@@ -532,8 +532,16 @@ function obBudgetLegacyReceipts(p,o){
   })));
 }
 function obBudgetReceipts(p,o){
-  const sale=(db.vd||[]).find(v=>v.budgetReceiptOnly&&String(v.id)===String(o.recebimentoSaleId)&&String(v.pid)===String(p.id));
-  return sale?(sale.pg||[]):[];
+  const sales=(db.vd||[]).filter(v=>v.budgetReceiptOnly&&String(v.pid)===String(p.id)&&
+    (String(v.id)===String(o.recebimentoSaleId||'')||String(v.budgetId)===String(o.id)));
+  const stored=sales.flatMap(sale=>(sale.pg||[]).map(receipt=>({...receipt,source:'budget'})));
+  const signature=receipt=>[receipt.data||'',num(receipt.valor),String(receipt.forma||''),num(receipt.taxaValor)].join('|');
+  const ids=new Set(stored.map(receipt=>String(receipt.id||'')).filter(Boolean));
+  const signatures=new Set(stored.map(signature));
+  const direct=(Array.isArray(o.recebimentos)?o.recebimentos:[]).filter(receipt=>
+    !(receipt.id&&ids.has(String(receipt.id)))&&!signatures.has(signature(receipt))
+  ).map(receipt=>({...receipt,source:'budget-legacy'}));
+  return [...stored,...direct];
 }
 function obBudgetReceived(p,o){
   const legacy=obBudgetLegacyReceipts(p,o).reduce((sum,receipt)=>sum+num(receipt.valor),0);
@@ -547,7 +555,8 @@ function obAppendBudgetReceipt(p,o,amount,method,date,override){
   const value=r2(Number(amount));
   if(!o||!(value>0)||value>obBudgetBalance(p,o)+0.005)return false;
   if(!date||!method)return false;
-  let sale=(db.vd||[]).find(v=>v.budgetReceiptOnly&&String(v.id)===String(o.recebimentoSaleId)&&String(v.pid)===String(p.id));
+  let sale=(db.vd||[]).find(v=>v.budgetReceiptOnly&&String(v.pid)===String(p.id)&&
+    (String(v.id)===String(o.recebimentoSaleId||'')||String(v.budgetId)===String(o.id)));
   if(!sale){
     sale={id:uid(),pid:p.id,budgetId:o.id,budgetReceiptOnly:true,dt:'',proc:'Recebimento de orçamento',valor:0,mat:0,lab:0,rep:0,data:date,pg:[]};
     db.vd.push(sale);
@@ -558,10 +567,10 @@ function obAppendBudgetReceipt(p,o,amount,method,date,override){
 }
 function obReceiptHistoryHtml(p,o){
   const legacy=obBudgetLegacyReceipts(p,o);
-  const current=obBudgetReceipts(p,o).map(receipt=>({...receipt,source:'budget'}));
+  const current=obBudgetReceipts(p,o);
   const receipts=[...current,...legacy].sort((a,b)=>String(b.data).localeCompare(String(a.data)));
   if(!receipts.length)return '<section class="ob-pay"><p class="note">Nenhum recebimento registrado neste orçamento.</p></section>';
-  const rows=receipts.map(receipt=>`<li><strong>${esc(receipt.forma||'Forma não informada')} · ${brl(receipt.valor)}</strong><span class="note"> · ${esc(fd(receipt.data))} · ${receipt.source==='budget'?'Recebimento do orçamento':'Registro antigo · '+esc(receipt.procedure)}</span></li>`).join('');
+  const rows=receipts.map(receipt=>`<li><strong>${esc(receipt.forma||'Forma não informada')} · ${brl(receipt.valor)}</strong><span class="note"> · ${esc(fd(receipt.data))} · ${receipt.source==='budget'||receipt.source==='budget-legacy'?'Recebimento do orçamento':'Registro antigo · '+esc(receipt.procedure)}</span></li>`).join('');
   return `<section class="ob-pay"><h4>Histórico financeiro deste orçamento</h4><ul>${rows}</ul><div class="tot"><span>Total recebido</span><strong>${brl(obBudgetReceived(p,o))}</strong></div><div class="tot"><span>Saldo do orçamento</span><strong>${brl(obBudgetBalance(p,o))}</strong></div></section>`;
 }
 function obFullPaymentHtml(o,amount,dateField){
