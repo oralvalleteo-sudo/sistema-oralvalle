@@ -563,7 +563,48 @@ const A={
     const evolution=p?.evol?.find(item=>item.id===d.id);
     if(!evolution||evolution.maintenanceCancellation)return;
     if(!isOrthoMaintenance(evolution)){
-      if(!confirm('Excluir esta evolução clínica?'))return;
+      const isProcedureCompletion=Boolean(evolution.tid&&evolution.vid&&(evolution.sourceType==='procedure_completion'||evolution.auto===true));
+      let treatment=null,linkedSale=null,linkedBudgetItems=[],reopened=false;
+      if(isProcedureCompletion){
+        treatment=(p.trat||[]).find(item=>String(item.id)===String(evolution.tid));
+        const saleId=String(evolution.vid||'');
+        linkedSale=saleId?(db.vd||[]).find(item=>String(item.id)===saleId&&String(item.pid)===String(p.id)):null;
+        if(!treatment||!saleId||!linkedSale){
+          toast('Não foi possível reabrir o procedimento: o vínculo clínico ou financeiro não foi encontrado. Nenhum dado foi excluído.',5000);
+          return;
+        }
+        // Localiza o item do orçamento relacionado ao tratamento, sem tocar em recebimentos.
+        linkedBudgetItems=(p.orcs||[]).flatMap(budget=>(budget.itens||[]).filter(item=>
+          (treatment.oiid&&String(item.id)===String(treatment.oiid)&&String(budget.id)===String(treatment.oid))||
+          (item.tid&&String(item.tid)===String(treatment.id))
+        ));
+        if(String(treatment.vid||'')!==saleId){
+          // Evolução antiga: não reabre uma baixa mais recente do mesmo tratamento.
+          if(!confirm('Excluir esta evolução antiga? O procedimento possui uma baixa mais recente, que será preservada.'))return;
+        }else if(!confirm('Excluir esta evolução e reabrir o procedimento em “Procedimentos a realizar”? O lançamento financeiro e todos os recebimentos serão preservados.'))return;
+      }else if(!confirm('Excluir esta evolução clínica?'))return;
+
+      if(isProcedureCompletion&&String(treatment.vid||'')===String(evolution.vid||'')){
+        const saleId=String(evolution.vid);
+        treatment.paymentSaleId=treatment.paymentSaleId||saleId;
+        delete treatment.vid;
+        treatment.status='Pendente';
+        treatment.rep=0;
+        treatment.data='';
+        delete treatment.concluidoEm;
+        linkedBudgetItems.forEach(item=>{
+          item.paymentSaleId=item.paymentSaleId||saleId;
+          if(String(item.vid||'')===saleId)delete item.vid;
+          if(item.status==='Concluído')item.status='Pendente';
+          delete item.concluidoEm;
+        });
+        // O financeiro continua em aberto/recebido; apenas a execução clínica volta a pendente.
+        linkedSale.clinicalPending=true;
+        linkedSale.rep=0;
+        delete linkedSale.performedAt;
+        reopened=true;
+      }
+
       p.evol=p.evol.filter(x=>x.id!==d.id);
       for(const records of Object.values(p.odo?.__nexoVisual?.records||{})){
         for(const record of records){
@@ -573,6 +614,7 @@ const A={
         }
       }
       save();render();
+      toast(reopened?'Evolução excluída. O procedimento voltou para “Procedimentos a realizar”; o financeiro foi preservado.':'Evolução excluída.');
       return;
     }
     if(!ME?.admin){toast('Somente administradores podem cancelar manutenções.');return;}
@@ -658,8 +700,11 @@ const A={
     if(x.vid||item?.vid||x.status==='Concluído'){toast('Este procedimento já foi concluído.');return}
     if(x.status==='Cancelado'||item?.status==='Cancelado'){toast('Este procedimento está cancelado.');return}
     if(!x.dt){toast('Escolha o dentista responsável no orçamento antes de concluir.');return}
-    const existingSale=item?.paymentSaleId?db.vd.find(v=>v.id===item.paymentSaleId&&v.pid===p.id):null;
-    if(item?.paymentSaleId&&!existingSale){toast('Vínculo financeiro não encontrado. Confira antes de concluir.');return}
+    // Reutiliza o lançamento financeiro quando a baixa clínica anterior foi desfeita.
+    // O vínculo financeiro permanece separado do status clínico para não duplicar cobranças.
+    const linkedSaleId=item?.paymentSaleId||x.paymentSaleId||null;
+    const existingSale=linkedSaleId?db.vd.find(v=>String(v.id)===String(linkedSaleId)&&String(v.pid)===String(p.id)):null;
+    if(linkedSaleId&&!existingSale){toast('Vínculo financeiro não encontrado. Confira antes de concluir.');return}
     const val=existingSale?num(existingSale.valor):r2(num(x.valor));
     if(!(val>0)){toast('Informe o valor do procedimento no orçamento.');return}
     const today=tdy();
@@ -683,6 +728,10 @@ const A={
       let sale=existingSale;
       if(sale){Object.assign(sale,{dt:x.dt,proc:x.proc,mat:mm.mat,lab:mm.lab,rep,clinicalPending:false,performedAt:date})}
       else{sale={id:uid(),pid:p.id,dt:x.dt,proc:x.proc,valor:val,mat:mm.mat,lab:mm.lab,rep,data:date,pg:[]};db.vd.push(sale)}
+      // Guarda o vínculo financeiro independentemente da baixa clínica.
+      // Se a evolução for desfeita, a próxima conclusão reutiliza esta mesma venda.
+      x.paymentSaleId=sale.id;
+      if(item)item.paymentSaleId=item.paymentSaleId||sale.id;
       x.vid=sale.id;x.status='Concluído';x.rep=rep;x.data=date;x.concluidoEm=date;
       if(item){item.vid=sale.id;item.status='Concluído';item.concluidoEm=date}
       const evolutionId=uid();
@@ -782,7 +831,12 @@ const A={
     (o.baixasDesfeitas=o.baixasDesfeitas||[]).push(registro);
     o.itens.forEach(i=>{if(i.vid&&ids.has(String(i.vid)))delete i.vid;if(i.paymentSaleId&&ids.has(String(i.paymentSaleId)))delete i.paymentSaleId});
     if(o.recebimentoSaleId&&ids.has(String(o.recebimentoSaleId)))delete o.recebimentoSaleId;
-    (p.trat||[]).forEach(t=>{if(t.vid&&ids.has(String(t.vid))){t.vid=null;t.status='Pendente';t.rep=0;t.data=''}});
+    (p.trat||[]).forEach(t=>{
+      const linkedIds=[t.vid,t.paymentSaleId].filter(Boolean).map(String);
+      if(linkedIds.some(id=>ids.has(id))){
+        t.vid=null;delete t.paymentSaleId;t.status='Pendente';t.rep=0;t.data='';delete t.concluidoEm;
+      }
+    });
     (db.ag||[]).forEach(a=>{if(a.vid&&ids.has(String(a.vid))){delete a.vid;if(a.st==='Compareceu')a.st='Confirmado'}});
     // Não apaga nem altera evoluções anteriores, inclusive as assinadas.
     (p.evol=p.evol||[]).push({id:uid(),data:tdy(),n:'',txt:'Baixas do orçamento de '+o.data+' desfeitas por '+registro.usuario+': '+rows.length+' atendimento(s) e '+brl(total)+' em recebimentos removidos. Procedimentos reabertos para correção.',auto:false});
@@ -882,7 +936,12 @@ const A={
      }}
     view.link=null;db.vd.push(v);save();render();toast('Venda lançada e evolução atualizada')},
   rmvd:(b,d)=>arm(d.id,()=>{
-    db.p.forEach(p=>p.orcs.forEach(o=>o.itens.forEach(i=>{if(i.vid===d.id)delete i.vid;if(i.paymentSaleId===d.id)delete i.paymentSaleId})));db.p.forEach(p=>(p.trat||[]).forEach(t=>{if(t.vid===d.id){t.vid=null;t.status='Pendente';t.rep=0;t.data=''}}));
+    db.p.forEach(p=>p.orcs.forEach(o=>o.itens.forEach(i=>{if(String(i.vid||'')===String(d.id))delete i.vid;if(String(i.paymentSaleId||'')===String(d.id))delete i.paymentSaleId})));
+    db.p.forEach(p=>(p.trat||[]).forEach(t=>{
+      if(String(t.vid||'')===String(d.id)||String(t.paymentSaleId||'')===String(d.id)){
+        t.vid=null;delete t.paymentSaleId;t.status='Pendente';t.rep=0;t.data='';delete t.concluidoEm;
+      }
+    }));
     db.ag.forEach(a=>{if(a.vid===d.id){delete a.vid;if(a.st==='Compareceu')a.st='Confirmado'}});
     db.p.forEach(p=>{if(p.evol)p.evol=p.evol.filter(e=>!(e.auto&&e.vid===d.id))});
     db.vd=db.vd.filter(x=>x.id!==d.id);save();render()}),
