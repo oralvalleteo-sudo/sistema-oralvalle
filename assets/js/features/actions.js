@@ -96,11 +96,11 @@ window.NexoBackfillLabEvolution = async function(labOrders) {
 };
 
 /* Janelas próprias da agenda, compatíveis com celular e desktop. */
-function ovAgDialog(title, content, onSubmit) {
+function ovAgDialog(title, content, onSubmit, submitLabel='Salvar') {
   document.querySelector('.ov-ag-modal-backdrop')?.remove();
   const backdrop=document.createElement('div');
   backdrop.className='ov-ag-modal-backdrop';
-  backdrop.innerHTML=`<section class="ov-ag-modal" role="dialog" aria-modal="true" aria-labelledby="ovAgTitle"><div class="ov-ag-modal-head"><h3 id="ovAgTitle">${title}</h3><button type="button" class="ov-ag-modal-close" aria-label="Fechar">✕</button></div><form class="ov-ag-modal-form">${content}<div class="ov-ag-modal-footer"><button type="button" class="ghost ov-ag-cancel">Cancelar</button><button type="submit">Salvar</button></div></form></section>`;
+  backdrop.innerHTML=`<section class="ov-ag-modal" role="dialog" aria-modal="true" aria-labelledby="ovAgTitle"><div class="ov-ag-modal-head"><h3 id="ovAgTitle">${title}</h3><button type="button" class="ov-ag-modal-close" aria-label="Fechar">✕</button></div><form class="ov-ag-modal-form">${content}<div class="ov-ag-modal-footer"><button type="button" class="ghost ov-ag-cancel">Cancelar</button><button type="submit">${submitLabel}</button></div></form></section>`;
   document.body.appendChild(backdrop);
   const close=()=>{document.removeEventListener('keydown',onKey);backdrop.remove()};
   const onKey=e=>{if(e.key==='Escape')close()};
@@ -641,8 +641,12 @@ const A={
     });
     view.trSel=[];view.trForm=false;view.trDraft=null;save();render();
     toast(list.length>1?list.length+' tratamentos adicionados':'Tratamento adicionado'+(orc?' ao orçamento':''),2400)},
-  trbaixa:(b,d,p)=>{
+  trbaixa:async (b,d,p)=>{
     if(!p)return;
+    // Carrega o histórico completo antes de abrir o formulário para não substituir
+    // evoluções que ainda estejam apenas no armazenamento remoto.
+    try{p=await window.NexoEnsurePatientEvolutionLoaded(p.id)}catch(error){toast('Não foi possível carregar o prontuário: '+(error?.message||error),5000);return}
+    const clinic=window.OralCloud?.clinicId||null,patientId=String(p.id);
     const o=d.o&&getO(p,d.o);
     if(d.o&&(!o||o.status!=='Aprovado')){toast('O orçamento precisa estar aprovado.');return}
     let item=o?.itens.find(i=>String(i.id)===String(d.item));
@@ -654,17 +658,45 @@ const A={
     if(x.vid||item?.vid||x.status==='Concluído'){toast('Este procedimento já foi concluído.');return}
     if(x.status==='Cancelado'||item?.status==='Cancelado'){toast('Este procedimento está cancelado.');return}
     if(!x.dt){toast('Escolha o dentista responsável no orçamento antes de concluir.');return}
-    let v=item?.paymentSaleId?db.vd.find(v=>v.id===item.paymentSaleId&&v.pid===p.id):null;
-    if(item?.paymentSaleId&&!v){toast('Vínculo financeiro não encontrado. Confira antes de concluir.');return}
-    const val=v?num(v.valor):r2(num(x.valor));if(!(val>0)){toast('Informe o valor do procedimento no orçamento.');return}
-    if(!confirm('Concluir '+(x.proc||'este procedimento')+(x.dente?' — dente '+x.dente:'')+'? Isso registra somente esta execução clínica e preserva os pagamentos existentes.'))return;
-    const mm=comCalc(x.dt,x.proc,val,qOf(x)),rep=r2(mm.rep),data=tdy();
-    if(fresh){x.id=uid();(p.trat=p.trat||[]).push(x);item.tid=x.id}
-    if(v){Object.assign(v,{dt:x.dt,proc:x.proc,mat:mm.mat,lab:mm.lab,rep,clinicalPending:false,performedAt:data})}
-    else{v={id:uid(),pid:p.id,dt:x.dt,proc:x.proc,valor:val,mat:mm.mat,lab:mm.lab,rep,data,pg:[]};db.vd.push(v)}
-    x.vid=v.id;x.status='Concluído';x.rep=rep;x.data=data;
-    (p.evol=p.evol||[]).push({id:uid(),data,n:x.dente||'',txt:(x.proc||'Procedimento')+(x.dente?' ('+dLab(x.dente)+' '+x.dente+')':'')+(x.obs?': '+x.obs:''),auto:true,vid:v.id,tid:x.id});
-    if(item)item.vid=v.id;save();render();toast('Procedimento concluído. Pagamentos existentes preservados.');
+    const existingSale=item?.paymentSaleId?db.vd.find(v=>v.id===item.paymentSaleId&&v.pid===p.id):null;
+    if(item?.paymentSaleId&&!existingSale){toast('Vínculo financeiro não encontrado. Confira antes de concluir.');return}
+    const val=existingSale?num(existingSale.valor):r2(num(x.valor));
+    if(!(val>0)){toast('Informe o valor do procedimento no orçamento.');return}
+    const today=tdy();
+    const tooth=x.dente?String(x.dente):'';
+    const dentistName=dName(x.dt);
+    const details=`<p class="ov-ag-modal-note"><strong>${esc(p.nome)}</strong> · ${esc(x.proc||'Procedimento')}${tooth?' · Dente '+esc(tooth):''}<br>Dentista responsável: ${esc(dentistName)}</p>
+      <label>Data do atendimento<input type="date" name="date" required max="${today}" value="${today}"></label>
+      <label>Descrição da evolução clínica<textarea name="description" required maxlength="5000" rows="7" placeholder="Descreva o procedimento realizado, a técnica utilizada, materiais, resposta do paciente e orientações..." style="display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:11px;border:1px solid #666;border-radius:8px;background:transparent;color:inherit;resize:vertical;min-height:150px"></textarea></label>
+      <p class="ov-ag-modal-note">A descrição será registrada no histórico de evolução do paciente. O procedimento só será concluído depois de salvar este registro.</p>`;
+    ovAgDialog('Registrar evolução e concluir procedimento',details,form=>{
+      if(String(cur()?.id||'')!==patientId||String(p.id)!==patientId||(window.OralCloud?.clinicId||null)!==clinic){toast('O prontuário ou a clínica mudou. Feche e abra o paciente novamente.');return false}
+      const date=String(form.get('date')||'').trim();
+      const description=String(form.get('description')||'').trim();
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>today){toast('Informe uma data válida, igual ou anterior a hoje.');return false}
+      if(!description){toast('Descreva o procedimento realizado antes de concluir.');return false}
+      if(description.length>5000){toast('A descrição ultrapassou o limite de 5.000 caracteres.');return false}
+      // Revalida o item imediatamente antes da baixa para evitar dupla conclusão.
+      if(x.vid||x.status==='Concluído'||item?.vid||item?.status==='Concluído'){toast('Este procedimento já foi concluído. Atualize o prontuário.');return false}
+      const mm=comCalc(x.dt,x.proc,val,qOf(x)),rep=r2(mm.rep);
+      if(fresh){x.id=uid();(p.trat=p.trat||[]).push(x);if(item)item.tid=x.id}
+      let sale=existingSale;
+      if(sale){Object.assign(sale,{dt:x.dt,proc:x.proc,mat:mm.mat,lab:mm.lab,rep,clinicalPending:false,performedAt:date})}
+      else{sale={id:uid(),pid:p.id,dt:x.dt,proc:x.proc,valor:val,mat:mm.mat,lab:mm.lab,rep,data:date,pg:[]};db.vd.push(sale)}
+      x.vid=sale.id;x.status='Concluído';x.rep=rep;x.data=date;x.concluidoEm=date;
+      if(item){item.vid=sale.id;item.status='Concluído';item.concluidoEm=date}
+      const evolutionId=uid();
+      const heading=(x.proc||'Procedimento')+(tooth?' — Dente '+tooth:'');
+      (p.evol=p.evol||[]).push({
+        id:evolutionId,data:date,n:tooth,
+        txt:heading+'\nProfissional: '+dentistName+'\nDescrição: '+description+(x.obs?'\nObservação do orçamento: '+String(x.obs):''),
+        auto:true,vid:sale.id,tid:x.id,sourceType:'procedure_completion',sourceId:String(x.id),
+        sourceEventKey:'procedure-completion:'+String(x.id),
+        performedByDentistId:x.dt,performedByDentistName:dentistName
+      });
+      save();render();toast('Evolução salva e procedimento concluído.');
+      return true;
+    },'Salvar evolução e concluir');
   },
   rmtr:(b,d,p)=>{
     const x=(p.trat||[]).find(t=>String(t.id)===String(d.id));
