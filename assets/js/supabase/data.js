@@ -330,7 +330,7 @@
       const c = cloud();
       if (!state || state.clinic !== clinic || c.clinicId !== clinic)
         throw fail('LOAD_REQUIRED', 'Carregue esta clínica antes de salvar.');
-      const current = flatten(captured), changes = [];
+      const current = flatten(captured), changes = [], expectedRows = {};
       const currentRows = [...current.values()];
       const ownerOf = rowOwners(currentRows, state);
       const reminderBaseline = new Map();
@@ -348,6 +348,9 @@
           reminderBaseline.set(value.id, before?.row.dados ?? null);
         }
         changes.push(deletion ? { table: value.table, id: value.id, delete: true } : value);
+        // O servidor compara somente as linhas que esta gravação pretende alterar.
+        // Assim, mudanças em outros pacientes/registros não bloqueiam este salvamento.
+        expectedRows[value.table + ':' + value.id] = before ? before.row : null;
       }
       current.forEach((value, key) => {
         if (!deferredRowAllowed(value, ownerOf, state)) return;
@@ -359,14 +362,27 @@
       state.baseline.forEach((value, key) => { if (!current.has(key)) changed(value, true, value); });
       if (changes.length > 50000)
         throw fail('IMPORT_TOO_LARGE', 'Importação excede 50.000 alterações por transação. Não divida automaticamente: solicite uma importação administrativa para manter as relações.');
-      // Leave a rebased session stale until the normal sync reloads the remote data.
-      if (!changes.length && state.awaitingReminderSync) return state.revision;
+      // Keep a rebased session on its old revision until normal sync reloads remote data.
+      if (!changes.length && state.awaitingRemoteSync) return state.revision;
       const writeBody = { p_clinic: clinic, p_revision: state.revision, p_changes: changes };
       let result;
       try {
-        result = operationId
-          ? await rpc('clinic_apply_offline', { ...writeBody, p_operation: operationId })
-          : await rpc('clinic_apply', writeBody);
+        if (operationId) {
+          // Escritas offline continuam usando recibos idempotentes e a proteção estrita.
+          result = await rpc('clinic_apply_offline', { ...writeBody, p_operation: operationId });
+        } else if (!changes.length || reminderBaseline.size === changes.length) {
+          // No-op valida a revisão global. Lembretes já possuem RPC independente legado.
+          result = await rpc('clinic_apply', writeBody);
+        } else {
+          try {
+            result = await rpc('clinic_apply_concurrent', { ...writeBody, p_expected: expectedRows });
+          } catch (error) {
+            // Compatibilidade durante a implantação: sem a migration nova, mantém o
+            // salvamento antigo (com conflito global seguro, sem sobrescrita).
+            if (error.code !== 'PGRST202') throw error;
+            result = await rpc('clinic_apply', writeBody);
+          }
+        }
       } catch (error) {
         const conflict = error.code === '40001' || /CLOUD_CONFLICT/i.test(error.message);
         if (operationId || !conflict || !changes.length || reminderBaseline.size !== changes.length || cloud().clinicId !== clinic) throw error;
@@ -389,8 +405,8 @@
         if (!deferredPatientTables.has(value.table) || deferredRowAllowed(value, baselineOwnerOf, state)) baseline.delete(key);
       });
       current.forEach((value, key) => { if (deferredRowAllowed(value, ownerOf, state) || !deferredPatientTables.has(value.table)) baseline.set(key, value); });
-      const awaitingReminderSync = result.rebased === true;
-      state = { ...state, revision: awaitingReminderSync ? state.revision : result.revision, baseline, awaitingReminderSync };
+      const awaitingRemoteSync = result.rebased === true;
+      state = { ...state, revision: awaitingRemoteSync ? state.revision : result.revision, baseline, awaitingRemoteSync };
       state.patients = new Map([...current.values()].filter(value => value.table === 'patients' && value.row.kind === 'object')
         .map(value => [JSON.stringify(value.row.dados.id), state.patients.get(JSON.stringify(value.row.dados.id)) || value.id]));
       return state.revision;
