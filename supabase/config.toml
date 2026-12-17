@@ -11,3 +11,11 @@ verify_jwt = false
 
 [functions.nexodent-whatsapp-messaging-webhook]
 verify_jwt = false
+
+# O handler valida JWT, administrador ativo e vínculo com a clínica.
+[functions.nexodent-dentist-invites]
+verify_jwt = false
+
+# O handler valida JWT, administrador ativo e vínculo com a clínica.
+[functions.nexodent-dentist-invites]
+verify_jwt = false
