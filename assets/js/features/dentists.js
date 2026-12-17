@@ -1,5 +1,36 @@
 /* ===== dentistas ===== */
+let dentistInviteStatus = {};
+let dentistInviteStatusLoading = false;
+let dentistInviteStatusLoadedAt = 0;
+async function loadDentistInviteStatus(force=false){
+  if(dentistInviteStatusLoading||!ME?.admin||!window.OralCloud?.enabled||!OralCloud.clinicId)return;
+  if(!force&&Date.now()-dentistInviteStatusLoadedAt<60000)return;
+  dentistInviteStatusLoading=true;
+  try{
+    const result=await OralCloud.request('/functions/v1/nexodent-dentist-invites',{method:'POST',body:{action:'status',clinic_id:OralCloud.clinicId}});
+    dentistInviteStatus={};
+    (Array.isArray(result?.invites)?result.invites:[]).forEach(item=>{dentistInviteStatus[String(item.dentist_id)]={...item};});
+    dentistInviteStatusLoadedAt=Date.now();
+    if(!LOCKED&&view?.h==='dt')render();
+  }catch(error){console.warn('NexoDent: não foi possível carregar os convites dos dentistas.',error);}
+  finally{dentistInviteStatusLoading=false;}
+}
+function dentistInviteHtml(dentist){
+  if(!ME?.admin||!window.OralCloud?.enabled||!OralCloud.clinicId||dentist.ativo===false)return '';
+  const invite=dentistInviteStatus[String(dentist.id)]||{};
+  const activated=invite.status==='activated',pending=invite.status==='pending';
+  const status=activated?'Acesso ativado':pending?'Convite enviado · aguardando ativação':'Ainda não convidado';
+  return `<div class="card" style="margin-top:12px;padding:12px;border:1px solid var(--line,#dce3e8)">
+    <strong>🔐 Acesso do dentista</strong>
+    <p class="note" style="margin:5px 0 9px">${esc(status)}${invite.activated_at?' em '+fd(String(invite.activated_at).slice(0,10)):''}</p>
+    <label for="dt-invite-${esc(dentist.id)}">E-mail do dentista</label>
+    <input id="dt-invite-${esc(dentist.id)}" type="email" autocomplete="email" maxlength="254" value="${esc(invite.email||'')}" placeholder="dentista@email.com" ${activated||pending?'readonly':''}>
+    <button type="button" class="sm" style="width:100%;margin-top:9px" data-dentist-invite="${esc(dentist.id)}" ${activated||pending?'disabled':''}>${activated?'Acesso ativado':pending?'Convite enviado':'Enviar convite de acesso'}</button>
+    <p class="note" style="margin:7px 0 0">O dentista receberá um link por e-mail para criar a senha e ativar o próprio acesso.</p>
+  </div>`;
+}
 function dtHtml(){
+  loadDentistInviteStatus();
   const openCards = new Set([...document.querySelectorAll('.dt-collapsible[data-dentist-id][open]')]
     .map(card => card.dataset.dentistId));
   const novo=`<details class="dt-new-collapsible"><summary class="dt-new-toggle">+ Adicionar dentista <span aria-hidden="true">⌄</span></summary><div class="card dt-novo"><h2>Novo dentista</h2><label for="dn">Nome</label><input id="dn" autocomplete="off"><label for="dm">Como é a comissão</label><select id="dm">${selOpts(MODOS,'pct')}</select><div class="row" style="align-items:flex-start"><div><label for="dp">Percentual (%)</label><input id="dp" inputmode="decimal" value="40"></div></div><label for="dbs">Base de cálculo do percentual</label><select id="dbs">${selOpts(BASES,'bruto')}</select><div style="margin-top:12px"><button data-act="adddt" style="width:100%">Cadastrar dentista</button></div></div></details>`;
@@ -10,41 +41,33 @@ function dtHtml(){
     <div class="row" style="align-items:flex-start"><div><label style="margin-top:8px">Nome</label><input data-d="${esc(d.id)}" data-f="nome" value="${esc(d.nome)}"></div><div><label style="margin-top:8px">Percentual (%)</label><input data-d="${esc(d.id)}" data-f="pct" inputmode="decimal" value="${esc(d.pct)}"></div></div>
     <label>CRO (aparece no receituário)</label><input data-d="${esc(d.id)}" data-f="cro" value="${esc(d.cro||'')}" placeholder="Ex.: CRO-MG 12345" autocomplete="off"><label>Como é a comissão</label><select data-d="${esc(d.id)}" data-f="modo">${selOpts(MODOS,d.modo)}</select><label>Base de cálculo do percentual</label><select data-d="${esc(d.id)}" data-f="base">${selOpts(BASES,d.base)}</select>
     ${dentistStampControls(d)}${dentistSignatureControls(d)}
-    ${ME?.admin && window.OralCloud?.enabled && window.OralCloud?.clinicId && d.ativo!==false ? `<div class="card" style="margin-top:12px;border:1px solid var(--ac);padding:12px"><strong>🔐 Vínculo profissional</strong><p class="note">Vincule este dentista à sua própria conta autenticada. Não altera evoluções existentes.</p><button type="button" class="sm" data-nexo-link-self="${esc(d.id)}">Vincular à minha conta</button></div>` : ''}
+    ${dentistInviteHtml(d)}
     <div class="row dt-act"><button class="ghost sm" data-act="dtarq" data-id="${esc(d.id)}">${d.ativo===false?'Reativar':'Arquivar'}</button>${mv?'':`<button class="danger sm" data-act="rmdt" data-id="${esc(d.id)}">${delArm===d.id?'Toque de novo para excluir':'Excluir'}</button>`}</div>${mv?'<p class="note" style="margin:8px 0 0">Tem movimento registrado: só pode ser arquivado.</p>':''}</details>`}).join(''):'<div class="empty">Nenhum dentista cadastrado.</div>')+
   '<p class="note">Mudar a regra de um dentista vale só para as próximas vendas. As vendas já lançadas mantêm a comissão que foi calculada na hora.</p>';
 }
 
 
-/* Vinculação segura via RPC, sem chaves de serviço e sem acesso direto à tabela. */
-document.addEventListener('click', async function nexodentLinkMyDentist(event) {
-  const button = event.target.closest('[data-nexo-link-self]');
-  if (!button) return;
-  event.preventDefault();
-  event.stopPropagation();
-  if (!ME?.admin || !ME?.id || !window.OralCloud?.enabled || !OralCloud.clinicId) {
-    toast('Entre como administrador para vincular o dentista.'); return;
-  }
-  const dentistId = button.getAttribute('data-nexo-link-self');
-  const dentist = db.dt.find(item => item.id === dentistId && item.ativo !== false);
-  if (!dentist) { toast('Dentista ativo não encontrado.'); return; }
-  if (!confirm(`Vincular ${dentist.nome} à sua conta (${ME.nome})? Cada conta pode ter apenas um dentista.`)) return;
-  button.disabled = true;
-  try {
-    await OralCloud.request('/rest/v1/rpc/nexodent_link_dentist', {
-      method: 'POST', body: { p_clinic: OralCloud.clinicId, p_user_id: ME.id, p_dentist_id: dentistId }
-    });
-    const mine = await OralCloud.request('/rest/v1/rpc/nexodent_my_dentist', {
-      method: 'POST', body: { p_clinic: OralCloud.clinicId }
-    });
-    if (!Array.isArray(mine) || !mine.some(item => item.dentist_id === dentistId || String(item.dentist_id).includes('\"' + dentistId + '\"'))) {
-      throw new Error('Vínculo não confirmado pela consulta ao Supabase.');
-    }
-    toast('Dentista vinculado à sua conta com sucesso.');
-  } catch (error) {
-    toast('Vínculo não realizado: ' + (error?.message || 'erro desconhecido'));
-  } finally { button.disabled = false; }
-}, true);
+/* Convite individual: o servidor valida o administrador e cria a conta Supabase. */
+document.addEventListener('click', async function nexodentInviteDentist(event){
+  const button=event.target.closest('[data-dentist-invite]');
+  if(!button)return;
+  event.preventDefault();event.stopPropagation();
+  if(!ME?.admin||!window.OralCloud?.enabled||!OralCloud.clinicId){toast('Entre como administrador da clínica para enviar convites.');return;}
+  const dentistId=button.getAttribute('data-dentist-invite');
+  const dentist=db.dt.find(item=>String(item.id)===String(dentistId)&&item.ativo!==false);
+  const input=document.getElementById('dt-invite-'+dentistId),email=String(input?.value||'').trim().toLowerCase();
+  if(!dentist){toast('Dentista ativo não encontrado.');return;}
+  if(!/^\S+@\S+\.\S+$/.test(email)){toast('Informe um e-mail válido para o dentista.');input?.focus();return;}
+  if(!confirm(`Enviar convite de acesso para ${dentist.nome} (${email})?`))return;
+  button.disabled=true;button.textContent='Enviando convite…';
+  try{
+    const result=await OralCloud.request('/functions/v1/nexodent-dentist-invites',{method:'POST',body:{action:'invite',clinic_id:OralCloud.clinicId,dentist_id:String(dentist.id),email}});
+    if(!result?.ok)throw new Error(result?.error||'O servidor não confirmou o convite.');
+    dentistInviteStatus[String(dentist.id)]={email,status:'pending',invited_at:new Date().toISOString()};
+    dentistInviteStatusLoadedAt=Date.now();
+    render();toast('Convite enviado. O acesso ficará pendente até o dentista confirmar o e-mail.');
+  }catch(error){button.disabled=false;button.textContent='Enviar convite de acesso';toast('Não foi possível enviar: '+(error?.message||'erro desconhecido'));}
+},true);
 
 /* O carimbo pertence ao cadastro do dentista e usa a sincronização desse registro. */
 const dentistStampFile = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
