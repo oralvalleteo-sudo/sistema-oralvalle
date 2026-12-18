@@ -2,10 +2,10 @@
 
 Na aba **Laboratório**, abrir **Contas dos laboratórios**. Os custos são preenchidos em **Trabalhos → Novo trabalho/Editar → Custo do laboratório**, com paciente e laboratório responsável.
 
-A nova tela apresenta pacientes distintos e trabalhos por laboratório, custo, pago e saldo pendente, incluindo trabalhos entregues e sem data prevista. Filtros permitem consultar um laboratório, paciente/trabalho e situação de pagamento. O CSV usa o filtro atual; os indicadores e o resumo geral consideram todos os trabalhos não cancelados.
+A nova tela apresenta pacientes distintos e trabalhos por laboratório, custo, pago e saldo pendente, incluindo trabalhos entregues e sem data prevista. O resumo por laboratório calcula a dívida consolidada como custo total menos pagamentos totais (sem deixar créditos excedentes de um trabalho isolados). A baixa é feita no nível do laboratório: o usuário informa um único valor até o saldo devedor total, sem selecionar procedimento. Para preservar o histórico financeiro já existente, a RPC distribui internamente o pagamento entre os trabalhos em aberto, por ordem de cadastro, em uma única transação. Os custos originais dos trabalhos não são alterados. Filtros permitem consultar um laboratório, paciente/trabalho e situação de pagamento. O CSV usa o filtro atual; os indicadores e o resumo geral consideram todos os trabalhos não cancelados.
 
 - Custos zero são destacados como não informados; não representam um preço acordado.
-- Cada trabalho calcula o seu saldo antes da soma. Pagamento acima do custo de um trabalho não quita outro trabalho.
+- A baixa de conta é limitada ao saldo consolidado do laboratório. Créditos pagos acima do custo de um trabalho entram na conciliação do saldo total do mesmo laboratório.
 - Saldo legado e evento de abertura representam a mesma origem: usa-se o maior deles uma vez, somando somente parcelas posteriores.
 - Trabalhos cancelados com pagamentos são destacados para conferência de crédito/devolução; cancelar não estorna dinheiro.
 - Pagamentos parciais exigem valor, data já ocorrida e forma, confirmação e acesso de edição ao financeiro. A tela bloqueia duplo envio e exige atualização quando não consegue confirmar a resposta.
