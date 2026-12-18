@@ -973,11 +973,13 @@ const A={
   dtarq:(b,d)=>{const x=db.dt.find(y=>y.id===d.id);x.ativo=x.ativo===false;save();render()},
   rmdt:(b,d)=>arm(d.id,()=>{db.dt=db.dt.filter(x=>x.id!==d.id);save();render()}),
   cpay:(b,d)=>{
-    const inp=document.querySelector(`[data-cpv="${esc(d.id)}"]`),val=num(inp.value),t=dtTot(d.id);
+    const month=String(view.cm||tdy().slice(0,7)).slice(0,7);
+    const inp=document.querySelector(`[data-cpv="${esc(d.id)}"]`),val=num(inp?.value),t=dtMonthTot(d.id,month);
     if(!(val>0)){toast('Informe o valor pago');return}
-    if(val>t.apagar+0.005){toast('Valor maior que o saldo a pagar ('+brl(t.apagar)+')',3000);return}
-    const dI=document.querySelector(`[data-cpd="${esc(d.id)}"]`),oI=document.querySelector(`[data-cpo="${esc(d.id)}"]`);
-    db.cp.push({id:uid(),dt:d.id,data:(dI&&dI.value)||tdy(),valor:r2(val),obs:oI?oI.value.trim():''});save();render();toast('Pagamento registrado')},
+    if(val>t.apagar+0.005){toast('Valor maior que o saldo pendente deste mês ('+brl(t.apagar)+')',3000);return}
+    const dI=document.querySelector(`[data-cpd="${esc(d.id)}"]`),oI=document.querySelector(`[data-cpo="${esc(d.id)}"]`),paidAt=(dI&&dI.value)||tdy();
+    if(String(paidAt).slice(0,7)!==month){toast('A data do pagamento precisa pertencer ao mês selecionado ('+month+').',3500);return}
+    db.cp.push({id:uid(),dt:d.id,data:paidAt,valor:r2(val),obs:oI?oI.value.trim():''});save();render();toast('Pagamento do mês registrado')},
   cpayextra:(b,d)=>{
     const dentist=db.dt.find(item=>String(item.id)===String(d.id));
     const canAdd=()=>pmLvl('cm')>=2&&pmLvl('dt')>=2;
