@@ -979,7 +979,7 @@ const A={
     if(val>t.apagar+0.005){toast('Valor maior que o saldo pendente deste mês ('+brl(t.apagar)+')',3000);return}
     const dI=document.querySelector(`[data-cpd="${esc(d.id)}"]`),oI=document.querySelector(`[data-cpo="${esc(d.id)}"]`),paidAt=(dI&&dI.value)||tdy();
     if(String(paidAt).slice(0,7)!==month){toast('A data do pagamento precisa pertencer ao mês selecionado ('+month+').',3500);return}
-    db.cp.push({id:uid(),dt:d.id,data:paidAt,valor:r2(val),obs:oI?oI.value.trim():''});save();render();toast('Pagamento do mês registrado')},
+    const workIds=salesForAccounting().filter(x=>String(x.dt)===String(d.id)&&String(x.data||'').slice(0,7)===month).map(x=>String(x.id));db.cp.push({id:uid(),dt:d.id,data:paidAt,valor:r2(val),obs:oI?oI.value.trim():'',workIds});save();render();toast('Pagamento do mês registrado')},
   cpayextra:(b,d)=>{
     const dentist=db.dt.find(item=>String(item.id)===String(d.id));
     const canAdd=()=>pmLvl('cm')>=2&&pmLvl('dt')>=2;
