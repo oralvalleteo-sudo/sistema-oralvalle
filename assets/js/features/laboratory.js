@@ -89,9 +89,14 @@ async function fetchOrdersImpl(force=false,sequence){
    orders=data.sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))||String(a.id).localeCompare(String(b.id)));
   }else orders=localRead();
   loadedClinic=id||'local';publishOrders();
-  // Recupera históricos de laboratório e últimas etapas/altas de prótese e implantes já existentes.
-  // A rotina usa chaves estáveis, então abrir/atualizar a tela não duplica lançamentos.
-  try{if(window.NexoBackfillCareEvolution)await window.NexoBackfillCareEvolution();if(window.NexoBackfillLabEvolution)await window.NexoBackfillLabEvolution(orders);}catch(backfillError){console.error('Falha ao recuperar evolução histórica:',backfillError);}
+  // A tela principal não deve esperar pela recuperação histórica para aparecer.
+  // As rotinas usam chaves estáveis e continuam em segundo plano, sem bloquear a interface.
+  Promise.resolve().then(async()=>{
+   try{
+    if(window.NexoBackfillCareEvolution)await window.NexoBackfillCareEvolution();
+    if(window.NexoBackfillLabEvolution)await window.NexoBackfillLabEvolution(orders);
+   }catch(backfillError){console.error('Falha ao recuperar evolução histórica:',backfillError);}
+  });
  }catch(e){if(sequence!==orderEpoch)return;orders=[];loadedClinic=null;error='Não foi possível carregar os trabalhos: '+(e.message||'erro de conexão');}
  finally{if(sequence===orderEpoch){loading=false;renderLab();}}
 }
