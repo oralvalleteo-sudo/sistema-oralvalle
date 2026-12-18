@@ -111,53 +111,41 @@ function dtRepasseExtras(id){
   return Array.isArray(entries)?entries:[];
 }
 function dtTot(id,accounting=salesForAccounting()){
-  const allMonths=[...new Set(accounting.filter(x=>String(x.dt)===String(id)).map(x=>String(x.data||'').slice(0,7)))];
-  let g=0,l=0,p=0,extra=0,apagar=0;
-  for(const month of allMonths){
-    const part=dtMonthTot(id,month,accounting);
-    g=r2(g+part.g);l=r2(l+part.l);p=r2(p+part.p);extra=r2(extra+part.extra);apagar=r2(apagar+part.apagar);
+  const months=[...new Set(accounting.filter(x=>String(x.dt)===String(id)).map(x=>String(x.data||'').slice(0,7)))];
+  let g=0,l=0,p=0,extra=0,apagar=0,prev=0;
+  for(const month of months){
+    const t=dtMonthTot(id,month,accounting);
+    g=r2(g+t.g);l=r2(l+t.l);p=r2(p+t.p);extra=r2(extra+t.extra);apagar=r2(apagar+t.apagar);prev=r2(prev+t.prev);
   }
-  return {g,l,p,extra,apagar,prev:0,exc:0};
+  return {g,l,p,extra,apagar,prev,exc:0};
 }
 // Fechamento mensal: pagamentos e acréscimos de outros meses não reduzem este mês.
 function dtMonthTot(id,month,accounting=salesForAccounting()){
   const key=String(month||tdy()).slice(0,7);
-  const works=accounting
-    .filter(x=>String(x.dt)===String(id)&&String(x.data||'').slice(0,7)===key)
-    .map(x=>({date:String(x.data||''),due:Math.max(0,r2(num(x.rep))),kind:'work'}))
-    .filter(x=>x.due>0);
-  const extras=dtRepasseExtras(id)
-    .filter(x=>String(x.data||'').slice(0,7)===key)
-    .map(x=>({date:String(x.data||''),due:Math.max(0,r2(num(x.valor))),kind:'extra'}))
-    .filter(x=>x.due>0);
-  const obligations=[...works,...extras].sort((a,b)=>a.date.localeCompare(b.date));
-  const payments=db.cp
-    .filter(c=>String(c.dt)===String(id)&&String(c.data||'').slice(0,7)===key)
-    .slice()
-    .sort((a,b)=>String(a.data||'').localeCompare(String(b.data||'')));
-  const g=r2(works.reduce((n,x)=>n+x.due,0));
-  const extra=r2(extras.reduce((n,x)=>n+x.due,0));
-  let allocated=0;
-  // Cada pagamento quita somente trabalhos/acréscimos que já existiam na data
-  // em que o repasse foi realizado. Não sobra crédito para abater trabalhos futuros.
+  const works=accounting.filter(x=>String(x.dt)===String(id)&&String(x.data||'').slice(0,7)===key);
+  const workMap=new Map(works.map(x=>[String(x.id),{id:String(x.id),date:String(x.data||''),remaining:Math.max(0,r2(num(x.rep)))}]));
+  const g=r2(works.reduce((n,x)=>n+num(x.rep),0));
+  const payments=db.cp.filter(c=>String(c.dt)===String(id)&&String(c.data||'').slice(0,7)===key&&Array.isArray(c.workIds)&&c.workIds.length)
+    .slice().sort((a,b)=>String(a.data||'').localeCompare(String(b.data||'')));
+  let p=0;
   for(const payment of payments){
     let remaining=Math.max(0,r2(num(payment.valor)));
-    const paidAt=String(payment.data||'');
-    for(const obligation of obligations){
+    const linked=[...new Set(payment.workIds.map(String))]
+      .map(workId=>workMap.get(workId)).filter(Boolean)
+      .sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+    for(const work of linked){
       if(remaining<=0)break;
-      if(obligation.date>paidAt||obligation.remaining===0)continue;
-      if(obligation.remaining===undefined)obligation.remaining=obligation.due;
-      const part=Math.min(remaining,obligation.remaining);
-      obligation.remaining=r2(obligation.remaining-part);
+      const part=Math.min(remaining,work.remaining);
+      work.remaining=r2(work.remaining-part);
       remaining=r2(remaining-part);
-      allocated=r2(allocated+part);
+      p=r2(p+part);
     }
   }
-  const dueRemaining=r2(obligations.reduce((n,x)=>n+(x.remaining===undefined?x.due:x.remaining),0));
-  const generated=r2(g+extra);
-  const l=works.reduce((n,x)=>n+x.due,0); // comissão gerada e devida, independente do recebimento do paciente
-  const prev=0;
-  return {g:l, l, p:allocated, extra, apagar:Math.max(0,dueRemaining), prev, exc:0};
+  const extras=dtRepasseExtras(id).filter(x=>String(x.data||'').slice(0,7)===key);
+  const extra=r2(extras.reduce((n,x)=>n+num(x.valor),0));
+  const dueRemaining=r2([...workMap.values()].reduce((n,x)=>n+x.remaining,0)+extra);
+  const liberated=works.reduce((n,x)=>n+liberada(x),0);
+  return {g,l:r2(liberated),p,extra,apagar:Math.max(0,dueRemaining),prev:Math.max(0,r2(g-liberated)),exc:0};
 }
 function dtMoves(id){return dtRepasseExtras(id).length>0||db.vd.some(v=>v.dt===id)||db.cp.some(c=>c.dt===id)||db.ag.some(a=>a.dt===id)||db.p.some(p=>p.orcs.some(o=>o.itens.some(i=>i.dt===id)))}
 function hcFix(h){return num(h.alu)+num(h.eqp)+num(h.luz)+num(h.net)+num(h.fix)}
