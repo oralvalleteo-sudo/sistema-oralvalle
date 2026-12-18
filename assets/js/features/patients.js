@@ -638,10 +638,14 @@ function obPanel(o,it,i){
 }
 function itemHtml(o,it,i){
   const base=`data-o="${esc(o.id)}" data-i="${i}"`;
+  const patient=db.p.find(person=>(person.orcs||[]).some(budget=>String(budget.id)===String(o.id)));
+  const requiresLab=typeof window.NexoLabRequiresItem==='function'?window.NexoLabRequiresItem(it):it.labRequired===true;
+  const labStatus=it.labSentAt?'<span class="badge stt-ok" style="flex:none">Encaminhado ao laboratório</span>':(o.status==='Aprovado'&&requiresLab?'<span class="badge stt-wr" style="flex:none">Pendente de encaminhamento</span>':'');
+  const labControls=`<div class="row" style="align-items:center;justify-content:space-between;gap:8px;margin:8px 0"><label class="chk" style="margin:0"><input type="checkbox" ${base} data-budget-lab="1"${requiresLab?' checked':''}> Exige trabalho laboratorial</label><span>${labStatus}</span>${o.status==='Aprovado'?`<button type="button" class="ghost sm" data-lab-budget-add="1" data-pid="${esc(patient?.id||'')}" data-o="${esc(o.id)}" data-i="${i}">Enviar ao laboratório</button>`:''}</div>`;
   return `<div class="oitem"><div class="oitem-h"><span class="oitem-n">Item ${i+1}</span></div><div class="it"><div class="ov-procedure-search"><input placeholder="Procedimento" aria-label="Procedimento" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ov-proc-${esc(o.id)}-${i}" autocomplete="off" ${base} data-f="proc" value="${esc(it.proc)}"><div id="ov-proc-${esc(o.id)}-${i}" class="ag-sug" role="listbox" aria-label="Procedimentos" hidden></div></div><input placeholder="Dente" inputmode="numeric" ${base} data-f="dente" value="${esc(it.dente)}"><input placeholder="R$" inputmode="decimal" ${base} data-f="valor" value="${esc(it.valor)}"><button class="danger sm" aria-label="Remover item" data-act="rmi" data-o="${esc(o.id)}" data-i="${i}">×</button></div>
   <input style="margin-bottom:6px" placeholder="O que precisa ser feito (aparece na impressão)" ${base} data-f="obs" value="${esc(it.obs||'')}">
   <div class="row" style="margin-bottom:4px"><select ${base} data-f="dt" aria-label="Dentista que vai executar">${dentOpts(it.dt,'Dentista a definir')}</select>${it.vid||it.paymentSaleId?'<span class="badge" style="flex:none">Financeiro lançado</span>':(o.status==='Aprovado'?'<span class="badge stt-wr" style="flex:none">Aguardando baixa conjunta</span>':'')}</div>
-  
+  ${labControls}
   ${qOf(it)>1?(()=>{const m=itMult(it);return `<div class="note" style="margin:0 0 6px">${brl(m.u)} × ${m.q} dentes = ${brl(m.t)}</div>`})():''}
   <div class="note oitem-last" data-cpi="${o.id}:${i}">${esc(cpText(o,it))}</div></div>`;
 }

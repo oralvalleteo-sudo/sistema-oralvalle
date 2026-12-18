@@ -1,3 +1,31 @@
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.matches('[data-pr-lab]')){
+    if(!pmAllowed('pr',t.dataset)){t.checked=!t.checked;pmDeny();return;}
+    const procedure=(db.pr||[]).find(item=>String(item.id)===String(t.dataset.prLab));
+    if(!procedure){t.checked=!t.checked;toast('Procedimento não encontrado.');return;}
+    procedure.requiresLab=t.checked;
+    save();
+    toast(t.checked?'Procedimento configurado para encaminhamento automático ao Laboratório.':'Encaminhamento automático desativado para este procedimento.');
+    return;
+  }
+  if(t.matches('[data-budget-lab]')){
+    if(!pmAllowed('orcsave',t.dataset)){t.checked=!t.checked;pmDeny();return;}
+    const patient=cur(),budget=patient&&getO(patient,t.dataset.o),item=budget?.itens?.[Number(t.dataset.i)];
+    if(!patient||!budget||!item){t.checked=!t.checked;toast('Item do orçamento não encontrado.');return;}
+    item.labRequired=t.checked;
+    save();
+    if(t.checked&&budget.status==='Aprovado'&&typeof window.NexoLabSyncApprovedBudget==='function'){
+      window.NexoLabSyncApprovedBudget(patient,budget,{itemIds:[item.id],force:true}).then(result=>{
+        toast(result.created?'Trabalho encaminhado ao Laboratório.':'Item já cadastrado no Laboratório.');
+        render();
+      }).catch(error=>alert('Não foi possível encaminhar ao Laboratório: '+(error.message||error)));
+    }else if(t.checked){toast('Marcado. Será encaminhado automaticamente quando o orçamento for aprovado.');}
+    else{toast('Marcação removida. Um trabalho já encaminhado não será apagado automaticamente.');}
+    return;
+  }
+});
+
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   if(!pmAllowed(b.dataset.act,b.dataset)){pmDeny();return}
@@ -127,9 +155,9 @@ if(t.id==='trflt'){view.trFlt=t.value;render();return}
     if(f==='status'){
       o.status=t.value;save();render();
       if(o.status==='Aprovado'&&typeof window.NexoLabSyncApprovedBudget==='function'){
-        window.NexoLabSyncApprovedBudget(p,o).catch(err=>{
+        window.NexoLabSyncApprovedBudget(p,o).then(()=>render()).catch(err=>{
           console.error('Falha ao criar trabalhos laboratoriais:',err);
-          alert('Orçamento aprovado, mas os trabalhos não foram sincronizados com o Laboratório. Verifique a conexão e tente novamente ao selecionar Aprovado. Detalhe: '+(err?.message||err));
+          alert('Orçamento aprovado, mas os trabalhos não foram sincronizados com o Laboratório. Use “Enviar ao laboratório” no item ou “Verificar orçamentos aprovados” na aba Laboratório. Detalhe: '+(err?.message||err));
         });
       }
       return;
