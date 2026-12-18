@@ -115,6 +115,18 @@ function dtTot(id,accounting=salesForAccounting()){
   const extra=sum(dtRepasseExtras(id),'valor');
   return {g,l,p,extra,apagar:Math.max(0,r2(l+extra-p)),prev:Math.max(0,r2(g-l)),exc:Math.max(0,r2(p-l-extra))};
 }
+// Fechamento mensal: pagamentos e acréscimos de outros meses não reduzem este mês.
+function dtMonthTot(id,month,accounting=salesForAccounting()){
+  const key=String(month||tdy()).slice(0,7);
+  const s=accounting.filter(x=>String(x.dt)===String(id)&&String(x.data||'').slice(0,7)===key);
+  const g=sum(s,'rep');
+  const l=s.reduce((a,x)=>a+liberada(x),0);
+  const payments=db.cp.filter(c=>String(c.dt)===String(id)&&String(c.data||'').slice(0,7)===key);
+  const p=sum(payments,'valor');
+  const extras=dtRepasseExtras(id).filter(x=>String(x.data||'').slice(0,7)===key);
+  const extra=sum(extras,'valor');
+  return {g,l,p,extra,apagar:Math.max(0,r2(l+extra-p)),prev:Math.max(0,r2(g-l)),exc:Math.max(0,r2(p-l-extra))};
+}
 function dtMoves(id){return dtRepasseExtras(id).length>0||db.vd.some(v=>v.dt===id)||db.cp.some(c=>c.dt===id)||db.ag.some(a=>a.dt===id)||db.p.some(p=>p.orcs.some(o=>o.itens.some(i=>i.dt===id)))}
 function hcFix(h){return num(h.alu)+num(h.eqp)+num(h.luz)+num(h.net)+num(h.fix)}
 function hcCalc(h){
