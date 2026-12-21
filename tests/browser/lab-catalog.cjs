@@ -13,6 +13,10 @@ const assert=require('node:assert/strict');
    window.OralCloud={enabled:true,clinicId:'one',request:async(path,opts)=>{
     const body=opts?.body;
     if(path.includes('lab_price_catalog')){
+     if(opts?.method==='PATCH'){
+      const id=new URL(path,location.href).searchParams.get('id').slice(3);
+      return [Object.assign(catalog.find(r=>r.id===id),body)];
+     }
      if(body)catalog.push({...body,id:crypto.randomUUID()});
      return body?catalog.slice(-1):catalog;
     }
@@ -31,13 +35,28 @@ const assert=require('node:assert/strict');
   for(const file of ['lab-execution','laboratory','lab-payables'])await page.addScriptTag({path:'assets/js/features/'+file+'.js'});
   await page.evaluate(()=>render());
   const at=s=>page.locator(s);
+  await page.setViewportSize({width:1366,height:720});
+  await page.addStyleTag({path:'assets/css/app-shell.css'});
+  await page.addStyleTag({path:'assets/css/lab-payables.css'});
+  await page.addStyleTag({content:'main{width:1050px}'});
+  await page.addStyleTag({path:'assets/css/button-contrast.css'});
   await at('[data-lab="section-prices"]').click();
+  await at('#nxlab-price-cost').waitFor();
+  const activeColor=()=>at('.nxlab-navigation [aria-pressed=true]').evaluate(el=>getComputedStyle(el).backgroundColor);
+  const priceColor=await activeColor();
+  const sizes=await at('#nxlab-price-cost,#nxlab-price-form button').evaluateAll(nodes=>nodes.map(n=>[n.offsetWidth,n.offsetHeight,n.getBoundingClientRect().bottom]));
+  assert.equal(sizes.length,3);
+  for(const size of sizes)assert.ok(size.every((v,i)=>Math.abs(v-sizes[0][i])<2),JSON.stringify(sizes));
   for(const [lab,proc,cost] of [['A','Peça','12.35'],['B','Coroa','60'],['C','Coroa','80']]){
    await at('#nxlab-price-lab').fill(lab);
    await at('#nxlab-price-proc').fill(proc);
    await at('#nxlab-price-cost').fill(cost);
    await at('#nxlab-price-form button[type=submit]').click();
   }
+  page.once('dialog',d=>d.accept());
+  await at('[data-lab="price-toggle"]').first().click();
+  await page.getByText('Reativar',{exact:true}).click();
+  assert.equal(await page.evaluate(()=>catalog[0].active),true);
   await page.evaluate(()=>{
    window.budget={id:'b',status:'Aprovado',itens:[{id:1,proc:'PECA',qtd:3},{id:2,proc:'Coroa'},{id:3,proc:'Coroa',labRequired:false}]};
    window.sync=NexoLabSyncApprovedBudget(db.p[0],budget);
@@ -51,17 +70,30 @@ const assert=require('node:assert/strict');
    return (await NexoLabSyncApprovedBudget(db.p[0],budget)).created;
   }),0);
   await at('[data-lab="section-money"]').click();
-  await page.setViewportSize({width:1366,height:720});
-  await page.addStyleTag({path:'assets/css/app-shell.css'});
-  await page.addStyleTag({path:'assets/css/lab-payables.css'});
-  await page.addStyleTag({content:'main{width:1050px}'});
   await page.evaluate(()=>{window.NexoModules={isAllowed:()=>true};render();});
   const add=at('[data-lab-money="retro"] + [data-lab-money="add"]');
   await add.waitFor();
   const before=await at('[data-lab-money="retro"]').boundingBox();
   const after=await add.boundingBox();
   assert.ok(after.x>=before.x+before.width-1 && Math.abs(after.y-before.y)<4,JSON.stringify({before,after}));
+  assert.equal(await activeColor(),priceColor);
+  await page.evaluate(async()=>{
+   for(const [i,laboratory] of ['F soluções','F SOLUÇÕES',' F  Soluções '].entries())
+    ordersTest.push({id:'f'+i,laboratory,laboratory_cost:10,patient_id:'p'});
+   await NexoLabPayables.load(true);
+  });
   await add.click();
+  assert.equal(await at('#lab-money-names option').count(),3);
+  await at('#lab-money-add summary').click();
+  const option=at('[data-lab-suggestion="f soluções"]');
+  await option.uncheck();
+  assert.equal(await at('#lab-money-names option').count(),2);
+  await at('[data-lab-money="cancel"]').click();
+  await add.click();
+  assert.equal(await at('#lab-money-names option').count(),2);
+  await at('#lab-money-add summary').click();
+  await option.check();
+  assert.equal(await at('#lab-money-names option').count(),3);
   for(const [key,value] of Object.entries({lab:'A',description:'Frete',amount:'20'}))await at('#lab-money-add [name='+key+']').fill(value);
   await at('#lab-money-add button[type=submit]').click();
   await at('tr').filter({hasText:'Frete'}).waitFor();

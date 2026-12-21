@@ -115,11 +115,13 @@ function chooseLaboratory(item,offers,qty){
   dialog.showModal();
  });
 }
+const missingCatalog=err=>['PGRST205','42P01'].includes(err.code)||/could not find the table .*lab_price_catalog/i.test(err.message);
+const priceMessage=err=>missingCatalog(err)?'O catálogo de preços ainda não foi instalado no Supabase. Aplique as migrações do catálogo para salvar preços.':err.message;
 async function approvalPrices(){
  try{return await readPrices();}
  catch(err){
   // Instalações que ainda não receberam a tabela mantêm o fluxo anterior.
-  if(['PGRST205','42P01'].includes(err.code)||/could not find the table .*lab_price_catalog/i.test(err.message))return [];
+  if(missingCatalog(err))return [];
   throw err;
  }
 }
@@ -135,15 +137,20 @@ async function readPrices(){
 }
 async function refreshPrices(){
  if(priceBusy||!cloud()||!clinic())return;const id=clinic();priceBusy=true;
- try{const rows=await readPrices();if(clinic()===id){priceRows=rows;priceError='';}}catch(e){if(clinic()===id)priceError=e.message;}finally{if(clinic()===id)priceClinic=id;priceBusy=false;renderLab();}
+ try{const rows=await readPrices();if(clinic()===id){priceRows=rows;priceError='';}}catch(e){if(clinic()===id)priceError=priceMessage(e);}finally{if(clinic()===id)priceClinic=id;priceBusy=false;renderLab();}
 }
 function priceHtml(){
  if(priceClinic!==clinic()&&!priceBusy&&cloud()&&clinic())setTimeout(refreshPrices,0);
  const rows=priceClinic===clinic()?priceRows:[];
  const suggestions=values=>[...new Set(values.filter(Boolean))].map(value=>`<option value="${safe(value)}"></option>`).join('');
- const labs=suggestions(rows.map(r=>r.laboratory));
+ const names=new Map();
+ for(const row of rows){
+  const name=row.laboratory.trim().replace(/\s+/g,' ');
+  if(row.active!==false)names.set(name.normalize('NFC').toLocaleLowerCase('pt-BR'),name);
+ }
+ const labs=suggestions([...names.values()]);
  const procedures=suggestions([...rows.map(r=>r.procedure_name),...(db.pr||[]).map(p=>p.nome)]);
- return `<section class="card"><h3>Laboratórios e procedimentos</h3><p>Os preços novos não alteram trabalhos anteriores.</p><p role="status">${safe(priceError||(priceBusy?'Carregando…':''))}</p>${canEdit()&&cloud()&&priceClinic===clinic()?`<datalist id="nxlab-labs">${labs}</datalist><datalist id="nxlab-procs">${procedures}</datalist><form class="nxlab-grid" id="nxlab-price-form"><input type="hidden" id="nxlab-price-id"><label class="nxlab-field">Laboratório<input list="nxlab-labs" id="nxlab-price-lab" required maxlength="160"></label><label class="nxlab-field">Procedimento<input list="nxlab-procs" id="nxlab-price-proc" required maxlength="240"></label><label class="nxlab-field">Custo unitário (R$)<input max="9999999999.99" id="nxlab-price-cost" type="number" min="0" step="0.01" required></label><button type="submit">Salvar preço</button><button type="reset" class="ghost">Limpar</button></form>`:''}<div class="nxlab-money-scroll"><table class="nxlab-money-table"><thead><tr><th>Laboratório</th><th>Procedimento</th><th>Custo</th><th>Ações</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${safe(r.laboratory)}</td><td>${safe(r.procedure_name)}</td><td>${money(r.cost)}</td><td>${canEdit()?`<button type="button" data-lab="price-edit" data-id="${safe(r.id)}">Editar</button>`:''}</td></tr>`).join('')}</tbody></table></div></section>`;
+ return `<section class="card"><h3>Laboratórios e procedimentos</h3><p>Os preços novos não alteram trabalhos anteriores.</p><p role="status">${safe(priceError||(priceBusy?'Carregando…':''))}</p>${canEdit()&&cloud()&&priceClinic===clinic()?`<datalist id="nxlab-labs">${labs}</datalist><datalist id="nxlab-procs">${procedures}</datalist><form class="nxlab-grid" id="nxlab-price-form"><input type="hidden" id="nxlab-price-id"><label class="nxlab-field">Laboratório<input list="nxlab-labs" id="nxlab-price-lab" required maxlength="160"></label><label class="nxlab-field">Procedimento<input list="nxlab-procs" id="nxlab-price-proc" required maxlength="240"></label><label class="nxlab-field">Custo unitário (R$)<input max="9999999999.99" id="nxlab-price-cost" type="number" min="0" step="0.01" required></label><button type="submit">Salvar preço</button><button type="reset" class="ghost">Limpar</button></form>`:''}<div class="nxlab-money-scroll"><table class="nxlab-money-table"><thead><tr><th>Laboratório</th><th>Procedimento</th><th>Custo</th><th>Ações</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${safe(r.laboratory)}</td><td>${safe(r.procedure_name)}</td><td>${money(r.cost)}</td><td>${canEdit()?`<button type="button" data-lab="price-edit" data-id="${safe(r.id)}">Editar</button> <button type="button" data-lab="price-toggle" data-id="${safe(r.id)}">${r.active===false?'Reativar':'Remover preço'}</button>`:''}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
 document.addEventListener('reset',e=>{
  if(e.target.id==='nxlab-price-form')$id('nxlab-price-id').value='';
@@ -153,7 +160,7 @@ document.addEventListener('submit',async e=>{
  const id=clinic(),rid=$id('nxlab-price-id').value,body={laboratory:$id('nxlab-price-lab').value.trim(),procedure_name:$id('nxlab-price-proc').value.trim(),cost:Number($id('nxlab-price-cost').value)};
  if(!body.laboratory||!body.procedure_name||!Number.isFinite(body.cost)||body.cost<0)return;
  priceBusy=true;e.target.querySelector('button').disabled=true;
- try{const result=await OralCloud.request('/rest/v1/nexodent_lab_price_catalog'+(rid?'?id=eq.'+encodeURIComponent(rid)+'&clinic_id=eq.'+encodeURIComponent(id):''),{method:rid?'PATCH':'POST',body:rid?body:{...body,clinic_id:id},headers:{Prefer:'return=representation'}});if(!Array.isArray(result)||result.length!==1)throw Error('Banco não confirmou o cadastro.');if(clinic()===id){priceRows=await readPrices();priceError='';}}catch(err){if(clinic()===id)priceError=err.code==='23505'?'Preço já cadastrado. Use Editar para alterá-lo.':err.message;}finally{priceBusy=false;renderLab();}
+ try{const result=await OralCloud.request('/rest/v1/nexodent_lab_price_catalog'+(rid?'?id=eq.'+encodeURIComponent(rid)+'&clinic_id=eq.'+encodeURIComponent(id):''),{method:rid?'PATCH':'POST',body:rid?body:{...body,clinic_id:id},headers:{Prefer:'return=representation'}});if(!Array.isArray(result)||result.length!==1)throw Error('Banco não confirmou o cadastro.');if(clinic()===id){priceRows=await readPrices();priceError='';}}catch(err){if(clinic()===id)priceError=err.code==='23505'?'Preço já cadastrado. Use Editar para alterá-lo.':priceMessage(err);}finally{priceBusy=false;renderLab();}
 });
 window.addEventListener('nexodent:signed-out',()=>{priceRows=[];priceClinic=null;priceError='';});
 
@@ -341,6 +348,10 @@ function card(o){
  </article>`;
 }
 function style(){return `<style>
+#nxlab-price-form{align-items:end;margin-bottom:14px}
+#nxlab-price-form>label{margin:0!important;padding:0!important;display:flex;flex-direction:column;gap:5px}
+#nxlab-price-form>button,#nxlab-price-form input:not([type=hidden]){box-sizing:border-box;width:100%;height:34px!important;min-height:34px!important;margin:0!important;padding-block:0!important}
+@media(min-width:1200px){#nxlab-price-form{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(min-width:1200px){.nxlab-actions.nxlab-payable-actions{flex-wrap:nowrap;align-items:stretch}.nxlab-payable-actions button{min-width:0;white-space:normal}}
  .nxlab-card .nxlab-retroactive > summary{color:inherit;gap:8px;width:fit-content}
  .nxlab-retroactive > summary::before{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
@@ -460,6 +471,20 @@ function revealForm(){
 }
 document.addEventListener('toggle',event=>{if(event.target.isConnected&&event.target.matches?.('.nxlab-care'))view.labCareOpen=event.target.open;},true);
 async function execute(action,id,button){
+ if(action==='price-toggle'){
+  const scope=clinic(),row=priceRows.find(r=>String(r.id)===String(id));
+  if(!row||priceBusy||!canEdit()||!scope||scope!==priceClinic)return;
+  const active=row.active===false;
+  if(!active&&!confirm('Remover o preço de '+row.procedure_name+' em '+row.laboratory+'? Os trabalhos anteriores serão mantidos.'))return;
+  priceBusy=true;button.disabled=true;
+  try{
+   const result=await OralCloud.request('/rest/v1/nexodent_lab_price_catalog?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(scope),{method:'PATCH',body:{active},headers:{Prefer:'return=representation'}});
+   if(result?.[0]?.active!==active)throw Error('Alteração não confirmada.');
+   if(scope===clinic()){row.active=active;priceError='';}
+  }catch(err){if(scope===clinic())priceError=priceMessage(err);}
+  finally{priceBusy=false;renderLab();}
+  return;
+ }
  if(action==='price-edit'){const row=priceRows.find(r=>String(r.id)===String(id));if(!row||!canEdit()||priceClinic!==clinic())return;$id('nxlab-price-id').value=row.id;$id('nxlab-price-lab').value=row.laboratory;$id('nxlab-price-proc').value=row.procedure_name;$id('nxlab-price-cost').value=row.cost;return;}
  if(action==='section-prices'){if(busy)return;labSection='prices';priceClinic=null;renderLab();return;}
  if(action==='section-work'||action==='section-money'){if(busy)return;labSection=action==='section-money'?'money':'work';renderLab();return;}
