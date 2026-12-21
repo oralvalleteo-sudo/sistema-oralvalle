@@ -21,11 +21,11 @@ test('não interpreta as colunas 1º contato/2º contato como número de telefon
  assert.equal(phoneFromSheet({'1ª CONTATO':true,'2ª CONTATO':false,'APÓS CONTATO':'sem resposta'}),'');
 });
 test('reaproveita cadastro por nome único e evita nomes duplicados ambíguos',()=>{
- assert.match(src,/nameMatches\.length===1/);
- assert.match(src,/if\(!phoneMatch&&nameMatches\.length>1\)\{ambiguous\+\+;continue\}/);
+ assert.match(src,/sameName\.length===1/);
+ assert.match(src,/if\(!phoneMatch&&sameName\.length>0&&!nameMatch\)/);
 });
 test('preserva layout de ações e telefones são exibidos pela coluna phone',()=>{
- assert.match(src,/phoneOf\(x\)\|\|'—'/);
+ assert.match(src,/formatLeadPhone\(phoneOf\(x\)\)/);
  assert.match(src,/data-edit=/);
  assert.match(src,/data-history=/);
 });
