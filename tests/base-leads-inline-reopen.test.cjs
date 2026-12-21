@@ -17,6 +17,6 @@ test('o botão fechar limpa a seleção sem destruir o painel persistente',()=>{
  assert.ok(js.includes("const persistentPanel=$('base-action-panel')"));
 });
 test('os três botões continuam reconhecidos por atributo, mesmo em novos leads',()=>{
- assert.ok(js.includes("['data-edit','data-history','data-more'"));
- assert.ok(js.includes("b.hasAttribute(a)"));
+ assert.ok(js.includes("b.dataset.edit||b.dataset.history||b.dataset.more"));
+ assert.ok(js.includes("if(!isAction)return"));
 });
