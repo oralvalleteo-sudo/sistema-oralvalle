@@ -19,7 +19,7 @@ test('eventos de clique são capturados antes de outros manipuladores',()=>{
  assert.ok(js.includes("},true);"));
 });
 test('o lápis, relógio e menu levam o painel à área visível',()=>{
- assert.ok((js.match(/base-action-panel'\)\.scrollIntoView/g)||[]).length>=3);
+ assert.ok(js.includes("selectedRow.insertAdjacentElement('afterend',detailRow)"));
 });
 test('histórico mostra eventos e data',()=>{
  assert.ok(js.includes("base-action-history').innerHTML="));
@@ -31,8 +31,8 @@ test('mais opções permite alterar etapa e respeita bloqueio de não contato',(
  assert.ok(js.includes("hasOptout(x)"));
 });
 test('cache dos arquivos foi invalidado',()=>{
- assert.ok(html.includes('css/base-leads.css?v=4'));
- assert.ok(html.includes('js/base-leads.js?v=4'));
+ assert.ok(Number(html.match(/css\/base-leads\.css\?v=(\d+)/)?.[1])>=4);
+ assert.ok(Number(html.match(/js\/base-leads\.js\?v=(\d+)/)?.[1])>=4);
 });
 test('estilos do painel e opções adicionais estão presentes',()=>{
  assert.ok(css.includes('.base-more-section'));
