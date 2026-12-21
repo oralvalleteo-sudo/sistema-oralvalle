@@ -9,7 +9,7 @@ test('salvar exige representação confirmada do Supabase',()=>{
  const fn=js.slice(js.indexOf('async function patch('),js.indexOf('async function setTriage('));
  assert.ok(fn.includes("headers:{Prefer:'return=representation'}"));
  assert.ok(fn.includes("if(!Array.isArray(result)||result.length!==1)"));
- assert.ok(fn.includes("String(result[0].notes||'')!==notes"));
+ assert.ok(fn.includes("String(result[0].notes||'')!==body.notes"));
 });
 test('não atualiza a interface local antes da confirmação do banco',()=>{
  const fn=js.slice(js.indexOf('async function patch('),js.indexOf('async function setTriage('));
@@ -26,5 +26,5 @@ test('botão informa que está salvando e restaura em caso de erro',()=>{
  assert.ok(js.includes("saveButton.disabled=false;saveButton.textContent=originalLabel"));
 });
 test('o JS recebe versão nova para evitar cache antigo',()=>{
- assert.ok(html.includes('js/base-leads.js?v=8'));
+ assert.ok(Number(html.match(/js\/base-leads\.js\?v=(\d+)/)?.[1])>=8);
 });
