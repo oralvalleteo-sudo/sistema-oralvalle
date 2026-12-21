@@ -110,7 +110,9 @@ assert.equal((await db.query("select dados->>'data' data from receipts where kin
 assert.equal(Number((await db.query("select count(*) n from treatments where kind='object' and dados->>'status'='Pendente'")).rows[0].n),2);
 assert.equal(await page.locator('.nexo-pending-procedures').count(),0);
 assert.equal(Number((await db.query("select count(*) n from patient_evolutions where kind='object'")).rows[0].n),clinicalHistoryBefore);
-assert.equal(Number((await db.query("select count(*) n from sales where kind='object' and dados->>'clinicalPending'='true'")).rows[0].n),2);
+assert.equal(Number((await db.query("select count(*) n from sales where kind='object' and dados->>'clinicalPending'='true'")).rows[0].n),0);
+assert.equal(Number((await db.query("select count(*) n from sales where kind='object' and dados->>'budgetReceiptOnly'='true' and dados->>'budgetId'='staff-budget'")).rows[0].n),1);
+assert.equal(Number((await db.query("select sum((dados->>'valor')::numeric) n from receipts where kind='object'")).rows[0].n),50);
 await page.locator('[data-act="tab"][data-t="odo"]').click();assert.equal(await page.locator('.nexo-pending-procedures').evaluate(el=>el.open),false);assert.equal(await page.locator('[data-pending-procedure]').first().isVisible(),false);await page.locator('.nexo-pending-procedures > summary').click();assert.equal(await page.locator('[data-pending-procedure]').first().isVisible(),true);page.once('dialog',dialog=>dialog.accept());await page.locator('[data-act="trbaixa"][data-id="staff-treatment"]').first().click();await page.waitForFunction(()=>window.OralCloudSync?.dirty===false);
 assert.equal(Number((await db.query("select count(*) n from treatments where kind='object' and dados->>'status'='Concluído'")).rows[0].n),1);
 assert.equal(await page.locator('[data-pending-procedure]').count(),1);
