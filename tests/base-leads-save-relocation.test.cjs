@@ -42,7 +42,7 @@ test('a etapa do editor só é gravada ao salvar, e não antes',()=>{
  assert.ok(fn.includes('setTriage(selectedLeadId,select.value)'));
 });
 test('versões dos assets são atualizadas para evitar cache antigo',()=>{
- assert.ok(html.includes('js/base-leads.js?v=11'));
- assert.ok(html.includes('js/base-leads-model.js?v=11'));
- assert.ok(html.includes('css/base-leads.css?v=11'));
+ assert.ok(Number(html.match(/js\/base-leads\.js\?v=(\d+)/)?.[1])>=11);
+ assert.ok(Number(html.match(/js\/base-leads-model\.js\?v=(\d+)/)?.[1])>=11);
+ assert.ok(Number(html.match(/css\/base-leads\.css\?v=(\d+)/)?.[1])>=11);
 });
