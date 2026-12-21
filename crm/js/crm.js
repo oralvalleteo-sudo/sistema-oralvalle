@@ -419,7 +419,7 @@ window.addEventListener('nexocrm:classify-marketing',async event=>{
    $('formtitle').textContent='Classificar origem do orçamento';
    const fields=$('form').elements;
    fields.name.value=String(patient.dados?.nome).slice(0,140);
-   fields.phone.value=patientPhoneValue(patient).slice(0,35);
+   fields.phone.value=phoneFromPatientData(patient).slice(0,35);
    fields.estimated_value.value=budget.total===null?'':budget.total/100;
    fields.stage.value='Orçamento';
    fields.source.value='';

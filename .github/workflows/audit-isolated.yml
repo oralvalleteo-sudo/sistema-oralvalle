@@ -1,0 +1,21 @@
+name: Auditoria isolada NexoDent
+on:
+  push:
+    branches: [audit/independent-browser-checks]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium webkit
+      - run: echo "CHROMIUM_BIN=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
+      - run: npm test
+      - run: npm run test:browser
+        if: ${{ !cancelled() }}
