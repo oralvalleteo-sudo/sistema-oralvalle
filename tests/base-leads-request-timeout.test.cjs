@@ -20,5 +20,5 @@ test('botão Salvar é restaurado tanto em sucesso quanto em erro',()=>{
  assert.ok(js.includes("finally{saveButton.disabled=false;saveButton.textContent=originalLabel}"));
 });
 test('versão do script é atualizada para evitar cache antigo',()=>{
- assert.ok(html.includes('js/base-leads.js?v=9'));
+ assert.ok(Number(html.match(/js\/base-leads\.js\?v=(\d+)/)?.[1])>=9);
 });
