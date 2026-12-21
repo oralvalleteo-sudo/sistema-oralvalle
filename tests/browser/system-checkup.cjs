@@ -9,12 +9,12 @@ await db.query('insert into auth.users values($1,$2)',[U,'synthetic@example.inva
 await db.query("insert into patients(clinic_id,id,slot,position,kind,dados)values($1,$2,'p',-1,'array','null')",[C,JSON.stringify([null,'p'])]);
 await db.query(`insert into patients(clinic_id,id,slot,position,kind,dados)values($1,$2,'p',0,'object',$3)`,[C,JSON.stringify([null,'p',['id',maliciousId]]),JSON.stringify({id:maliciousId,nome:'Paciente de teste',tel:'11999999999'})]);
 await db.exec(`create function public.nexodent_evolution_status(p_clinic uuid,p_record_id text)
- returns jsonb language sql as $ select '{"is_finalized":false}'::jsonb $;
+ returns jsonb language sql as $$ select '{"is_finalized":false}'::jsonb $$;
 create function public.nexodent_evolution_admin_status(p_clinic uuid,p_record_id text)
- returns jsonb language sql security definer set search_path = pg_catalog as $
+ returns jsonb language sql security definer set search_path = pg_catalog as $$
    select public.nexodent_evolution_status(p_clinic,p_record_id) ||
      jsonb_build_object('can_admin_modify',private.is_admin(p_clinic))
- $;`);
+ $$;`);
 
 let queue=Promise.resolve();const rpc=body=>{const job=queue.then(()=>db.transaction(async tx=>{await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[U]);await tx.exec('set local role authenticated');const params=Object.entries(body.data||{});return (await tx.query(`select public.${body.name}(${params.map(([key],i)=>`${key} => $${i+1}`).join(',')}) result`,params.map(([,v])=>typeof v==='object'&&v!==null?JSON.stringify(v):v))).rows[0].result;}));queue=job.catch(()=>{});return job;};
 browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:1366,height:900}}),errors=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR',e.message)});
