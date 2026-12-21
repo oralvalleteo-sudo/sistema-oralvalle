@@ -13,7 +13,7 @@ test('modelo inclui a etapa Em stand-by para separar leads que aguardam retorno'
 });
 test('edição programa o próximo contato na coluna compartilhada next_contact_at',()=>{
  assert.ok(html.includes('id="base-action-next-contact"'));
- assert.ok(js.includes("$('base-action-next-contact').value=String(x.next_contact_at||m.nextContactAt||'').slice(0,10)"));
+ assert.ok(js.includes("$('base-action-next-contact').value=String(x.next_contact_at||m.nextContactAt||todayLocal()).slice(0,10)"));
  assert.ok(js.includes("nextContactAt=$('base-action-next-contact').value"));
  assert.ok(js.includes("body.next_contact_at=change.nextContactAt||null"));
  assert.ok(js.includes('next_contact_at,notes,estimated_value'));
