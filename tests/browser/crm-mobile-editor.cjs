@@ -181,6 +181,8 @@ const { chromium } = require('playwright');
     await report.getByRole('combobox',{name:'Origem',exact:true}).selectOption('orcamento');
     await report.getByText('Paciente de orçamento',{exact:true}).waitFor();
     await report.getByRole('button',{name:'Classificar origem'}).click();
+    await frame.locator('#editor[open]').waitFor();
+    assert.equal(await frame.locator('#editor input[name=name]').inputValue(),'Paciente de orçamento');
     await frame.locator('#crm-marketing-link').selectOption('instagram');
     await frame.locator('#editor select[name=source]').selectOption('Google Ads');
     await frame.locator('#save').click();
