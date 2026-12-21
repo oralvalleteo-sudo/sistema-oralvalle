@@ -124,7 +124,11 @@ assert.equal(Number((await db.query("select sum((dados->>'valor')::numeric) n fr
 await page.locator('[data-act="tab"][data-t="odo"]').click();assert.equal(await page.locator('.nexo-pending-procedures').evaluate(el=>el.open),false);assert.equal(await page.locator('[data-pending-procedure]').first().isVisible(),false);await page.locator('.nexo-pending-procedures > summary').click();assert.equal(await page.locator('[data-pending-procedure]').first().isVisible(),true);await page.locator('[data-act="trbaixa"][data-id="staff-treatment"]').first().click();await page.getByLabel('Descrição da evolução clínica').fill('Procedimento sintético realizado, sem intercorrências.');await page.getByRole('button',{name:'Salvar evolução e concluir',exact:true}).click();await page.waitForFunction(()=>db.p.some(p=>(p.trat||[]).some(t=>t.id==='staff-treatment'&&t.status==='Concluído')));await page.waitForFunction(()=>window.OralCloudSync?.dirty===false);
 assert.equal(Number((await db.query("select count(*) n from treatments where kind='object' and dados->>'status'='Concluído'")).rows[0].n),1);
 assert.equal(await page.locator('[data-pending-procedure]').count(),1);
-assert.equal(Number((await db.query("select count(*) n from sales where kind='object'")).rows[0].n),2);
+const completedSales=(await db.query("select dados from sales where kind='object'")).rows.map(row=>row.dados);
+assert.equal(completedSales.length,3);
+assert.equal(completedSales.filter(s=>s.id==='untouched-sale').length,1);
+assert.equal(completedSales.filter(s=>s.budgetReceiptOnly&&s.budgetId==='staff-budget').length,1);
+assert.equal(completedSales.filter(s=>!s.budgetReceiptOnly&&s.proc==='Consulta sintética'&&Number(s.valor)===100).length,1);
 assert.equal(Number((await db.query("select count(*) n from receipts where kind='object'")).rows[0].n),1);
 assert.equal(Number((await db.query("select count(*) n from patient_evolutions where kind='object'")).rows[0].n),clinicalHistoryBefore+1);
 console.log('Pagamento parcial do orçamento mantém dois procedimentos pendentes; conclusão clínica explícita não duplica venda nem recebimento.');
