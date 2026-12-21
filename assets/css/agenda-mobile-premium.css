@@ -1,0 +1,91 @@
+/* NexoDent — Agenda mobile premium | somente apresentação, sem alterar ações ou dados. */
+@media screen and (max-width:760px) and (pointer:coarse){
+  .nexo-agenda-page{padding:12px!important;background:#fff!important}
+  .nexo-agenda-page .ag-date-panel,
+  .nexo-agenda-page .ag-new-form,
+  .nexo-agenda-page .ag-rental-panel{
+    box-sizing:border-box!important;width:100%!important;min-width:0!important;
+    margin:0 0 14px!important;padding:17px!important;
+    border:1px solid #e8eaf0!important;border-radius:19px!important;
+    background:#fff!important;box-shadow:0 7px 22px rgba(28,42,60,.065)!important;
+  }
+  .nexo-agenda-page .ag-date-panel{position:relative!important;overflow:hidden!important;padding-top:22px!important}
+  .nexo-agenda-page .ag-date-panel:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,#f36b08,#ffb46f)}
+  .nexo-agenda-page .ag-date-panel h1,
+  .nexo-agenda-page .ag-date-panel h2{font-size:23px!important;line-height:1.15!important;letter-spacing:-.04em!important;font-weight:800!important;color:#172238!important}
+  .nexo-agenda-page .ag-date-panel .row{display:flex!important;align-items:center!important;gap:7px!important;min-width:0!important}
+  .nexo-agenda-page .ag-date-panel #agDate{flex:1 1 auto!important;min-width:0!important;text-align:center!important}
+  .nexo-agenda-page .ag-date-panel button{min-height:42px!important;border-radius:12px!important}
+  .nexo-agenda-page .ag-date-panel button[data-act="agtoday"]{background:#fff0e4!important;border:1px solid #ffdec6!important;color:#d85f00!important;font-weight:750!important}
+  .nexo-agenda-page .ag-day-summary{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important;margin:15px 0!important;max-width:none!important}
+  .nexo-agenda-page .ag-day-summary>div{
+    display:flex!important;align-items:center!important;justify-content:space-between!important;gap:7px!important;
+    min-width:0!important;padding:11px 12px!important;border:1px solid #f1e8e2!important;
+    border-radius:13px!important;background:#fff7f1!important
+  }
+  .nexo-agenda-page .ag-day-summary>div:nth-child(2){background:#f1faf5!important;border-color:#e0f1e6!important}
+  .nexo-agenda-page .ag-day-summary>div:nth-child(3){background:#fff9eb!important;border-color:#f5ecd6!important}
+  .nexo-agenda-page .ag-day-summary>div:nth-child(4){background:#f6f3ff!important;border-color:#e9e4fa!important}
+  .nexo-agenda-page .ag-day-summary>div+div{border-inline-start:1px solid #f1e8e2!important}
+  .nexo-agenda-page .ag-day-summary dt{font-size:12px!important;line-height:1.25!important;font-weight:650!important;color:#586579!important}
+  .nexo-agenda-page .ag-day-summary dd{font-size:22px!important;font-weight:800!important;color:#202c3d!important}
+  .nexo-agenda-page .ag-date-panel label,
+  .nexo-agenda-page .ag-new-form label,
+  .nexo-agenda-page .ag-rental-panel label{display:block!important;margin:0 0 6px!important;font-size:12px!important;font-weight:750!important;color:#536176!important}
+  .nexo-agenda-page .ag-date-panel input,
+  .nexo-agenda-page .ag-date-panel select,
+  .nexo-agenda-page .ag-new-form input,
+  .nexo-agenda-page .ag-new-form select,
+  .nexo-agenda-page .ag-rental-panel input,
+  .nexo-agenda-page .ag-rental-panel select{
+    box-sizing:border-box!important;width:100%!important;max-width:100%!important;min-width:0!important;
+    min-height:46px!important;padding:10px 11px!important;border:1px solid #dce2ea!important;
+    border-radius:12px!important;background:#fff!important;color:#1d293b!important;
+    font-size:16px!important;line-height:1.25!important;box-shadow:none!important
+  }
+  .nexo-agenda-page .ag-date-panel input:focus,
+  .nexo-agenda-page .ag-date-panel select:focus,
+  .nexo-agenda-page .ag-new-form input:focus,
+  .nexo-agenda-page .ag-new-form select:focus,
+  .nexo-agenda-page .ag-rental-panel input:focus,
+  .nexo-agenda-page .ag-rental-panel select:focus{border-color:#f28a35!important;outline:3px solid #fff0e4!important}
+  .nexo-agenda-page .ag-new-form h2{margin:0 0 16px!important;font-size:22px!important;letter-spacing:-.035em!important;font-weight:800!important;color:#172238!important}
+  .nexo-agenda-page .ag-new-form>.row,
+  .nexo-agenda-page .ag-rental-panel>.row{
+    display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:12px 10px!important;align-items:end!important;margin:0 0 12px!important
+  }
+  .nexo-agenda-page .ag-new-form>.row>div,
+  .nexo-agenda-page .ag-rental-panel>.row>div{width:100%!important;min-width:0!important;max-width:100%!important;flex:none!important}
+  .nexo-agenda-page .ag-new-form>.row:nth-of-type(1){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .nexo-agenda-page .ag-new-form>.row:nth-of-type(2){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .nexo-agenda-page .ag-new-form>.row:nth-of-type(3){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .nexo-agenda-page .ag-new-form button[data-act="addag"]{
+    width:100%!important;min-height:50px!important;border:0!important;border-radius:13px!important;
+    background:linear-gradient(100deg,#f36b08,#ff8a24)!important;color:#fff!important;
+    font-size:16px!important;font-weight:800!important;box-shadow:0 5px 13px rgba(235,105,10,.2)!important
+  }
+  .nexo-agenda-page .ag-rental-head{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:5px!important;margin:0 0 15px!important}
+  .nexo-agenda-page .ag-rental-head strong{font-size:21px!important;line-height:1.2!important;font-weight:800!important;color:#172238!important}
+  .nexo-agenda-page .ag-rental-head .note{font-size:13px!important;line-height:1.45!important;color:#687588!important}
+  .nexo-agenda-page .ag-rental-panel>.row{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .nexo-agenda-page .ag-rental-panel>.row>div:last-child{grid-column:1/-1!important}
+  .nexo-agenda-page .ag-rental-panel button[data-act="agrentadd"]{
+    width:100%!important;min-height:48px!important;border:1px solid #f4a36a!important;
+    border-radius:13px!important;background:#fff4eb!important;color:#d95f00!important;
+    font-size:15px!important;font-weight:800!important;white-space:normal!important
+  }
+  .nexo-agenda-page .ag-date-panel .note{font-size:12px!important;line-height:1.45!important;color:#687588!important}
+  .nexo-agenda-page .ag-new-form *,
+  .nexo-agenda-page .ag-rental-panel *{min-width:0}
+}
+@media screen and (max-width:390px) and (pointer:coarse){
+  .nexo-agenda-page{padding:9px!important}
+  .nexo-agenda-page .ag-date-panel,
+  .nexo-agenda-page .ag-new-form,
+  .nexo-agenda-page .ag-rental-panel{padding:13px!important;border-radius:16px!important}
+  .nexo-agenda-page .ag-day-summary>div{padding:9px!important}
+  .nexo-agenda-page .ag-day-summary dt{font-size:11px!important}
+  .nexo-agenda-page .ag-new-form>.row,
+  .nexo-agenda-page .ag-rental-panel>.row{gap:10px 8px!important}
+}
