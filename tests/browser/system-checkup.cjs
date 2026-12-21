@@ -536,6 +536,8 @@ const retroRows=(await db.query("select dados from commission_payments where dad
 assert.equal(retroRows.length,1);
 assert.equal(retroRows[0].dados.valor,45);
 assert.equal(retroRows[0].dados.data,'2025-09-19');
+await page.locator('#cmm').fill('2025-09');
+await page.waitForFunction(()=>view.cm==='2025-09');
 const dentistHistory=dentistRepasse.locator('.dt-pay-history');
 await dentistHistory.locator('summary').click();
 assert.equal(await dentistHistory.getByText('19/09/2025',{exact:true}).isVisible(),true);
