@@ -55,8 +55,10 @@ function salesForAccounting(data=db){
         if(item.paymentSaleId)sales.add(String(item.paymentSaleId));
       }
       for(const sale of data.vd||[]){
-        if(sale.budgetReceiptOnly&&String(sale.pid)===key&&
-          (String(sale.budgetId)===String(budget.id)||String(sale.id)===String(budget.recebimentoSaleId||'')))sales.add(String(sale.id));
+        if(String(sale.pid)!==key)continue;
+        const direct=sale.budgetId!=null&&String(sale.budgetId)===String(budget.id);
+        const receipt=sale.budgetReceiptOnly&&String(sale.id)===String(budget.recebimentoSaleId||'');
+        if(direct||receipt)sales.add(String(sale.id));
       }
       if(!budget.archivedAt&&Array.isArray(budget.recebimentos)&&budget.recebimentos.length){
         const stored=(data.vd||[]).filter(sale=>sale.budgetReceiptOnly&&String(sale.pid)===key&&

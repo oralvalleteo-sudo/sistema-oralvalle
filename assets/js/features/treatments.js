@@ -187,8 +187,7 @@ function trConciliacaoHtml(p){
   const faltantes=feitos.filter(t=>!vendas.some(v=>String(v.id)===String(t.vid)));
   const repetidas=feitos.filter((t,i)=>feitos.findIndex(z=>String(z.vid)===String(t.vid))!==i);
   const prod=feitos.reduce((a,t)=>a+num(t.valor),0);
-  const recebidoTotal=vendas.reduce((a,v)=>a+recebido(v),0);
-  const saldo=vendas.reduce((a,v)=>a+saldoV(v),0);
+  const {rec:recebidoTotal,sd:saldo}=pgPatientSummary(p);
   const comissoes=feitos.reduce((a,t)=>a+num(t.rep),0);
   const semDentista=feitos.filter(t=>!t.dt);
   const alertas=[];
@@ -276,7 +275,7 @@ function tratHtml(p){
 function tabOrc(p){
   const active=p.orcs.filter(o=>!o.archivedAt);
   const archived=p.orcs.filter(o=>o.archivedAt);
-  const history=archived.length?`<details class="card"><summary>Orçamentos arquivados (${archived.length})</summary>
+  const history=archived.length?`<details class="card nx-archived-budgets"><summary style="cursor:pointer;color:#24364b!important;background:#f1f3f5!important;-webkit-text-fill-color:currentColor!important;opacity:1!important;font-weight:700;padding:10px 12px;border-radius:8px">Orçamentos arquivados (${archived.length})</summary>
     ${archived.map(o=>`<div class="row" style="margin-top:8px"><span>${esc(o.data)} · ${brl(total(o))}</span>
       <button type="button" class="ghost sm" data-act="restoreorc" data-o="${esc(o.id)}">Restaurar orçamento</button></div>`).join('')}
   </details>`:'';

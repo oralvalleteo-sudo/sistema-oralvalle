@@ -49,14 +49,29 @@
   }));
   const pendingManual=expenses.filter(e=>!e.paid_at&&inReference(e,from,to,today));
   let undatedLabAccounts=0;
+  // Apply supplier credits once, oldest outstanding reference first, before period filters.
+  const credits=new Map();
+  const supplier=account=>labName(account).toLocaleLowerCase('pt-BR')||'A definir';
   for(const account of labAccounts){
-   if(account.canceled||!account.balance)continue;
+   if(!account.canceled&&account.excess){
+    const key=supplier(account);
+    credits.set(key,(credits.get(key)||0)+account.excess);
+   }
+  }
+  const outstanding=labAccounts.filter(a=>!a.canceled&&a.balance)
+   .sort((a,b)=>String(a.reference_date||'9999').localeCompare(String(b.reference_date||'9999'))||String(a.id).localeCompare(String(b.id)));
+  for(const account of outstanding){
+   const key=supplier(account),credit=credits.get(key)||0;
+   const applied=Math.min(account.balance,credit);
+   credits.set(key,credit-applied);
+   const balance=account.balance-applied;
+   if(!balance)continue;
    const date=String(account.reference_date||'').slice(0,10);
    if(!validDate(date)){undatedLabAccounts++;continue;}
    if(!inReference({reference_month:date},from,to,today))continue;
    const reference='LAB-'+account.id;
    rawEntries.push({id:reference,paid:false,source:'Laboratório',category:labelForCategory('Laboratório'),
-    month:date.slice(0,7),date,laboratory:labName(account),description:(labName(account)||'Laboratório')+' · Saldo em aberto',cents:account.balance});
+    month:date.slice(0,7),date,laboratory:labName(account),description:(labName(account)||'Laboratório')+' · Saldo em aberto',cents:balance});
   }
   // Preserve individual payment references for reconciliation. The expense list
   // shows a daily total per supplier, and one open balance per reference month.

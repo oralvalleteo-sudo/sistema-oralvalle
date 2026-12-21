@@ -66,7 +66,7 @@ function pgCard(v,i){
 function pgPatientSummary(p,sales=db.vd.filter(v=>String(v.pid)===String(p.id))){
   const data={p:[p],vd:sales};
   const context={sales,accounting:salesForAccounting(data),lookup:typeof ovBudgetLookup==='function'?ovBudgetLookup(data):null};
-  const budgets=(p.orcs||[]).filter(o=>o.status==='Aprovado'||(o.recebimentos||[]).length||
+  const budgets=(p.orcs||[]).filter(o=>!o.archivedAt).filter(o=>o.status==='Aprovado'||(o.recebimentos||[]).length||
     (o.itens||[]).some(it=>it.paymentSaleId||it.vid)||
     (p.trat||[]).some(treatment=>treatment.vid&&pgTreatmentBelongsToBudget(p,o,treatment)));
   const budgetSaleIds=pgBudgetSaleIds(p,budgets,context);

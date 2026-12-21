@@ -52,6 +52,7 @@ const patientStatuses=await page.evaluate(()=>{
 });
 assert.deepEqual(patientStatuses,[[0,false,false],[0.01,true,true],[20,true,true],[0,false,false],[500,true,true]]);
 console.log('Saldo do paciente, indicador e filtro de pagamentos conferidos.');
+await require('./clinic-consistency.cjs')(page);
 assert.equal(await page.locator('.ov-content').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(234, 232, 228)');
 const agendaButtonColor=await page.locator('[data-act="agtoday"]').evaluate(el=>getComputedStyle(el).backgroundColor);
 const menu=page.locator('.ov-sidebar').first();

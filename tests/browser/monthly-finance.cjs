@@ -178,4 +178,15 @@ const annualValue=async label=>Number(await annualCard(label).innerText());
 assert.equal(await annualValue('Resultado operacional'),
  await annualValue('Recebimentos')-await annualValue('Despesas gerais pagas')-await annualValue('Laboratórios pagos')-await annualValue('Dentistas pagos')-await annualValue('Taxas'));
 console.log('Balanço anual carrega automaticamente, preserva fontes disponíveis durante falhas e atualiza com o balanço mensal.');
+await p.addScriptTag({path:'assets/js/features/sales.js'});
+await p.evaluate(()=>{
+ const budget={id:'budget',status:'Aprovado',data:'2026-01-01',desc:0,itens:[{id:'i',valor:500,vid:'work'}]};
+ db.p=[{id:'p',orcs:[budget]}];
+ db.vd=[{id:'work',pid:'p',data:'2026-01-01',valor:500,pg:[],plano:[{venc:'2026-01-05',valor:500}]},
+  {id:'receipt',pid:'p',data:'2026-01-02',valor:0,budgetId:'budget',budgetReceiptOnly:true,pg:[{id:'r',data:'2026-01-02',valor:500}]}];
+ render();
+});
+assert.equal(await annualValue('Recebíveis vencidos hoje'),0);
+await p.evaluate(()=>{db.vd[1].pg[0].valor=200;render();});
+assert.equal(await annualValue('Recebíveis vencidos hoje'),300);
 assert.deepEqual(errors,[]);console.log('Mensal: referência independente do dia pago, vencimento opcional, categoria livre, totais/gráfico, união de categorias, edição/exclusão auditáveis e atualizações automáticas de laboratório/dentistas.');}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});

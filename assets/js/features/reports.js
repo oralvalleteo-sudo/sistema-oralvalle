@@ -149,19 +149,43 @@
   const sum=(list,fn)=>list.reduce((total,item)=>total+fn(item),0);
   const counts=budgetMetrics(sales,a,b);
   let open=0,overdue=0,incoming=0;
+  const lookup=typeof ovBudgetLookup==='function'?ovBudgetLookup():null;
+  const accounts=new Map();
   for(const sale of sales){
    if(!validDate(sale.data)||sale.data>now)continue;
+   const ref=lookup&&ovBudgetRefForSale(sale,lookup);
+   const key=ref?.budget||sale;
+   if(!accounts.has(key))accounts.set(key,{
+    value:amount(ref?total(ref.budget):sale.valor),paid:0,unassigned:0,plans:[]
+   });
+   const account=accounts.get(key);
    const paid=(sale.pg||[]).filter(p=>validDate(p.data)&&p.data<=now);
    const paidIds=new Set(paid.filter(p=>p.id).map(p=>String(p.id)));
-   let remaining=Math.max(0,amount(sale.valor)-sum(paid,p=>amount(p.valor)));
+   const receipts=sum(paid,p=>amount(p.valor));
+   account.paid+=receipts;
+   if(sale.budgetReceiptOnly)account.unassigned+=receipts;
+   else{
+    let left=Math.max(0,amount(sale.valor)-receipts);
+    const plans=(sale.plano||[]).filter(p=>validDate(p.venc)&&(!p.pgid||!paidIds.has(String(p.pgid))))
+     .sort((x,y)=>x.venc.localeCompare(y.venc));
+    for(const plan of plans){
+     const value=Math.min(left,amount(plan.valor));
+     left-=value;
+     account.plans.push({venc:plan.venc,value});
+    }
+   }
+  }
+  for(const account of accounts.values()){
+   let remaining=Math.max(0,account.value-account.paid);
    open+=remaining;
-   const installments=(sale.plano||[]).filter(p=>validDate(p.venc)&&(!p.pgid||!paidIds.has(String(p.pgid))))
-    .sort((x,y)=>x.venc.localeCompare(y.venc));
-   for(const installment of installments){
-    const due=Math.min(remaining,amount(installment.valor));
+   // Receipts made against the budget cover the oldest outstanding installments first.
+   for(const plan of account.plans.sort((x,y)=>x.venc.localeCompare(y.venc))){
+    const covered=Math.min(account.unassigned,plan.value);
+    account.unassigned-=covered;
+    const due=Math.min(remaining,plan.value-covered);
     remaining-=due;
-    if(installment.venc<now)overdue+=due;
-    else if(installment.venc<=horizon)incoming+=due;
+    if(plan.venc<now)overdue+=due;
+    else if(plan.venc<=horizon)incoming+=due;
    }
   }
   let cashBalance=null,projection=null,netFlow=null,margin=null,monthChange=null,plannedRatio='Indisponível';

@@ -149,7 +149,7 @@ function ovBudgetFinancialRows(all=salesForAccounting()){
     for(const budget of patient.orcs||[]){
       if(budget.archivedAt)continue;
       const {linkedSales,receiptSales,records}=ovBudgetReceiptRecords(patient,budget,all);
-      if(!linkedSales.length&&!receiptSales.length)continue;
+      if(!linkedSales.length&&!receiptSales.length&&budget.status!=='Aprovado')continue;
       linkedSales.forEach(sale=>linkedIds.add(JSON.stringify([String(sale.pid),String(sale.id)])));
       receiptSales.forEach(sale=>linkedIds.add(JSON.stringify([String(sale.pid),String(sale.id)])));
       const amount=r2(typeof total==='function'?total(budget):(budget.itens||[]).reduce((sum,item)=>sum+num(item.valor),0)-num(budget.desc));

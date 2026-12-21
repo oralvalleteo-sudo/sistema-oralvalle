@@ -5,15 +5,20 @@ function retCorte(){const d=new Date();d.setMonth(d.getMonth()-retMeses());retur
 function retRecente(p){if(!p.retCont)return false;const d=new Date();d.setDate(d.getDate()-30);return p.retCont>=isoL(d)}
 function retLast(p){
   const hoje=tdy();let last='';
-  db.ag.forEach(a=>{if(a.pid===p.id&&a.st!=='Cancelado'&&a.st!=='Faltou'&&a.data&&a.data<=hoje&&a.data>last)last=a.data});
-  db.vd.forEach(v=>{if(v.pid===p.id&&v.data&&v.data<=hoje&&v.data>last)last=v.data});
+  db.ag.forEach(a=>{if(a.pid===p.id&&a.st==='Compareceu'&&a.tipoRegistro!=='aluguel'&&a.data&&a.data<=hoje&&a.data>last)last=a.data});
+  for(const treatment of p.trat||[]){
+    if(treatment.status!=='Concluído'||!treatment.data)continue;
+    if(treatment.data<=hoje&&treatment.data>last)last=treatment.data;
+  }
+  const maintenance=orthoUltima(p);
+  if(maintenance>last)last=maintenance;
   return last;
 }
 function retLista(){
   const hoje=tdy(),corte=retCorte(),out=[],never=[];
   db.p.forEach(p=>{
     if(p.arq)return;
-    if(db.ag.some(a=>a.pid===p.id&&a.st!=='Cancelado'&&a.st!=='Faltou'&&a.data>hoje))return;
+    if(db.ag.some(a=>a.pid===p.id&&!['Cancelado','Faltou','Reagendou'].includes(a.st)&&a.tipoRegistro!=='aluguel'&&a.data>hoje))return;
     const last=retLast(p);
     if(!last){never.push(p);return}
     if(last<=corte)out.push({p,last});
@@ -31,8 +36,10 @@ function orthoPrazo(iso){
 }
 function orthoUltima(p){
   const hoje=tdy();let last='';
-  (db.ag||[]).forEach(a=>{if(a.pid===p.id&&a.st==='Compareceu'&&a.data&&a.data<=hoje&&a.data>last)last=a.data});
-  (db.vd||[]).forEach(v=>{if(v.pid===p.id&&v.data&&v.data<=hoje&&v.data>last)last=v.data});
+  if(p.orthoUltimaData&&p.orthoUltimaData<=hoje)last=p.orthoUltimaData;
+  for(const entry of p.evol||[]){
+    if(entry.data>last&&entry.data<=hoje&&!entry.maintenanceCancellation&&isOrthoMaintenance(entry))last=entry.data;
+  }
   return last;
 }
 function orthoLista(){
@@ -40,7 +47,7 @@ function orthoLista(){
   (db.p||[]).forEach(p=>{
     if(p.arq||!p.orthoMensal)return;
     const last=orthoUltima(p),prazo=last?orthoPrazo(last):'';
-    const futuras=(db.ag||[]).filter(a=>a.pid===p.id&&a.data>=hoje&&a.st!=='Cancelado'&&a.st!=='Faltou').sort((a,b)=>(a.data+' '+(a.hora||'')).localeCompare(b.data+' '+(b.hora||'')));
+    const futuras=(db.ag||[]).filter(a=>a.pid===p.id&&a.data>=hoje&&!['Cancelado','Faltou','Reagendou'].includes(a.st)&&a.tipoRegistro!=='aluguel').sort((a,b)=>(a.data+' '+(a.hora||'')).localeCompare(b.data+' '+(b.hora||'')));
     out.push({p,last,prazo,proxima:futuras[0]||null});
   });
   return out.sort((a,b)=>Number(!!a.proxima)-Number(!!b.proxima)||(a.prazo||'9999').localeCompare(b.prazo||'9999')||String(a.p.nome).localeCompare(String(b.p.nome),'pt-BR'));
@@ -66,7 +73,7 @@ function ovSpecialtyColumns(dateLabel,statusLabel){
 function orthoHtml(showHeading=true){
  const list=orthoLista(),mes=tdy().slice(0,7),emDia=list.filter(x=>(x.p.orthoBaixas||[]).includes(mes)).length;
  return `<div class="ov-modern-page ov-specialty-page">${ovModernHead(showHeading?'Ortodontia':'','Manutenções e retornos mensais.',list.length,[emDia,'Em dia neste mês'],[list.length-emDia,'Manutenções pendentes'],[list.filter(x=>!!x.proxima).length,'Retornos agendados'])}<section class="card ret-card ov-modern-list"><h2>Pacientes em tratamento</h2>
- ${list.length?ovSpecialtyColumns('Última manutenção','Status')+list.map(({p,last,proxima})=>{const baixa=(p.orthoBaixas||[]).includes(mes),ret=p.orthoProximo||proxima?.data||'',ultima=p.orthoUltimaData||last;return `<details class="ret-it ov-care-collapse ov-modern-row" style="display:block"><summary class="ov-modern-summary"><span class="ov-modern-name"><strong>${esc(p.nome)}</strong><small>Ortodontia</small></span><span class="ov-modern-date">Última manutenção: ${ultima?esc(fd(ultima)):'Não registrada'}</span><span class="ov-modern-status ${baixa?'ov-modern-ok':''}">${baixa?'Em dia':'Pendente'}</span><span class="ov-care-arrow" aria-hidden="true">›</span></summary><div class="ret-i" style="margin-top:12px;min-width:0"><small>Última manutenção: ${ultima?esc(fd(ultima)):'Não registrada'}</small><small>${baixa?'✓ Baixa registrada neste mês':'Manutenção pendente neste mês'}</small><label>Próximo retorno<input type="date" data-ortho-retorno="${esc(p.id)}" value="${esc(ret)}"></label><small>Data de controle; não cria agendamento na agenda.</small></div>${window.NexoOrthoPhotos?NexoOrthoPhotos.gallery(p):''}<div class="ret-act"><button class="sm" data-act="carebaixa" data-id="${esc(p.id)}" data-kind="ortho">Registrar manutenção</button><button class="ghost sm" data-act="carealta" data-id="${esc(p.id)}" data-kind="ortho">Dar alta</button><button class="ghost sm" data-act="open" data-id="${esc(p.id)}">Ver ficha</button></div></details>`}).join(''):'<p class="note">Nenhum paciente em tratamento ortodôntico.</p>'}</section></div>`;
+ ${list.length?ovSpecialtyColumns('Última manutenção','Status')+list.map(({p,last,proxima})=>{const baixa=(p.orthoBaixas||[]).includes(mes),ret=p.orthoProximo||proxima?.data||'',ultima=last;return `<details class="ret-it ov-care-collapse ov-modern-row" style="display:block"><summary class="ov-modern-summary"><span class="ov-modern-name"><strong>${esc(p.nome)}</strong><small>Ortodontia</small></span><span class="ov-modern-date">Última manutenção: ${ultima?esc(fd(ultima)):'Não registrada'}</span><span class="ov-modern-status ${baixa?'ov-modern-ok':''}">${baixa?'Em dia':'Pendente'}</span><span class="ov-care-arrow" aria-hidden="true">›</span></summary><div class="ret-i" style="margin-top:12px;min-width:0"><small>Última manutenção: ${ultima?esc(fd(ultima)):'Não registrada'}</small><small>${baixa?'✓ Baixa registrada neste mês':'Manutenção pendente neste mês'}</small><label>Próximo retorno<input type="date" data-ortho-retorno="${esc(p.id)}" value="${esc(ret)}"></label><small>Data de controle; não cria agendamento na agenda.</small></div>${window.NexoOrthoPhotos?NexoOrthoPhotos.gallery(p):''}<div class="ret-act"><button class="sm" data-act="carebaixa" data-id="${esc(p.id)}" data-kind="ortho">Registrar manutenção</button><button class="ghost sm" data-act="carealta" data-id="${esc(p.id)}" data-kind="ortho">Dar alta</button><button class="ghost sm" data-act="open" data-id="${esc(p.id)}">Ver ficha</button></div></details>`}).join(''):'<p class="note">Nenhum paciente em tratamento ortodôntico.</p>'}</section></div>`;
 }
 const IMPL_ETAPAS=['Avaliação e planejamento','Exames e planejamento cirúrgico','Cirurgia de implante','Osseointegração','Reabertura / cicatrizador','Moldagem / escaneamento','Prova da prótese','Instalação da prótese','Acompanhamento','Tratamento concluído'];
 function implUltimo(p){const hoje=tdy(),datas=[];(p.evol||[]).forEach(e=>{if(e.data&&e.data<=hoje)datas.push(e.data)});return datas.sort().pop()||''}
@@ -203,13 +210,19 @@ function listHtml(){
 // Pacientes com procedimentos clínicos ainda não concluídos (independente de pagamentos).
 function nexoTratamentoPendente(p){
   // Uma única avaliação por paciente; não consulta a rede nem altera prontuários.
-  const encerrado=s=>['concluido','finalizado','cancelado','recusado','encerrado'].includes(String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase());
+  const encerrado=s=>['concluido','tratamento concluido','finalizado','cancelado','recusado','encerrado'].includes(String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase());
   if(p.implAtivo&&!encerrado(p.implEtapa))return true;
   if(p.protAtivo&&!encerrado(p.protEtapa))return true;
   if(p.orthoMensal)return true;
-  if((Array.isArray(p.trat)?p.trat:[]).some(t=>!t.vid&&!encerrado(t.status)))return true;
+  const budgets=Array.isArray(p.orcs)?p.orcs:[];
+  if((Array.isArray(p.trat)?p.trat:[]).some(t=>{
+    if(t.vid||encerrado(t.status))return false;
+    const linked=budgets.find(o=>t.oid?String(o.id)===String(t.oid):
+      (o.itens||[]).some(i=>(i.tid&&i.tid===t.id)||(t.oiid&&t.oiid===i.id)));
+    return !linked?.archivedAt&&linked?.status!=='Recusado';
+  }))return true;
   // Orçamento aprovado só é pendente quando ainda há itens sem baixa.
-  return (Array.isArray(p.orcs)?p.orcs:[]).some(o=>
+  return budgets.some(o=>!o.archivedAt&&
     String(o.status||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()==='aprovado'&&
     Array.isArray(o.itens)&&o.itens.some(it=>!it.vid&&!encerrado(it.status))
   );
@@ -237,7 +250,7 @@ function homePac(){
   const pageSize=50, pages=Math.max(1,Math.ceil(filtered.length/pageSize));
   view.pPage=Math.min(Math.max(0,Number(view.pPage)||0),pages-1);
   const pageRows=filtered.slice(view.pPage*pageSize,(view.pPage+1)*pageSize);
-  const rows=pageRows.length?pageRows.map(p=>`<button class="ov-patient-row" data-act="open" data-id="${esc(p.id)}"><span class="nd-patient-identity"><span class="ov-patient-row-name">${esc(p.nome)}</span><small>☎ ${esc(pvFmtTel(p.tel)||'Sem telefone')}</small></span><span class="nd-patient-info"><span>Orçamentos</span><strong>${Array.isArray(p.orcs)?p.orcs.length:0}</strong></span><span class="nd-patient-info"><span>Financeiro</span><strong class="${pendingIds.has(p.id)?'nd-status-pending':'nd-status-clear'}">${pendingIds.has(p.id)?'Pagamento pendente':'Sem pendência registrada'}</strong></span><span class="ov-patient-arrow">›</span></button>`).join(''):`<div class="ov-patient-empty">${active.length?'Nenhum paciente encontrado.':(archivedMode?'Nenhum paciente arquivado.':'Nenhum paciente cadastrado ainda.')}</div>`;
+  const rows=pageRows.length?pageRows.map(p=>`<button class="ov-patient-row" data-act="open" data-id="${esc(p.id)}"><span class="nd-patient-identity"><span class="ov-patient-row-name">${esc(p.nome)}</span><small>☎ ${esc(pvFmtTel(p.tel)||'Sem telefone')}</small></span><span class="nd-patient-info"><span>Orçamentos</span><strong>${Array.isArray(p.orcs)?p.orcs.filter(o=>!o.archivedAt).length:0}</strong></span><span class="nd-patient-info"><span>Financeiro</span><strong class="${pendingIds.has(p.id)?'nd-status-pending':'nd-status-clear'}">${pendingIds.has(p.id)?'Pagamento pendente':'Sem pendência registrada'}</strong></span><span class="ov-patient-arrow">›</span></button>`).join(''):`<div class="ov-patient-empty">${active.length?'Nenhum paciente encontrado.':(archivedMode?'Nenhum paciente arquivado.':'Nenhum paciente cadastrado ainda.')}</div>`;
   const pager=filtered.length>pageSize?`<div class="row ov-patient-pager" style="justify-content:space-between;margin-top:12px"><span class="note" style="margin:0">Página ${view.pPage+1} de ${pages} · ${filtered.length} pacientes</span><span class="row" style="flex:none;gap:6px"><button class="ghost sm" data-act="pPage" data-p="${view.pPage-1}"${view.pPage===0?' disabled':''}>Anterior</button><button class="ghost sm" data-act="pPage" data-p="${view.pPage+1}"${view.pPage>=pages-1?' disabled':''}>Próxima</button></span></div>`:'';
   return `<div class="ov-patients-page">
     <div class="ov-page-head nd-patient-hero"><span class="nd-patient-hero-icon" aria-hidden="true">♧</span><div><h1>Pacientes</h1><p class="sub">Cadastro, histórico e acompanhamento de tratamentos.</p></div></div>

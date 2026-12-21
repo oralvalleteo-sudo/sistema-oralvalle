@@ -162,6 +162,8 @@ if(t.id==='trflt'){view.trFlt=t.value;render();return}
       }
       return;
     }
+    const item=t.dataset.i===undefined?null:o.itens[+t.dataset.i];
+    const prior=item?{...item}:o[f];
     if(t.dataset.i!==undefined){
       const it=o.itens[+t.dataset.i];it[f]=f==='valor'?t.value.replace(',','.'):t.value;const hadQ=qOf(it)>1;trGrp(it,f);if(hadQ&&f==='dente'){const vf=t.parentNode.querySelector('[data-f="valor"]');if(vf){vf.value=it.valor;fmtMoney(t.parentNode)}}if(f==='proc'){
         const m=procBy(t.value);
@@ -172,18 +174,22 @@ if(t.id==='trflt'){view.trFlt=t.value;render();return}
           if(field){field.value=it.valor;fmtMoney(row)}
         }
       }
-      if(it.tid)syncItemToTrat(p,it);
     }else{
       o[f]=f==='desc'?t.value.replace(',','.'):t.value;
       if(f==='cond'&&e.detail?.paymentPlan)o.paymentPlan=nxPayPlan({cond:o.cond});
     }
-    refreshOrc(t.closest('[data-oid]'),o);
     // Após editar desconto/valor, atualizar os atendimentos já vinculados.
     // Não transformar entrada planejada em pagamento efetivo.
-    if(o.status==='Aprovado'&&typeof ovSyncBudgetFinancial==='function'){
+    if((o.status==='Aprovado'||['valor','desc','proc','dente'].includes(f))&&typeof ovSyncBudgetFinancial==='function'){
       const result=ovSyncBudgetFinancial(p,o);
-      if(!result.ok)toast(result.message,5500);
+      if(!result.ok){
+        if(item)o.itens[+t.dataset.i]=prior;
+        else o[f]=prior;
+        render();toast(result.message,5500);return;
+      }
     }
+    if(item?.tid)syncItemToTrat(p,item);
+    refreshOrc(t.closest('[data-oid]'),o);
   }
   save();
 });

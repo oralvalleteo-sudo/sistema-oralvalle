@@ -43,3 +43,16 @@ test('baixa integral ou parcial por fornecedor agrega rateios diários e preserv
  assert.equal(paid.entries.length,2);
  assert.equal(paid.outcome,106000);
 });
+test('crédito de laboratório abate somente a dívida do fornecedor e avulsos não contam pacientes',()=>{
+ const labModel=require('../assets/js/features/lab-payables.js');
+ const orders=['Lab A','Lab A','Lab B'].map((laboratory,i)=>({id:String(i),laboratory,patient_id:'avulso',laboratory_cost:100,reference_date:'2026-11-10'}));
+ const lab=[{id:'p',kind:'payment',paid_at:'2026-11-10',source_order_id:'0',amount:120}];
+ const labAccounts=labModel.calculate(orders,[],lab);
+ const groups=labModel.group(labAccounts);
+ const report=calculate({from,to,labAccounts,lab});
+ assert.equal(groups[0].patients.size,0);
+ assert.deepEqual(groups.map(g=>g.balance),[8000,10000]);
+ assert.equal(report.pending,18000);
+ assert.equal(report.outcome,12000);
+ assert.deepEqual(report.entries.filter(x=>!x.paid).map(x=>x.cents),[8000,10000]);
+});

@@ -180,7 +180,10 @@ async function ovOrthoMaintenance(button, patient){
 // Sincroniza somente vendas comprovadamente vinculadas ao orçamento.
 // A entrada do planejamento NÃO é recebimento: pagamentos são registrados apenas no caixa.
 function ovSyncBudgetFinancial(p,o){
-  if(!p||!o||o.status!=='Aprovado')return {ok:true,changed:false};
+  if(!p||!o)return {ok:true,changed:false};
+  if(obBudgetReceived(p,o)>total(o)+0.005)
+    return {ok:false,message:'O total do orçamento não pode ser menor que o valor já recebido.'};
+  if(o.status!=='Aprovado')return {ok:true,changed:false};
   const itens=(o.itens||[]).filter(i=>i.vid||i.paymentSaleId);
   if(!itens.length)return {ok:true,changed:false};
   const rows=itens.map(i=>({i,v:(db.vd||[]).find(v=>String(v.id)===String(i.paymentSaleId||i.vid)&&String(v.pid)===String(p.id))}));
@@ -425,7 +428,7 @@ const A={
   agdate:(b,d)=>{const e=$('agDate');if(e&&e.value){const x=new Date(e.value+'T12:00:00');x.setDate(x.getDate()+num(d.d));view.agDate=x.toISOString().slice(0,10);render()}},
   agtoday:()=>{view.agDate=tdy();render()},
   arqt:()=>{view.arq=!view.arq;view.pPage=0;view.pendOnly=false;q='';render()},
-  novoPac:()=>{view.novoPac=true;render();setTimeout(()=>$('nn')?.focus(),50)},
+  novoPac:()=>{view.novoPac=true;render();$('nn')?.focus()},
   cancelNovoPac:()=>{view.novoPac=false;render()},
   dent:(b,d)=>{view.dent=d.t;render()},
   add:()=>{const n=$('nn').value.trim();if(!n){toast('Digite o nome do paciente');return}
@@ -661,7 +664,7 @@ const A={
   sigclr:(b,d,p)=>{p.sign='';p.signDate='';p.signTermo='';save();render()},
   addo:(b,d,p)=>{const nid=uid();(view.orcOpen=view.orcOpen||{})[nid]=true;p.orcs.unshift({id:nid,data:new Date().toLocaleDateString('pt-BR'),status:'Pendente',itens:[{id:uid(),proc:'',dente:'',valor:'',dt:defDt()}],desc:'',val:plusDays(15),cond:''});save();render()},
   addi:(b,d,p)=>{getO(p,d.o).itens.push({id:uid(),proc:'',dente:'',valor:'',dt:defDt()});save();render()},
-  rmi:(b,d,p)=>{const o=getO(p,d.o),it=o.itens[+d.i];if(it&&(it.vid||it.paymentSaleId)){toast('Este item já teve baixa. Exclua a venda antes de remover.',3000);return}if(it&&it.tid){const t=(p.trat||[]).find(z=>z.id===it.tid);if(t){delete t.oid;delete t.oiid}}o.itens.splice(+d.i,1);save();render()},
+  rmi:(b,d,p)=>{const o=getO(p,d.o),it=o.itens[+d.i];if(it&&(it.vid||it.paymentSaleId)){toast('Este item já teve baixa. Exclua a venda antes de remover.',3000);return}if(it&&obBudgetReceived(p,o)>total({...o,itens:o.itens.filter(i=>i!==it)})+0.005){toast('A remoção deixaria o orçamento abaixo do valor recebido.',4000);return}if(it&&it.tid){const t=(p.trat||[]).find(z=>z.id===it.tid);if(t){delete t.oid;delete t.oiid}}o.itens.splice(+d.i,1);save();render()},
   addtr:(b,d,p)=>{
     if((view.trSel||[]).length||ttBasket().length){ttSave(p);return}
     if(!view.trForm){view.trForm=true;view.trDraft=view.trDraft||{};render();setTimeout(()=>{const e=$('trform');if(e)e.scrollIntoView({behavior:'smooth',block:'center'})},60);return}
@@ -786,7 +789,7 @@ const A={
     arm('orc:'+o.id,()=>{
       const treatmentIds=new Set((o.itens||[]).map(item=>item.tid).filter(Boolean).map(String));
       const vinculados=(p.trat||[]).filter(t=>String(t.oid)===String(o.id)||(!t.oid&&treatmentIds.has(String(t.id))));
-      const hasFinancial=Boolean(o.recebimentoSaleId)||(db.vd||[]).some(v=>v.budgetReceiptOnly&&String(v.pid)===String(p.id)&&String(v.budgetId)===String(o.id))||(o.itens||[]).some(i=>i.vid||i.paymentSaleId)||vinculados.some(t=>t.vid);
+      const hasFinancial=Boolean(o.recebimentos?.length||o.recebimentoSaleId)||(db.vd||[]).some(v=>String(v.pid)===String(p.id)&&String(v.budgetId)===String(o.id))||(o.itens||[]).some(i=>i.vid||i.paymentSaleId)||vinculados.some(t=>t.vid);
       const message=hasFinancial
         ? 'Retirar este orçamento da lista? Vendas, recebimentos, taxas, comissões e saldos vinculados sairão dos totais. O histórico ficará em Arquivados e poderá ser restaurado.'
         : 'Excluir definitivamente este orçamento e sua proposta financeira? Os tratamentos não concluídos vinculados também serão excluídos. Os concluídos ficam no prontuário.';
