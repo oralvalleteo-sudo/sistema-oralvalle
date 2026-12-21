@@ -335,7 +335,7 @@ $('base-import-file').addEventListener('change',async e=>{
     const phoneMatch=ph?byPhone.get(ph):null;
     const sameName=byName.get(nameKey(cleanName))||[];
     const blankPhoneMatches=sameName.filter(x=>!phone(phoneOf(x)));
-    const nameMatch=!phoneMatch&&ph&&blankPhoneMatches.length===1?blankPhoneMatches[0]:null;
+    const nameMatch=!phoneMatch&&ph&&sameName.length===1&&blankPhoneMatches.length===1?blankPhoneMatches[0]:null;
     const existing=phoneMatch||nameMatch;
     if(!phoneMatch&&sameName.length>0&&!nameMatch){
      ambiguous++;
@@ -350,17 +350,20 @@ $('base-import-file').addEventListener('change',async e=>{
     };
     if(nameMatch){
      // Recupera somente o telefone: preserva status, observações, histórico e dados já triados.
-     await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(nameMatch.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{phone:importedPhone}});
+     const saved=await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(nameMatch.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',headers:{Prefer:'return=representation'},body:{phone:importedPhone}});
+     if(!Array.isArray(saved)||saved.length!==1||String(saved[0].id)!==String(nameMatch.id)||String(saved[0].clinic_id)!==String(clinicId)||phone(saved[0].phone)!==ph)throw new Error('O banco não confirmou a recuperação do telefone.');
      nameMatch.phone=importedPhone;byPhone.set(ph,nameMatch);recovered++;continue;
     }
     if(phoneMatch){
      // Duplicidade identificada pelo telefone: não sobrescreve um telefone já existente.
-     await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(phoneMatch.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',body:{...payload,phone:phoneOf(phoneMatch)||importedPhone}});
+     const saved=await api('nexodent_crm_leads?id=eq.'+encodeURIComponent(phoneMatch.id)+'&clinic_id=eq.'+encodeURIComponent(clinicId),{method:'PATCH',headers:{Prefer:'return=representation'},body:{...payload,phone:phoneOf(phoneMatch)||importedPhone}});
+     if(!Array.isArray(saved)||saved.length!==1||String(saved[0].id)!==String(phoneMatch.id)||String(saved[0].clinic_id)!==String(clinicId))throw new Error('O banco não confirmou a atualização do lead.');
      updated++;
     }else{
      const created=await api('nexodent_crm_leads',{method:'POST',headers:{Prefer:'return=representation'},body:{...payload,clinic_id:clinicId,created_at:new Date().toISOString(),triage_status:model.inferStatus({stage:payload.stage}),notes:'Importado da planilha: '+file.name+' / aba '+sn}});
+     if(!Array.isArray(created)||created.length!==1||!created[0].id||String(created[0].clinic_id)!==String(clinicId))throw new Error('O banco não confirmou a criação do lead.');
      imported++;
-     const row=Array.isArray(created)&&created[0]?created[0]:{...payload};
+     const row=created[0];
      if(ph)byPhone.set(ph,row);
      addName(row);
     }
