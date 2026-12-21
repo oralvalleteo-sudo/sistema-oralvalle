@@ -8,7 +8,7 @@ function pgTreatmentBelongsToBudget(p,o,treatment){
   );
   return String(treatment.oid||'')===String(o.id)||itemMatch;
 }
-function pgBudgetSaleIds(p,budgets=(p.orcs||[])){
+function pgBudgetSaleIds(p,budgets=(p.orcs||[]),context){
   const ids=new Set();
   for(const budget of budgets){
     for(const item of budget.itens||[]){
@@ -19,8 +19,8 @@ function pgBudgetSaleIds(p,budgets=(p.orcs||[])){
       if(treatment.vid&&pgTreatmentBelongsToBudget(p,budget,treatment))ids.add(String(treatment.vid));
     }
   }
-  const lookup=typeof ovBudgetLookup==='function'?ovBudgetLookup():null;
-  salesForAccounting().forEach(sale=>{
+  const lookup=context?context.lookup:(typeof ovBudgetLookup==='function'?ovBudgetLookup():null);
+  (context?.accounting||salesForAccounting()).forEach(sale=>{
     if(String(sale.pid)!==String(p.id))return;
     const ref=lookup&&typeof ovBudgetRefForSale==='function'?ovBudgetRefForSale(sale,lookup):null;
     if(budgets.some(budget=>
@@ -62,19 +62,27 @@ function pgCard(v,i){
   ${pays?`<div class="pg-list"><h3>Recebimentos (${v.pg.length})</h3>${pays}</div>`:'<p class="note" style="margin:8px 0 0">Nenhum recebimento registrado.</p>'}
   ${pgPlanoHtml(v)}${form}</div>`;
 }
-function tabPag(p){
+// Both the directory and the patient tab use the same budget and standalone balances.
+function pgPatientSummary(p,sales=db.vd.filter(v=>String(v.pid)===String(p.id))){
+  const data={p:[p],vd:sales};
+  const context={sales,accounting:salesForAccounting(data),lookup:typeof ovBudgetLookup==='function'?ovBudgetLookup(data):null};
   const budgets=(p.orcs||[]).filter(o=>o.status==='Aprovado'||(o.recebimentos||[]).length||
     (o.itens||[]).some(it=>it.paymentSaleId||it.vid)||
     (p.trat||[]).some(treatment=>treatment.vid&&pgTreatmentBelongsToBudget(p,o,treatment)));
-  const budgetSaleIds=pgBudgetSaleIds(p,budgets);
-  const vs=salesForAccounting().filter(v=>String(v.pid)===String(p.id)&&!budgetSaleIds.has(String(v.id))).sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+  const budgetSaleIds=pgBudgetSaleIds(p,budgets,context);
+  const vs=context.accounting.filter(v=>!budgetSaleIds.has(String(v.id)));
   const independentTotal=vs.reduce((sum,v)=>sum+num(v.valor),0);
   const independentReceived=vs.reduce((sum,v)=>sum+recebido(v),0);
   const independentDue=vs.reduce((sum,v)=>sum+saldoV(v),0);
   const budgetTotal=budgets.reduce((sum,o)=>sum+total(o),0);
-  const budgetReceived=budgets.reduce((sum,o)=>sum+obBudgetReceived(p,o),0);
-  const budgetDue=budgets.reduce((sum,o)=>sum+obBudgetBalance(p,o),0);
+  const budgetReceived=budgets.reduce((sum,o)=>sum+obBudgetReceived(p,o,context),0);
+  const budgetDue=budgets.reduce((sum,o)=>sum+obBudgetBalance(p,o,context),0);
   const tot=r2(independentTotal+budgetTotal),rec=r2(independentReceived+budgetReceived),sd=r2(independentDue+budgetDue);
+  return {budgets,vs,independentReceived,independentDue,tot,rec,sd};
+}
+function tabPag(p){
+  const {budgets,vs,independentReceived,independentDue,tot,rec,sd}=pgPatientSummary(p);
+  vs.sort((a,b)=>String(b.data).localeCompare(String(a.data)));
   const all=[];vs.forEach(v=>(v.pg||[]).forEach(x=>all.push({v,x})));all.sort((a,b)=>String(b.x.data).localeCompare(String(a.x.data)));
   const resumo=`<h3 style="margin:8px 0 10px">Resumo financeiro do paciente</h3><div class="pg-top"><div><small>Valor total a pagar</small><b>${brl(tot)}</b></div><div><small>Valor já pago</small><b class="ok">${brl(rec)}</b></div><div><small>Valor que falta pagar</small><b class="${sd>0?'wr':''}">${brl(sd)}</b></div></div>`;
   const budgetCards=budgets.length?`<h2 class="dt-title">Orçamentos (${budgets.length})</h2>${budgets.map(o=>{

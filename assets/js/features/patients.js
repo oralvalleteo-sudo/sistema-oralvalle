@@ -530,27 +530,27 @@ function obUndoHtml(o){
   const historico=(o.baixasDesfeitas||[]).map(h=>`<div class="note">${esc(new Date(h.data).toLocaleString('pt-BR'))} · ${esc(h.usuario||'Usuário')} · ${h.vendas.length} lançamento(s) · ${brl(h.recebido)} em recebimentos removidos</div>`).join('');
   return (ids.size?`<div class="ob-all"><button type="button" class="danger sm" data-act="obundoall" data-o="${esc(o.id)}">Desfazer lançamentos financeiros (${ids.size})</button><p class="note">Remove os recebimentos financeiros vinculados a este orçamento para correção. O histórico clínico é preservado.</p></div>`:'')+(historico?`<details style="margin:10px 0"><summary>Histórico de baixas desfeitas</summary>${historico}</details>`:'');
 }
-function obLinkedSales(p,o){
+function obLinkedSales(p,o,context){
   const ids=new Set([
     ...(o.itens||[]).flatMap(it=>[it.paymentSaleId,it.vid]).filter(Boolean).map(String),
     ...obBudgetTreatmentSaleIds(p,o),
     ...(o.recebimentoSaleId?[String(o.recebimentoSaleId)]:[])
   ]);
-  const lookup=typeof ovBudgetLookup==='function'?ovBudgetLookup():null;
-  return db.vd.filter(v=>{
+  const lookup=context?context.lookup:(typeof ovBudgetLookup==='function'?ovBudgetLookup():null);
+  return (context?.sales||db.vd).filter(v=>{
     if(String(v.pid)!==String(p.id))return false;
     if(ids.has(String(v.id))||String(v.budgetId||'')===String(o.id))return true;
     const ref=lookup&&typeof ovBudgetRefForSale==='function'?ovBudgetRefForSale(v,lookup):null;
     return Boolean(ref&&String(ref.patient.id)===String(p.id)&&String(ref.budget.id)===String(o.id));
   });
 }
-function obBudgetLegacyReceipts(p,o){
-  return obLinkedSales(p,o).filter(v=>!v.budgetReceiptOnly).flatMap(v=>(v.pg||[]).map(receipt=>({
+function obBudgetLegacyReceipts(p,o,context){
+  return obLinkedSales(p,o,context).filter(v=>!v.budgetReceiptOnly).flatMap(v=>(v.pg||[]).map(receipt=>({
     ...receipt,source:'legacy',procedure:v.proc||'Procedimento'
   })));
 }
-function obBudgetReceipts(p,o){
-  const sales=(db.vd||[]).filter(v=>v.budgetReceiptOnly&&String(v.pid)===String(p.id)&&
+function obBudgetReceipts(p,o,context){
+  const sales=(context?.sales||db.vd||[]).filter(v=>v.budgetReceiptOnly&&String(v.pid)===String(p.id)&&
     (String(v.id)===String(o.recebimentoSaleId||'')||String(v.budgetId)===String(o.id)));
   const stored=sales.flatMap(sale=>(sale.pg||[]).map(receipt=>({...receipt,source:'budget'})));
   const signature=receipt=>[receipt.data||'',num(receipt.valor),String(receipt.forma||''),num(receipt.taxaValor)].join('|');
@@ -561,13 +561,13 @@ function obBudgetReceipts(p,o){
   ).map(receipt=>({...receipt,source:'budget-legacy'}));
   return [...stored,...direct];
 }
-function obBudgetReceived(p,o){
-  const legacy=obBudgetLegacyReceipts(p,o).reduce((sum,receipt)=>sum+num(receipt.valor),0);
-  const current=obBudgetReceipts(p,o).reduce((sum,receipt)=>sum+num(receipt.valor),0);
+function obBudgetReceived(p,o,context){
+  const legacy=obBudgetLegacyReceipts(p,o,context).reduce((sum,receipt)=>sum+num(receipt.valor),0);
+  const current=obBudgetReceipts(p,o,context).reduce((sum,receipt)=>sum+num(receipt.valor),0);
   return r2(legacy+current);
 }
-function obBudgetBalance(p,o){
-  return r2(Math.max(0,total(o)-obBudgetReceived(p,o)));
+function obBudgetBalance(p,o,context){
+  return r2(Math.max(0,total(o)-obBudgetReceived(p,o,context)));
 }
 function obAppendBudgetReceipt(p,o,amount,method,date,override){
   const value=r2(Number(amount));

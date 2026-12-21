@@ -22,6 +22,36 @@ await page.addInitScript(({U})=>sessionStorage.setItem('oralvalle_cloud_session'
 await page.route('**/*',async route=>{const url=new URL(route.request().url());if(url.hostname.endsWith('.supabase.co')){let result;try{if(url.pathname==='/auth/v1/user')result={id:U,email:'synthetic@example.invalid'};else if(url.pathname.startsWith('/rest/v1/rpc/')){const name=url.pathname.split('/').at(-1);if(!/^[a-z_]+$/.test(name))throw Error('Invalid RPC');result=await rpc({name,data:route.request().postDataJSON()});}else if(url.pathname.startsWith('/auth/v1/logout'))result={};else throw Object.assign(Error('Serviço não instalado no banco de teste'),{code:'42P01'});return route.fulfill({contentType:'application/json',body:JSON.stringify(result)});}catch(e){console.log('RPC',url.pathname,e.code,e.message);return route.fulfill({status:e.code==='42501'?403:400,contentType:'application/json',body:JSON.stringify({code:e.code==='42883'&&url.pathname.startsWith('/rest/v1/rpc/')?'PGRST202':e.code||'test',message:e.message})});}}
 if(url.hostname!=='checkup.invalid')return route.fulfill({contentType:'text/javascript',body:''});const file=path.resolve(root,'.'+url.pathname.replace(/^\/sistema-oralvalle\//,'/'));if(!file.startsWith(root+'/')||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.fulfill({status:404,body:''});return route.fulfill({contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':'text/html',body:fs.readFileSync(file)});});
 await page.goto('https://checkup.invalid/sistema-oralvalle/index.html');await page.locator('.ov-sidebar').first().waitFor({state:'visible'});assert.ok(await page.getByText('Agenda do dia',{exact:true}).isVisible());
+const patientStatuses=await page.evaluate(()=>{
+ const old={p:db.p,vd:db.vd,pend:view.pendOnly,arq:view.arq,trat:view.tratOnly,page:view.pPage};
+ try{
+  const budget={id:'b',data:'16/12/2026',status:'Aprovado',itens:[{id:'i',vid:'sale',valor:'500',proc:'Teste'}]};
+  const patient={id:'p',nome:'Paciente exemplo',orcs:[budget],trat:[]};
+  const receipt={id:'receipt',data:'2026-12-16',forma:'Dinheiro',valor:500};
+  db.p=[patient];db.vd=[{id:'sale',pid:'p',valor:500,pg:[]},{id:'paid',pid:'p',budgetId:'b',budgetReceiptOnly:true,valor:0,pg:[receipt]}];
+  view.arq=view.tratOnly=false;
+  const inspect=()=>{
+   view.pendOnly=false;
+   const list=document.createElement('div');
+   list.innerHTML=homePac();
+   const pending=!!list.querySelector('.nd-status-pending');
+   view.pendOnly=true;
+   const visible=homePac().includes('ov-patient-row-name');
+   return [pgPatientSummary(patient).sd,pending,visible];
+  };
+  const values=[inspect()];
+  receipt.valor=499.99;values.push(inspect());
+  receipt.valor=500;
+  db.vd.push({id:'other',pid:'p',valor:30,pg:[{valor:10}]});values.push(inspect());
+  db.vd.pop();db.vd.pop();budget.recebimentos=[receipt];values.push(inspect());
+  budget.recebimentos=[];db.vd=[];delete budget.itens[0].vid;values.push(inspect());
+  return values;
+ }finally{
+  db.p=old.p;db.vd=old.vd;view.pendOnly=old.pend;view.arq=old.arq;view.tratOnly=old.trat;view.pPage=old.page;
+ }
+});
+assert.deepEqual(patientStatuses,[[0,false,false],[0.01,true,true],[20,true,true],[0,false,false],[500,true,true]]);
+console.log('Saldo do paciente, indicador e filtro de pagamentos conferidos.');
 assert.equal(await page.locator('.ov-content').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(234, 232, 228)');
 const agendaButtonColor=await page.locator('[data-act="agtoday"]').evaluate(el=>getComputedStyle(el).backgroundColor);
 const menu=page.locator('.ov-sidebar').first();

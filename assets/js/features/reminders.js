@@ -218,8 +218,15 @@ function nexoTratamentoPendente(p){
 function homePac(){
   const archivedMode=Boolean(view.arq);
   const active=db.p.filter(p=>Boolean(p.arq)===archivedMode);
-  const pending=salesForAccounting().filter(v=>saldoV(v)>0.005);
-  const pendingIds=new Set(pending.map(v=>v.pid));
+  const patientSales=new Map();
+  for(const sale of db.vd||[]){
+    const key=String(sale.pid);
+    if(!patientSales.has(key))patientSales.set(key,[]);
+    patientSales.get(key).push(sale);
+  }
+  const pendingIds=new Set(active.filter(p=>
+    pgPatientSummary(p,patientSales.get(String(p.id))||[]).sd>0.005
+  ).map(p=>p.id));
   const treatmentIds=new Set(active.filter(nexoTratamentoPendente).map(p=>String(p.id)));
   const filtered=active.filter(p=>{
     const match=p.nome.toLowerCase().includes(String(q||'').toLowerCase().trim());
