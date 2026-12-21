@@ -42,27 +42,63 @@
  function scrollToAccountPayment(){
   const go=()=>{
    const form=$('lab-money-account-payment');
-   if(form){form.scrollIntoView({behavior:'smooth',block:'center'});const field=$('lab-money-account-amount');if(field)field.focus({preventScroll:true});}
+   if(form){form.scrollIntoView({behavior:'smooth',block:'center'});const field=$('lab-money-target');if(field)field.focus({preventScroll:true});}
   };
   if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>requestAnimationFrame(go));else setTimeout(go,80);
  }
+ function outstanding(key){
+  return rows.filter(r=>!r.canceled&&r.balance>0&&labKey(r.laboratory||'A definir')===key);
+ }
+ const orderLabel=r=>[r.work_description,patient(r.patient_id),r.due_at||r.received_at,String(r.id).slice(-6)].filter(Boolean).join(' · ');
+ function paymentTarget(g){
+  const jobs=outstanding(g.key);
+  if(!jobs.length)return null;
+  const value=$('lab-money-target')?.value;
+  if(value==='account')return {limit:g.balance};
+  const order=jobs.find(r=>'order:'+r.id===value);
+  return order?{order,limit:Math.min(order.balance,g.balance)}:null;
+ }
+ document.addEventListener('change',e=>{
+  if(e.target.id!=='lab-money-target')return;
+  const g=group(rows).find(item=>item.key===accountPayment);
+  if(!g)return;
+  const target=paymentTarget(g),field=$('lab-money-account-amount');
+  field.disabled=!target;
+  field.max=String((target?.limit??g.balance)/100);
+  field.value=target?field.max:'';
+  $('lab-money-split').hidden=!target||!!target.order;
+ });
  function accountPaymentForm(){
   const g=group(rows).find(item=>item.key===accountPayment);
   if(!g)return '';
-  return `<form id="lab-money-account-payment" class="card"><h3>Dar baixa na dívida do laboratório</h3><p><strong>${esc(g.name)}</strong></p><p>Saldo devedor total: <strong>${money(g.balance)}</strong>. O pagamento será abatido da dívida total deste laboratório, sem exigir a escolha de um procedimento.</p><label>Valor pago (R$)<input id="lab-money-account-amount" type="number" min="0.01" max="${g.balance/100}" step="0.01" value="${g.balance/100}" required></label><label>Data do pagamento<input id="lab-money-account-date" type="date" value="${today()}" max="${today()}" required></label><label>Forma<select id="lab-money-account-method">${['Pix','Dinheiro','Transferência','Cartão','Boleto','Outro'].map(m=>`<option>${m}</option>`).join('')}</select></label><p>Os trabalhos e seus custos originais serão preservados. A baixa será registrada no histórico financeiro do laboratório.</p><button type="submit" ${saving?'disabled':''}>${saving?'Registrando…':'Confirmar baixa'}</button> <button type="button" class="ghost" data-lab-money="account-cancel" ${saving?'disabled':''}>Cancelar</button></form>`;
+  const jobs=outstanding(g.key);
+  return `<form id="lab-money-account-payment" class="card"><h3>Dar baixa na dívida do laboratório</h3>
+  <p><strong>${esc(g.name)}</strong> · Saldo total de ${money(g.balance)}</p>
+  <label>Destino do pagamento<select id="lab-money-target" required>
+   ${jobs.length!==1?'<option value="">Escolha o trabalho ou a baixa geral</option>':''}
+   ${jobs.map(r=>`<option value="order:${esc(r.id)}">${esc(orderLabel(r))} · ${money(r.balance)}</option>`).join('')}
+   ${jobs.length>1?'<option value="account">Baixa geral · distribuir pelos trabalhos mais antigos</option>':''}
+  </select></label>
+  <p id="lab-money-split" hidden>A baixa geral paga primeiro os trabalhos cadastrados há mais tempo. Cada parcela aparece separadamente em Despesas.</p>
+  <label>Valor pago (R$)<input id="lab-money-account-amount" ${jobs.length===1?'':'disabled'} type="number" min="0.01" max="${g.balance/100}" step="0.01" value="${g.balance/100}" required></label><label>Data do pagamento<input id="lab-money-account-date" type="date" value="${today()}" max="${today()}" required></label><label>Forma<select id="lab-money-account-method">${['Pix','Dinheiro','Transferência','Cartão','Boleto','Outro'].map(m=>`<option>${m}</option>`).join('')}</select></label><p>Os trabalhos e seus custos originais serão preservados. A baixa será registrada no histórico financeiro do laboratório.</p><button type="submit" ${saving?'disabled':''}>${saving?'Registrando…':'Confirmar baixa'}</button> <button type="button" class="ghost" data-lab-money="account-cancel" ${saving?'disabled':''}>Cancelar</button></form>`;
  }
  async function saveAccountPayment(e){
   e.preventDefault();
   if(saving||!writable()||loaded!==clinic()||!accountPayment)return;
   const id=clinic(),current=epoch,g=group(rows).find(item=>item.key===accountPayment);
   if(!g||g.balance<=0)return;
+  const target=paymentTarget(g);
+  if(!target){alert('Escolha o destino do pagamento.');return;}
   const raw=$('lab-money-account-amount').value,n=Number(raw),amount=Math.round(n*100),paidAt=$('lab-money-account-date').value,method=$('lab-money-account-method').value;
-  if(!raw||!Number.isFinite(n)||Math.abs(n*100-amount)>0.00001||amount<=0||amount>g.balance){operationError='Informe um valor positivo, com até duas casas decimais, limitado à dívida total do laboratório.';alert(operationError);return;}
+  if(!raw||!Number.isFinite(n)||Math.abs(n*100-amount)>0.00001||amount<=0||amount>target.limit){operationError='Informe um valor positivo, com até duas casas decimais, limitado ao saldo selecionado.';alert(operationError);return;}
   if(!/^\d{4}-\d{2}-\d{2}$/.test(paidAt)||Number.isNaN(Date.parse(paidAt))||new Date(paidAt+'T12:00:00Z').toISOString().slice(0,10)!==paidAt||paidAt>today()){alert('Informe uma data válida de pagamento já realizado.');return;}
-  if(!confirm(`Confirmar ${money(amount)} de baixa na dívida total de ${g.name}? Saldo após a baixa: ${money(g.balance-amount)}.`))return;
+  const destination=target.order?orderLabel(target.order):'Baixa geral por ordem de cadastro, com lançamentos separados em Despesas';
+  if(!confirm(`Confirmar ${money(amount)} para ${g.name}?\n${destination}\nSaldo do laboratório após a baixa: ${money(g.balance-amount)}.`))return;
   saving=true;accountPayment=null;operationError='';redraw();
   try{
-   await root.OralCloud.request('/rest/v1/rpc/nexodent_add_lab_account_payment',{method:'POST',body:{p_clinic:id,p_laboratory:g.name,p_amount:amount/100,p_paid_at:paidAt,p_method:method}});
+   if(target.order){
+    await root.OralCloud.request('/rest/v1/rpc/nexodent_add_lab_payment_event',{method:'POST',body:{p_clinic:id,p_order_id:String(target.order.id),p_amount:amount/100,p_paid_at:paidAt,p_method:method}});
+   }else await root.OralCloud.request('/rest/v1/rpc/nexodent_add_lab_account_payment',{method:'POST',body:{p_clinic:id,p_laboratory:g.name,p_amount:amount/100,p_paid_at:paidAt,p_method:method}});
    if(current!==epoch||clinic()!==id)return;
    await load(true);
    root.dispatchEvent(new CustomEvent('nexodent:lab-payments-updated'));
