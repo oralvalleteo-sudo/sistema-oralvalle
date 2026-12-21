@@ -312,8 +312,9 @@ function careQueue(){
 window.nexoLabHtml=function(){
  if(!allowed())return '<div class="card">Você não possui permissão para consultar os trabalhos de laboratório.</div>';
  if(loadedClinic!==(clinic()||'local')&&!loading&&loadAttemptedClinic!==(clinic()||'local'))setTimeout(()=>fetchOrders(),0);
- const navigation=`<div class="nxlab-actions nxlab-navigation"><button type="button" data-lab="section-work" aria-pressed="${labSection==='work'}">Trabalhos</button><button type="button" data-lab="section-money" aria-pressed="${labSection==='money'}">Contas dos laboratórios</button></div>`;
+ const navigation=`<div class="nxlab-actions nxlab-navigation"><button type="button" data-lab="section-work" aria-pressed="${labSection==='work'}">Trabalhos</button><button type="button" data-lab="section-money" aria-pressed="${labSection==='money'}">Contas dos laboratórios</button><button type="button" data-lab="section-costs" aria-pressed="${labSection==='costs'}">Custos dos Trabalhos</button></div>`;
  if(labSection==='money')return style()+navigation+(window.NexoLabPayables?.html()||'<p>Carregando contas dos laboratórios…</p>');
+ if(labSection==='costs')return style()+navigation+(window.NexoLabCatalog?.html()||'<p>Carregando custos dos trabalhos…</p>');
  const today=isoToday();
  const active=o=>!missingTreatment(o)&&!['Entregue','Cancelado'].includes(o.status);
  const late=o=>active(o)&&!!o.due_at&&date(o.due_at)<today;
