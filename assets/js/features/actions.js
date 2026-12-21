@@ -786,7 +786,7 @@ const A={
     arm('orc:'+o.id,()=>{
       const treatmentIds=new Set((o.itens||[]).map(item=>item.tid).filter(Boolean).map(String));
       const vinculados=(p.trat||[]).filter(t=>String(t.oid)===String(o.id)||(!t.oid&&treatmentIds.has(String(t.id))));
-      const hasFinancial=(o.itens||[]).some(i=>i.vid||i.paymentSaleId)||vinculados.some(t=>t.vid);
+      const hasFinancial=Boolean(o.recebimentoSaleId)||(db.vd||[]).some(v=>v.budgetReceiptOnly&&String(v.pid)===String(p.id)&&String(v.budgetId)===String(o.id))||(o.itens||[]).some(i=>i.vid||i.paymentSaleId)||vinculados.some(t=>t.vid);
       const message=hasFinancial
         ? 'Retirar este orçamento da lista? Vendas, recebimentos, taxas, comissões e saldos vinculados sairão dos totais. O histórico ficará em Arquivados e poderá ser restaurado.'
         : 'Excluir definitivamente este orçamento e sua proposta financeira? Os tratamentos não concluídos vinculados também serão excluídos. Os concluídos ficam no prontuário.';
