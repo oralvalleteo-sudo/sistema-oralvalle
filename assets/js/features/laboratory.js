@@ -77,6 +77,29 @@ window.NexoLabSyncApprovedBudget=async function(patient,budget,options={}){
  else if(!cloud()&&created){localWrite();publishOrders();}
  return {created,eligible:entries.length};
 };
+let priceRows=[],priceClinic=null,priceBusy=false,priceError='';
+async function readPrices(){
+ const id=clinic();const rows=await OralCloud.request('/rest/v1/nexodent_lab_price_catalog?select=*&clinic_id=eq.'+encodeURIComponent(id)+'&order=laboratory.asc,procedure_name.asc');
+ if(clinic()!==id||!Array.isArray(rows))throw Error('Catálogo indisponível');return rows;
+}
+async function refreshPrices(){
+ if(priceBusy||!cloud()||!clinic())return;const id=clinic();priceBusy=true;
+ try{const rows=await readPrices();if(clinic()===id){priceRows=rows;priceError='';}}catch(e){if(clinic()===id)priceError=e.message;}finally{if(clinic()===id)priceClinic=id;priceBusy=false;renderLab();}
+}
+function priceHtml(){
+ if(priceClinic!==clinic()&&!priceBusy&&cloud()&&clinic())setTimeout(refreshPrices,0);
+ const rows=priceClinic===clinic()?priceRows:[];
+ return `<section class="card"><h3>Laboratórios e procedimentos</h3><p>Os preços novos não alteram trabalhos anteriores.</p><p role="status">${safe(priceError||(priceBusy?'Carregando…':''))}</p>${canEdit()&&cloud()&&priceClinic===clinic()?`<form id="nxlab-price-form"><input type="hidden" id="nxlab-price-id"><label>Laboratório<input id="nxlab-price-lab" required maxlength="160"></label><label>Procedimento<input id="nxlab-price-proc" required maxlength="240"></label><label>Custo (R$)<input id="nxlab-price-cost" type="number" min="0" step="0.01" required></label><button type="submit">Salvar preço</button></form>`:''}<div class="nxlab-money-scroll"><table class="nxlab-money-table"><thead><tr><th>Laboratório</th><th>Procedimento</th><th>Custo</th><th>Ações</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${safe(r.laboratory)}</td><td>${safe(r.procedure_name)}</td><td>${money(r.cost)}</td><td>${canEdit()?`<button type="button" data-lab="price-edit" data-id="${safe(r.id)}">Editar</button>`:''}</td></tr>`).join('')}</tbody></table></div></section>`;
+}
+document.addEventListener('submit',async e=>{
+ if(e.target.id!=='nxlab-price-form')return;e.preventDefault();if(!canEdit()||priceBusy||priceClinic!==clinic()||!clinic())return;
+ const id=clinic(),rid=$id('nxlab-price-id').value,body={laboratory:$id('nxlab-price-lab').value.trim(),procedure_name:$id('nxlab-price-proc').value.trim(),cost:Number($id('nxlab-price-cost').value)};
+ if(!body.laboratory||!body.procedure_name||!Number.isFinite(body.cost)||body.cost<0)return;
+ priceBusy=true;e.target.querySelector('button').disabled=true;
+ try{const result=await OralCloud.request('/rest/v1/nexodent_lab_price_catalog'+(rid?'?id=eq.'+encodeURIComponent(rid)+'&clinic_id=eq.'+encodeURIComponent(id):''),{method:rid?'PATCH':'POST',body:rid?body:{...body,clinic_id:id},headers:{Prefer:'return=representation'}});if(!Array.isArray(result)||result.length!==1)throw Error('Banco não confirmou o cadastro.');if(clinic()===id){priceRows=await readPrices();priceError='';}}catch(err){if(clinic()===id)priceError=err.message;}finally{priceBusy=false;renderLab();}
+});
+window.addEventListener('nexodent:signed-out',()=>{priceRows=[];priceClinic=null;priceError='';});
+
 async function syncAllApprovedBudgets(){
  if(!canEdit())throw Error('Sem permissão para encaminhar trabalhos ao Laboratório.');
  const patients=(db.p||[]).filter(patient=>!patient.arq),results=[];
@@ -312,7 +335,8 @@ function careQueue(){
 window.nexoLabHtml=function(){
  if(!allowed())return '<div class="card">Você não possui permissão para consultar os trabalhos de laboratório.</div>';
  if(loadedClinic!==(clinic()||'local')&&!loading&&loadAttemptedClinic!==(clinic()||'local'))setTimeout(()=>fetchOrders(),0);
- const navigation=`<div class="nxlab-actions nxlab-navigation"><button type="button" data-lab="section-work" aria-pressed="${labSection==='work'}">Trabalhos</button><button type="button" data-lab="section-money" aria-pressed="${labSection==='money'}">Contas dos laboratórios</button></div>`;
+ const navigation=`<div class="nxlab-actions nxlab-navigation"><button type="button" data-lab="section-work" aria-pressed="${labSection==='work'}">Trabalhos</button><button type="button" data-lab="section-money" aria-pressed="${labSection==='money'}">Contas dos laboratórios</button><button type="button" data-lab="section-prices" aria-pressed="${labSection==='prices'}">Laboratórios e procedimentos</button></div>`;
+ if(labSection==='prices')return style()+navigation+priceHtml();
  if(labSection==='money')return style()+navigation+(window.NexoLabPayables?.html()||'<p>Carregando contas dos laboratórios…</p>');
  const today=isoToday();
  const active=o=>!missingTreatment(o)&&!['Entregue','Cancelado'].includes(o.status);
@@ -375,6 +399,8 @@ function revealForm(){
 }
 document.addEventListener('toggle',event=>{if(event.target.isConnected&&event.target.matches?.('.nxlab-care'))view.labCareOpen=event.target.open;},true);
 async function execute(action,id,button){
+ if(action==='price-edit'){const row=priceRows.find(r=>String(r.id)===String(id));if(!row||!canEdit()||priceClinic!==clinic())return;$id('nxlab-price-id').value=row.id;$id('nxlab-price-lab').value=row.laboratory;$id('nxlab-price-proc').value=row.procedure_name;$id('nxlab-price-cost').value=row.cost;return;}
+ if(action==='section-prices'){if(busy)return;labSection='prices';priceClinic=null;renderLab();return;}
  if(action==='section-work'||action==='section-money'){if(busy)return;labSection=action==='section-money'?'money':'work';renderLab();return;}
  if(action==='export'){if(allowed())exportCsv();return;}
  if(busy)return;
