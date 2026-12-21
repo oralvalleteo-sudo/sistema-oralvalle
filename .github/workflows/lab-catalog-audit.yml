@@ -1,0 +1,21 @@
+name: Laboratorio - validar migracao e regressao
+on:
+  push:
+    branches: [feature/lab-price-catalog]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: node tests/lab-price-catalog-audit.cjs
+      - run: npm test
+      - run: npx playwright install --with-deps chromium webkit
+      - run: echo "CHROMIUM_BIN=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
+      - run: npm run test:browser
