@@ -464,7 +464,8 @@ await mixedBudget.waitFor({state:'detached'});
 await page.waitForFunction(()=>window.OralCloudSync?.dirty===false);
 assert.equal(await page.evaluate(()=>pfAll().some(x=>x.o.id==='mixed-budget')),false);
 assert.deepEqual(await octoberAccounting(),{
- sales:beforeArchive.sales-1400,received:beforeArchive.received-1400,fees:beforeArchive.fees-3930
+ // Budget-only receipts are excluded from clinical production even before archival.
+ sales:beforeArchive.sales,received:beforeArchive.received-1400,fees:beforeArchive.fees-3930
 });
 const archivedMixedBudget=(await db.query("select dados from budgets where dados->>'id'='mixed-budget'")).rows[0].dados;
 assert.ok(archivedMixedBudget.archivedAt);
