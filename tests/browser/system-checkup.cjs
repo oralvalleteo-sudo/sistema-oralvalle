@@ -178,10 +178,14 @@ await completion.getByRole('button',{name:'Salvar baixa'}).click();
 await completion.waitFor({state:'hidden'});
 await chart.locator('[data-tooth="12"]').evaluate(el=>el.click());
 await chart.getByRole('button',{name:'Registrar evolução deste dente'}).evaluate(el=>el.click());
+await page.waitForFunction(()=>evolutionSelectedTeeth().includes('12'));
+await page.locator('#ev-procedure-type').selectOption('outros');
+await page.locator('#evt').fill('Evolução registrada para o dente 12.');
 await page.getByRole('button',{name:'Salvar evolução',exact:true}).click();
+await page.waitForFunction(()=>cur().evol.some(e=>String(e.n)==='12'&&e.txt==='Outro procedimento — Evolução registrada para o dente 12.'));
 await page.waitForFunction(()=>window.OralCloudSync?.dirty===false);
 assert.equal(Number((await db.query("select count(*) n from patient_evolutions where dados->>'txt'='Restauração com resina'")).rows[0].n),1);
-assert.equal(Number((await db.query("select count(*) n from patient_evolutions where dados->>'txt'='Evolução registrada para o dente 12.'")).rows[0].n),1);
+assert.equal(Number((await db.query("select count(*) n from patient_evolutions where dados->>'n'='12' and dados->>'txt'='Outro procedimento — Evolução registrada para o dente 12.'")).rows[0].n),1);
 assert.equal(Number((await db.query("select count(*) n from sales where kind='object'")).rows[0].n),salesBeforeManual);
 console.log('Odontograma: baixa de marcação manual antiga, edição e evolução apenas com dente, sem movimento financeiro.');
 
