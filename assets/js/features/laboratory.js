@@ -181,15 +181,15 @@ function treatmentSummary(pid){
 }
 function form(o={}){
  const patients=(db.p||[]).filter(p=>!p.arq),where=execution.get(o)||(!o.id?'laboratory':''),internal=where==='clinic';
- return `<section class="${o.id?'':'card '}nxlab-form" data-lab-existing="${!!o.id}" tabindex="-1" style="scroll-margin-top:120px;${o.id?'padding:16px 20px':''}"><h3>${o.id?'Editar trabalho':o.related?'Adicionar trabalhos ao paciente':'Novo trabalho'}</h3>
+ return `<section class="${o.id?'':'card '}nxlab-form" tabindex="-1" style="scroll-margin-top:120px;${o.id?'padding:16px 20px':''}"><h3>${o.id?'Editar trabalho':o.related?'Adicionar trabalhos ao paciente':'Novo trabalho'}</h3>
  ${o.related?'<p class="note">Informe quantos trabalhos novos deseja adicionar. Cada trabalho terá seu próprio registro e custo.</p>':''}
  <div class="nxlab-grid"><label class="nxlab-field"><span>Paciente *</span><select id="nxlab-patient" aria-label="Selecionar paciente">${labPatientOptions(patients,o.patient_id)}</select><small id="nxlab-patient-count">${o.patient_id?'Paciente selecionado':patients.length+' pacientes disponíveis. Escolha um nome na lista.'}</small></label>
 
  <label class="nxlab-field"><span>Local de execução *</span><select id="nxlab-execution"><option value=""${!where?' selected':''}>Selecione o local</option><option value="laboratory"${where==='laboratory'?' selected':''}>Laboratório externo</option><option value="clinic"${internal?' selected':''}>Na clínica</option></select><small>A escolha do local não registra nem quita pagamentos.</small></label>
  ${!o.id?input('Quantidade de trabalhos','nxlab-quantity',1,'number','min="1" max="50" step="1"'):''}
  ${input(o.id?'Valor a pagar ao laboratório (se houver)':'Valor a pagar por trabalho (se houver)','nxlab-cost',linkFor(o.id).cost||0,'number','min="0" step="0.01"')}
- <label class="nxlab-field"><span id="nxlab-responsible-label">${internal?'Responsável pelo trabalho (opcional)':'Laboratório responsável (opcional)'}</span><input id="nxlab-lab" type="text" list="nxlab-laboratories-list" maxlength="160" value="${safe(o.laboratory==='A definir'?'':o.laboratory||'')}"><datalist id="nxlab-laboratories-list">${window.NexoLabCatalog?.laboratoriesHtml()||''}</datalist><small>Para execução interna sem laboratório externo, deixe o valor a pagar em zero.</small></label>
- ${input('Trabalho a realizar *','nxlab-work',o.work_description,'text','maxlength="240" required list="nxlab-procedures-list"')}<datalist id="nxlab-procedures-list">${window.NexoLabCatalog?.proceduresHtml(o.laboratory)||''}</datalist>
+ <label class="nxlab-field"><span id="nxlab-responsible-label">${internal?'Responsável pelo trabalho (opcional)':'Laboratório responsável (opcional)'}</span><input id="nxlab-lab" type="text" maxlength="160" value="${safe(o.laboratory==='A definir'?'':o.laboratory||'')}"><small>Para execução interna sem laboratório externo, deixe o valor a pagar em zero.</small></label>
+ ${input('Trabalho a realizar *','nxlab-work',o.work_description,'text','maxlength="240" required')}
  ${input('Cor / escala (ex.: A2)','nxlab-shade',o.shade,'text','maxlength="80"')}
  ${input('Dente(s) / região','nxlab-teeth',o.teeth,'text','maxlength="80"')}
  <div id="nxlab-sent-field"${internal?' hidden':''}>${input('Data de envio','nxlab-sent',date(o.sent_at),'date')}</div>
@@ -312,9 +312,8 @@ function careQueue(){
 window.nexoLabHtml=function(){
  if(!allowed())return '<div class="card">Você não possui permissão para consultar os trabalhos de laboratório.</div>';
  if(loadedClinic!==(clinic()||'local')&&!loading&&loadAttemptedClinic!==(clinic()||'local'))setTimeout(()=>fetchOrders(),0);
- const navigation=`<div class="nxlab-actions nxlab-navigation"><button type="button" data-lab="section-work" aria-pressed="${labSection==='work'}">Trabalhos</button><button type="button" data-lab="section-money" aria-pressed="${labSection==='money'}">Contas dos laboratórios</button><button type="button" data-lab="section-costs" aria-pressed="${labSection==='costs'}">Custos dos Trabalhos</button></div>`;
+ const navigation=`<div class="nxlab-actions nxlab-navigation"><button type="button" data-lab="section-work" aria-pressed="${labSection==='work'}">Trabalhos</button><button type="button" data-lab="section-money" aria-pressed="${labSection==='money'}">Contas dos laboratórios</button></div>`;
  if(labSection==='money')return style()+navigation+(window.NexoLabPayables?.html()||'<p>Carregando contas dos laboratórios…</p>');
- if(labSection==='costs')return style()+navigation+(window.NexoLabCatalog?.html()||'<p>Carregando custos dos trabalhos…</p>');
  const today=isoToday();
  const active=o=>!missingTreatment(o)&&!['Entregue','Cancelado'].includes(o.status);
  const late=o=>active(o)&&!!o.due_at&&date(o.due_at)<today;

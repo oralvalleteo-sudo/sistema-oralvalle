@@ -66,6 +66,7 @@ BEGIN
     ) e ON true
     WHERE o.clinic_id = p_clinic
       AND lower(trim(coalesce(o.laboratory, ''))) = lower(lab)
+      AND o.status IS DISTINCT FROM 'Cancelado'
     ORDER BY o.created_at NULLS FIRST, o.id
     FOR UPDATE OF o
   LOOP
@@ -110,6 +111,7 @@ BEGIN
     ) e ON true
     WHERE o.clinic_id = p_clinic
       AND lower(trim(coalesce(o.laboratory, ''))) = lower(lab)
+      AND o.status IS DISTINCT FROM 'Cancelado'
     ORDER BY o.created_at NULLS FIRST, o.id
     FOR UPDATE OF o
   LOOP

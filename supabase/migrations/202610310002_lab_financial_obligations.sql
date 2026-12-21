@@ -20,7 +20,7 @@ SELECT
   ('LAB-' || id::text) AS source_reference
 FROM public.nexodent_lab_orders
 WHERE COALESCE(laboratory_cost,0) > 0
-
+  AND status IS DISTINCT FROM 'Cancelado';
 
 REVOKE ALL ON public.nexodent_lab_financial_obligations FROM PUBLIC;
 GRANT SELECT ON public.nexodent_lab_financial_obligations TO authenticated;
