@@ -341,6 +341,7 @@ function card(o){
  </article>`;
 }
 function style(){return `<style>
+@media(min-width:1200px){.nxlab-actions.nxlab-payable-actions{flex-wrap:nowrap;align-items:stretch}.nxlab-payable-actions button{min-width:0;white-space:normal}}
  .nxlab-card .nxlab-retroactive > summary{color:inherit;gap:8px;width:fit-content}
  .nxlab-retroactive > summary::before{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
  .nxlab-retroactive[open] > summary::before{transform:rotate(45deg)}

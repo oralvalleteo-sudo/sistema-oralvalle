@@ -115,7 +115,7 @@
   if(loaded&&loaded!==clinic())clear();
   if(!loading&&attempted!==clinic()&&root.OralCloud?.enabled&&clinic())setTimeout(load,0);
   const ready=loaded===clinic()&&!!loaded;
-  const toolbar='<div class="nxlab-actions"><button type="button" data-lab-money="refresh" '+(loading||saving?'disabled':'')+'>Atualizar valores</button>'+(ready?'<button type="button" class="ghost" data-lab-money="export">Exportar contas CSV</button>':'')+(pmLvl('vd')>=2&&root.NexoModules?.isAllowed('finance')===true?'<button type="button" class="ghost" data-lab-money="retro">Registrar pagamento retroativo sem trabalho vinculado</button>':'')+
+  const toolbar='<div class="nxlab-actions nxlab-payable-actions"><button type="button" data-lab-money="refresh" '+(loading||saving?'disabled':'')+'>Atualizar valores</button>'+(ready?'<button type="button" class="ghost" data-lab-money="export">Exportar contas CSV</button>':'')+(pmLvl('vd')>=2&&root.NexoModules?.isAllowed('finance')===true?'<button type="button" class="ghost" data-lab-money="retro">Registrar pagamento retroativo sem trabalho vinculado</button>':'')+
    (ready&&canAdd()?'<button type="button" data-lab-money="add">+ Adicionar valor a pagar</button>':'')+'</div>';
   if(!ready)return `<section class="card"><h3>Contas dos laboratórios</h3><p role="status">${loading?'Conferindo trabalhos e pagamentos…':esc(error||'Consulte os custos, pagamentos e saldos por laboratório. É necessário conexão ao Supabase.')}</p>${toolbar}</section>`;
   const active=rows.filter(r=>!r.canceled),groups=group(rows),sum=k=>active.reduce((s,r)=>s+r[k],0),canceledPaid=rows.filter(r=>r.canceled&&r.paid>0),unknown=active.filter(r=>!r.cost).length;
