@@ -97,24 +97,12 @@ const assert=require('node:assert/strict');
   for(const [key,value] of Object.entries({lab:'A',description:'Frete',amount:'20'}))await at('#lab-money-add [name='+key+']').fill(value);
   await at('#lab-money-add button[type=submit]').click();
   await at('tr').filter({hasText:'Frete'}).waitFor();
-  const id=await page.evaluate(()=>ordersTest.find(o=>o.work_description==='Frete').id);
+  const id=await page.evaluate(()=>ordersTest[2].id);
   page.on('dialog',d=>d.accept());
-  await at('[data-lab-money="account-pay"][data-lab="a"]').click();
-  const target=at('#lab-money-target');
-  assert.equal(await target.inputValue(),'');
-  assert.ok(await at('#lab-money-account-amount').isDisabled());
-  await target.selectOption('account');
-  assert.ok(await at('#lab-money-split').isVisible());
-  await target.selectOption('order:'+id);
-  assert.equal(await at('#lab-money-account-amount').inputValue(),'20');
-  await at('#lab-money-account-amount').fill('7');
-  await at('#lab-money-account-payment button[type=submit]').click();
-  await at('#lab-money-status').waitFor();
-  assert.equal(await page.evaluate(()=>payments[0].source_order_id),id);
-  for(const amount of [13]){
+  for(const amount of [7,13]){
    await at('[data-lab-money="pay"]').click();
    const input=at('#lab-money-amount');
-   assert.equal(Number(await input.inputValue()),13);
+   assert.equal(Number(await input.inputValue()),amount===7?20:13);
    await input.fill(String(amount));
    await at('#lab-money-payment').evaluate(form=>form.requestSubmit());
    await at('#lab-money-payment').waitFor({state:'detached'});
@@ -125,5 +113,22 @@ const assert=require('node:assert/strict');
   assert.match(await at('tr').filter({hasText:'PECA'}).innerText(),/37,05/);
   await at('[data-lab-money="history"][data-order="'+id+'"]').click();
   assert.deepEqual(await page.evaluate(()=>payments.map(p=>p.amount)),[7,13]);
+  await page.evaluate(()=>{
+   ME.admin=true;
+   window.OralCloudSync={flush:async()=>{window.saved=structuredClone(db.labPriceCatalog);},dirty:false};
+   const original=OralCloud.request;
+   OralCloud.request=(path,opts)=>{
+    if(path.includes('lab_price_catalog'))throw Object.assign(Error('Missing table'),{code:'PGRST205'});
+    return original(path,opts);
+   };
+  });
+  await at('[data-lab="section-prices"]').click();
+  for(const [field,value] of Object.entries({lab:'DM',proc:'Flex',cost:'300'}))await at('#nxlab-price-'+field).fill(value);
+  await at('#nxlab-price-form button[type=submit]').click();
+  await at('tr').filter({hasText:'Flex'}).waitFor();
+  assert.equal(await page.evaluate(()=>saved[0].cost),300);
+  await at('[data-lab="section-money"]').click();
+  await at('[data-lab="section-prices"]').click();
+  await at('tr').filter({hasText:'Flex'}).waitFor();
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

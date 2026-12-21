@@ -28,3 +28,18 @@ test('categorias e detalhamento usam os mesmos lançamentos pagos e a pagar',()=
  assert.equal(r.registered,r.entries.reduce((sum,row)=>sum+row.cents,0));
  assert.equal(r.outcome,4000);
 });
+test('baixa integral ou parcial por fornecedor agrega rateios diários e preserva o saldo mensal',()=>{
+ const lab=[300,250,50].map((amount,i)=>({id:i,source_order_id:i,kind:'payment',amount,paid_at:'2026-11-21'}));
+ const labAccounts=[0,1,2,3].map(id=>({id,laboratory:id?'DM Prótese':'DM PRÓTESE',work_description:'Trabalho '+id,reference_date:'2026-11-21',balance:id===3?46000:0}));
+ const report=calculate({from,to,lab,labAccounts});
+ assert.deepEqual(report.entries.map(r=>[r.paid,r.cents]),[[true,60000],[false,46000]]);
+ assert.equal(report.outcome,60000);
+ assert.equal(report.registered,106000);
+ assert.ok(report.entries.every(r=>!r.description.includes('Trabalho')));
+ labAccounts[3].balance=0;
+ lab.push({id:4,source_order_id:3,kind:'payment',amount:460,paid_at:'2026-11-22'});
+ const paid=calculate({from,to,lab,labAccounts});
+ assert.equal(paid.pending,0);
+ assert.equal(paid.entries.length,2);
+ assert.equal(paid.outcome,106000);
+});

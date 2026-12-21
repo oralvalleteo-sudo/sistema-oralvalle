@@ -125,7 +125,42 @@ async function approvalPrices(){
   throw err;
  }
 }
+function sharedPrices(){
+ return Array.isArray(db.labPriceCatalog)?db.labPriceCatalog.filter(r=>r.clinic_id===clinic()):[];
+}
+let settingsClinic=null;
 async function readPrices(){
+ const scope=clinic();
+ try{
+  const remote=await readPriceTable();
+  if(scope!==clinic())throw Error('Clínica alterada.');
+  settingsClinic=null;
+  const same=(a,b)=>normalizeLabName(a.laboratory)===normalizeLabName(b.laboratory)&&normalizeLabName(a.procedure_name)===normalizeLabName(b.procedure_name);
+  return remote.concat(sharedPrices().filter(item=>!remote.some(r=>same(item,r))));
+ }catch(err){
+  if(!missingCatalog(err)||scope!==clinic()||!ME?.admin||!window.OralCloudSync?.flush)throw err;
+  settingsClinic=scope;
+  return sharedPrices();
+ }
+}
+async function writePrice(scope,rid,body){
+ const cached=sharedPrices();
+ const index=cached.findIndex(r=>r.id===rid);
+ if(settingsClinic===scope||index>=0){
+  if(!ME?.admin||scope!==clinic()||!navigator.onLine||!window.OralCloudSync?.flush)throw Error('Conecte-se como administrador para salvar os preços.');
+  if(rid&&index<0)throw Error('Atualize o catálogo antes de editar.');
+  const item={...(cached[index]||{id:crypto.randomUUID(),clinic_id:scope,active:true}),...body};
+  if(priceRows.some(r=>r.id!==item.id&&normalizeLabName(r.laboratory)===normalizeLabName(item.laboratory)&&normalizeLabName(r.procedure_name)===normalizeLabName(item.procedure_name)))throw Error('Preço já cadastrado. Use Editar ou Reativar.');
+  if(index<0)cached.push(item);else cached[index]=item;
+  db.labPriceCatalog=cached;
+  save();
+  await window.OralCloudSync.flush();
+  if(scope!==clinic()||window.OralCloudSync.dirty)throw Error('A sincronização está pendente. Confira antes de cadastrar novamente.');
+  return [item];
+ }
+ return OralCloud.request('/rest/v1/nexodent_lab_price_catalog'+(rid?'?id=eq.'+encodeURIComponent(rid)+'&clinic_id=eq.'+encodeURIComponent(scope):''),{method:rid?'PATCH':'POST',body:rid?body:{...body,clinic_id:scope},headers:{Prefer:'return=representation'}});
+}
+async function readPriceTable(){
  const id=clinic(),rows=[];
  for(let offset=0;offset<20000;offset+=500){
   const page=await OralCloud.request('/rest/v1/nexodent_lab_price_catalog?select=*&clinic_id=eq.'+encodeURIComponent(id)+'&order=laboratory.asc,procedure_name.asc,id.asc&limit=500&offset='+offset);
@@ -160,9 +195,15 @@ document.addEventListener('submit',async e=>{
  const id=clinic(),rid=$id('nxlab-price-id').value,body={laboratory:$id('nxlab-price-lab').value.trim(),procedure_name:$id('nxlab-price-proc').value.trim(),cost:Number($id('nxlab-price-cost').value)};
  if(!body.laboratory||!body.procedure_name||!Number.isFinite(body.cost)||body.cost<0)return;
  priceBusy=true;e.target.querySelector('button').disabled=true;
- try{const result=await OralCloud.request('/rest/v1/nexodent_lab_price_catalog'+(rid?'?id=eq.'+encodeURIComponent(rid)+'&clinic_id=eq.'+encodeURIComponent(id):''),{method:rid?'PATCH':'POST',body:rid?body:{...body,clinic_id:id},headers:{Prefer:'return=representation'}});if(!Array.isArray(result)||result.length!==1)throw Error('Banco não confirmou o cadastro.');if(clinic()===id){priceRows=await readPrices();priceError='';}}catch(err){if(clinic()===id)priceError=err.code==='23505'?'Preço já cadastrado. Use Editar para alterá-lo.':priceMessage(err);}finally{priceBusy=false;renderLab();}
+ try{const result=await writePrice(id,rid,body);if(!Array.isArray(result)||result.length!==1)throw Error('Banco não confirmou o cadastro.');if(clinic()===id){priceRows=await readPrices();priceError='';}}catch(err){if(clinic()===id)priceError=err.code==='23505'?'Preço já cadastrado. Use Editar para alterá-lo.':priceMessage(err);}finally{
+  priceBusy=false;
+  if(id===clinic()&&priceError&&e.target.isConnected){
+   e.target.querySelector('button').disabled=false;
+   e.target.closest('section').querySelector('[role=status]').textContent=priceError;
+  }else renderLab();
+ }
 });
-window.addEventListener('nexodent:signed-out',()=>{priceRows=[];priceClinic=null;priceError='';});
+window.addEventListener('nexodent:signed-out',()=>{settingsClinic=null;priceRows=[];priceClinic=null;priceError='';});
 
 async function syncAllApprovedBudgets(){
  if(!canEdit())throw Error('Sem permissão para encaminhar trabalhos ao Laboratório.');
@@ -478,7 +519,7 @@ async function execute(action,id,button){
   if(!active&&!confirm('Remover o preço de '+row.procedure_name+' em '+row.laboratory+'? Os trabalhos anteriores serão mantidos.'))return;
   priceBusy=true;button.disabled=true;
   try{
-   const result=await OralCloud.request('/rest/v1/nexodent_lab_price_catalog?id=eq.'+encodeURIComponent(id)+'&clinic_id=eq.'+encodeURIComponent(scope),{method:'PATCH',body:{active},headers:{Prefer:'return=representation'}});
+   const result=await writePrice(scope,id,{active});
    if(result?.[0]?.active!==active)throw Error('Alteração não confirmada.');
    if(scope===clinic()){row.active=active;priceError='';}
   }catch(err){if(scope===clinic())priceError=priceMessage(err);}
@@ -696,6 +737,7 @@ window.NexoLabOpenFromExpense=async(action,orderId)=>{
   view.labExpanded=orderId;
  }
  renderLab();
+ if(action==='account'){await window.NexoLabPayables?.openAccount(orderId);return;}
  if(action==='pay'){await window.NexoLabPayables?.openPayment(orderId);return;}
  await fetchOrders(true);
  if(!isLab()||clinic()!==activeClinic||labSection!=='work')return;

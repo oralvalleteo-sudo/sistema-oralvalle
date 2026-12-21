@@ -297,7 +297,20 @@ await page.getByRole('button',{name:'Salvar configurações financeiras'}).click
 await page.waitForFunction(()=>window.OralCloudSync?.dirty===false);
 const storedRates=(await db.query("select dados from clinic_settings where slot='taxasPagamento'")).rows[0].dados;
 assert.deepEqual([storedRates.Pix,storedRates['Débito'],storedRates['Crédito à vista']],[1.5,2,3.25]);
+// Catalogue on clinics without the dedicated PostgREST table.
+await page.evaluate(()=>{view.h='lab';view.id=null;render();});
+await page.locator('[data-lab="section-prices"]').click();
+await page.locator('#nxlab-price-lab').fill('Laboratório sintético');
+await page.locator('#nxlab-price-proc').fill('Flex');
+await page.locator('#nxlab-price-cost').fill('300');
+await page.locator('#nxlab-price-form button[type=submit]').click();
+await page.locator('[data-lab="price-edit"]').first().waitFor({timeout:8000});
+assert.equal((await db.query("select dados from clinic_settings where slot='labPriceCatalog'")).rows[0].dados[0].cost,300);
 await page.reload();
+await page.locator('.ov-sidebar [data-t="vd"]').first().waitFor();
+assert.equal(await page.evaluate(()=>db.labPriceCatalog[0].procedure_name),'Flex');
+console.log('Preço recuperado após recarregar a clínica.');
+
 await page.locator('.ov-sidebar [data-t="vd"]').first().click();
 for(const [method,expected] of [['Pix','1,50'],['Débito','2,00'],['Crédito à vista','3,25']]){
  await page.waitForFunction(()=>window.OralCloudSync?.dirty===false);
