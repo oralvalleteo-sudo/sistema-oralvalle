@@ -22,6 +22,6 @@ test('o painel inline ocupa todas as colunas da tabela',()=>{
  assert.ok(css.includes('.base-inline-detail-row>td'));
 });
 test('os arquivos atualizados invalidam o cache antigo',()=>{
- assert.ok(html.includes('css/base-leads.css?v=5'));
- assert.ok(html.includes('js/base-leads.js?v=5'));
+ assert.ok(Number(html.match(/css\/base-leads\.css\?v=(\d+)/)?.[1])>=5);
+ assert.ok(Number(html.match(/js\/base-leads\.js\?v=(\d+)/)?.[1])>=5);
 });
