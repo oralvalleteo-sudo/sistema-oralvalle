@@ -93,7 +93,7 @@ const { chromium } = require('playwright');
           if(path.includes('budget_id=eq.'))return [];
           return id?leads.filter(lead=>lead.id===id):structuredClone(leads);
         }
-        if(path.includes('/patients?'))return [{id:'p2',nome:'Paciente de orçamento'}];
+        if(path.includes('/patients?'))return [{id:'p2',kind:'object',dados:{nome:'Paciente de orçamento'}}];
         if(path.includes('nexodent_general_expenses'))return [
           {category:'Marketing — Google Ads',paid_at:'2026-11-06',amount:100}
         ];
