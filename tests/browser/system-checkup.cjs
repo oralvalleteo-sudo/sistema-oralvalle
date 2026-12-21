@@ -8,6 +8,14 @@ for(const name of ['202610140001_relational_clinics.sql','202610200001_optimize_
 await db.query('insert into auth.users values($1,$2)',[U,'synthetic@example.invalid']);await db.query('insert into clinics(id,nome)values($1,$2)',[C,'Clínica de teste']);await db.query('insert into clinic_members(clinic_id,user_id,nome,admin)values($1,$2,$3,true)',[C,U,'Profissional de teste']);
 await db.query("insert into patients(clinic_id,id,slot,position,kind,dados)values($1,$2,'p',-1,'array','null')",[C,JSON.stringify([null,'p'])]);
 await db.query(`insert into patients(clinic_id,id,slot,position,kind,dados)values($1,$2,'p',0,'object',$3)`,[C,JSON.stringify([null,'p',['id',maliciousId]]),JSON.stringify({id:maliciousId,nome:'Paciente de teste',tel:'11999999999'})]);
+await db.exec(`create function public.nexodent_evolution_status(p_clinic uuid,p_record_id text)
+ returns jsonb language sql as $ select '{"is_finalized":false}'::jsonb $;
+create function public.nexodent_evolution_admin_status(p_clinic uuid,p_record_id text)
+ returns jsonb language sql security definer set search_path = pg_catalog as $
+   select public.nexodent_evolution_status(p_clinic,p_record_id) ||
+     jsonb_build_object('can_admin_modify',private.is_admin(p_clinic))
+ $;`);
+
 let queue=Promise.resolve();const rpc=body=>{const job=queue.then(()=>db.transaction(async tx=>{await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[U]);await tx.exec('set local role authenticated');const params=Object.entries(body.data||{});return (await tx.query(`select public.${body.name}(${params.map(([key],i)=>`${key} => $${i+1}`).join(',')}) result`,params.map(([,v])=>typeof v==='object'&&v!==null?JSON.stringify(v):v))).rows[0].result;}));queue=job.catch(()=>{});return job;};
 browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:1366,height:900}}),errors=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR',e.message)});
 await page.addInitScript(({U})=>sessionStorage.setItem('oralvalle_cloud_session',JSON.stringify({access_token:'synthetic',refresh_token:'synthetic',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:U,email:'synthetic@example.invalid'}})),{U});
@@ -113,20 +121,13 @@ assert.equal(Number((await db.query("select count(*) n from patient_evolutions w
 assert.equal(Number((await db.query("select count(*) n from sales where kind='object' and dados->>'clinicalPending'='true'")).rows[0].n),0);
 assert.equal(Number((await db.query("select count(*) n from sales where kind='object' and dados->>'budgetReceiptOnly'='true' and dados->>'budgetId'='staff-budget'")).rows[0].n),1);
 assert.equal(Number((await db.query("select sum((dados->>'valor')::numeric) n from receipts where kind='object'")).rows[0].n),50);
-await page.locator('[data-act="tab"][data-t="odo"]').click();assert.equal(await page.locator('.nexo-pending-procedures').evaluate(el=>el.open),false);assert.equal(await page.locator('[data-pending-procedure]').first().isVisible(),false);await page.locator('.nexo-pending-procedures > summary').click();assert.equal(await page.locator('[data-pending-procedure]').first().isVisible(),true);page.once('dialog',dialog=>dialog.accept());await page.locator('[data-act="trbaixa"][data-id="staff-treatment"]').first().click();await page.waitForFunction(()=>window.OralCloudSync?.dirty===false);
+await page.locator('[data-act="tab"][data-t="odo"]').click();assert.equal(await page.locator('.nexo-pending-procedures').evaluate(el=>el.open),false);assert.equal(await page.locator('[data-pending-procedure]').first().isVisible(),false);await page.locator('.nexo-pending-procedures > summary').click();assert.equal(await page.locator('[data-pending-procedure]').first().isVisible(),true);page.once('dialog',dialog=>dialog.accept());await page.locator('[data-act="trbaixa"][data-id="staff-treatment"]').first().click();await page.waitForFunction(()=>db.p.some(p=>(p.trat||[]).some(t=>t.id==='staff-treatment'&&t.status==='Concluído')));await page.waitForFunction(()=>window.OralCloudSync?.dirty===false);
 assert.equal(Number((await db.query("select count(*) n from treatments where kind='object' and dados->>'status'='Concluído'")).rows[0].n),1);
 assert.equal(await page.locator('[data-pending-procedure]').count(),1);
 assert.equal(Number((await db.query("select count(*) n from sales where kind='object'")).rows[0].n),3);
 assert.equal(Number((await db.query("select count(*) n from receipts where kind='object'")).rows[0].n),1);
 assert.equal(Number((await db.query("select count(*) n from patient_evolutions where kind='object'")).rows[0].n),clinicalHistoryBefore+1);
 console.log('Pagamento parcial do orçamento mantém dois procedimentos pendentes; conclusão clínica explícita não duplica venda nem recebimento.');
-await db.exec(`create function public.nexodent_evolution_status(p_clinic uuid,p_record_id text)
- returns jsonb language sql as $$ select '{"is_finalized":false}'::jsonb $$;
-create function public.nexodent_evolution_admin_status(p_clinic uuid,p_record_id text)
- returns jsonb language sql security definer set search_path = pg_catalog as $$
-   select public.nexodent_evolution_status(p_clinic,p_record_id) ||
-     jsonb_build_object('can_admin_modify',private.is_admin(p_clinic))
- $$;`);
 // Item direto do orçamento: o botão dispensa cadastro prévio de tratamento.
 const salesBeforeDirect=Number((await db.query("select count(*) n from sales where kind='object'")).rows[0].n),receiptsBeforeDirect=Number((await db.query("select count(*) n from receipts where kind='object'")).rows[0].n);
 await page.evaluate(()=>{const p=db.p.find(p=>p.nome==='Novo paciente sintético'),o=p.orcs.find(o=>o.id==='staff-budget'),it={id:'direct-item',proc:'Item direto sintético',valor:'100',dt:'staff-dentist',dente:'25'};o.itens.push(it);obLaunch(p,it,100,75,'Pix',tdy(),0);save();render()});await page.waitForFunction(()=>window.OralCloudSync?.dirty===false);await page.locator('.nexo-pending-procedures > summary').click();await page.waitForFunction(()=>document.querySelector('iframe[title="Odontograma anatômico"]')?.contentDocument?.querySelector('[data-tooth="25"][data-clinical-status="a_realizar"]'));const direct=page.locator('[data-act="trbaixa"][data-item="direct-item"]');assert.equal(await direct.isVisible(),true);page.once('dialog',dialog=>dialog.dismiss());await direct.click();assert.equal(Number((await db.query("select count(*) n from treatments where dados->>'oiid'='direct-item'")).rows[0].n),0);const toothChart=page.frameLocator('iframe[title="Odontograma anatômico"]');
