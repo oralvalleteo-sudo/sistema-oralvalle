@@ -13,6 +13,7 @@ const tests=[
   "tests/browser/whatsapp-coexistence.cjs",
   "tests/browser/admin-operations.cjs",
   "tests/browser/lab-payables.cjs",
+  "tests/browser/lab-catalog.cjs",
   "tests/browser/lab-execution.cjs",
   "tests/browser/button-contrast.cjs",
   "tests/browser/crm-mobile-editor.cjs",

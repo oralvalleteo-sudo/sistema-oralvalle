@@ -9,7 +9,7 @@ const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
 const options=(arr,selected)=>arr.map(v=>`<option value="${safe(v)}" ${v===selected?'selected':''}>${safe(v)}</option>`).join('');
 const date=s=>s?String(s).slice(0,10):'';
 const stamp=()=>new Date().toISOString();
-let orders=[],loading=false,error='',loadedClinic=null,filter='ativos',search='',editing=null,busy=false,loadAttemptedClinic=null,labSection='work',executionFilter='all',careDraft=null;
+let standalone=[],orders=[],loading=false,error='',loadedClinic=null,filter='ativos',search='',editing=null,busy=false,loadAttemptedClinic=null,labSection='work',executionFilter='all',careDraft=null;
 let fetchTask=null,fetchTaskClinic=null,orderEpoch=0;
 const cloud=()=>!!window.OralCloud?.enabled;
 const clinic=()=>window.OralCloud?.clinicId||null;
@@ -19,7 +19,7 @@ function localRead(){try{return JSON.parse(localStorage.getItem(key())||'[]')}ca
 function localWrite(){localStorage.setItem(key(),JSON.stringify(orders));}
 // Espelho de consulta para os demais módulos; nenhuma baixa ou lançamento é criado.
 function publishOrders(){
- window.NexoLabRead={clinicId:clinic()||'local',loaded:!!loadedClinic,orders:orders.map(o=>({id:o.id,patient_id:o.patient_id,treatment_id:linkFor(o.id).treatment_id||'',laboratory_cost:linkFor(o.id).cost||0,status:o.status,stage:o.stage,laboratory:o.laboratory,execution_location:execution.get(o),work_description:o.work_description,due_at:o.due_at,received_at:o.received_at}))};
+ window.NexoLabRead={clinicId:clinic()||'local',loaded:!!loadedClinic,orders:orders.concat(standalone).map(o=>({id:o.id,patient_id:o.patient_id,treatment_id:linkFor(o.id).treatment_id||'',laboratory_cost:o.laboratory_cost??linkFor(o.id).cost??0,status:o.status,stage:o.stage,laboratory:o.laboratory,execution_location:execution.get(o),work_description:o.work_description,due_at:o.due_at,received_at:o.received_at}))};
  window.dispatchEvent(new CustomEvent('nexodent:lab-orders-updated'));
 }
 // Consulta sob demanda por outros módulos: carrega apenas os dados da clínica ativa.
@@ -44,32 +44,50 @@ window.NexoLabRequiresItem=itemRequiresLab;
 window.NexoLabSyncApprovedBudget=async function(patient,budget,options={}){
  if(!patient||!budget||budget.status!=='Aprovado')return {created:0,eligible:0};
  const requestedIds=Array.isArray(options.itemIds)?new Set(options.itemIds.map(String)):null;
+ const scope=clinic();
+ const prices=options.prices??(cloud()&&scope&&canEdit()?await approvalPrices():[]);
+ const matches=it=>prices.filter(r=>r.active!==false&&normalizeLabName(r.procedure_name)===normalizeLabName(it.proc));
  const entries=(Array.isArray(budget.itens)?budget.itens:[]).filter(it=>it?.id&&budget.id&&(
-  options.force&&requestedIds?requestedIds.has(String(it.id)):itemRequiresLab(it)
+  options.force&&requestedIds?requestedIds.has(String(it.id)):itemRequiresLab(it)||(it.labRequired!==false&&matches(it).length)
  ));
  if(!entries.length)return {created:0,eligible:0};
  if(!canEdit())throw Error('Sem permissão para criar trabalhos laboratoriais.');
  if(cloud()&&!clinic())throw Error('Selecione uma clínica para sincronizar o Laboratório.');
+ if(!cloud()&&loadedClinic!=='local'){orders=localRead();loadedClinic='local';}
  let created=0,marked=0;
+ const planned=[];
  for(const it of entries){
   const sourceKey=['orcamento',String(budget.id),String(it.id)].join(':');
-  const body={id:crypto.randomUUID(),created_at:stamp(),updated_at:stamp(),clinic_id:clinic(),patient_id:String(patient.id),laboratory:'A definir',
+  if(scope!==clinic()||!canEdit())throw Error('Clínica ou acesso alterado.');
+  if(it.labSentAt&&orders.some(o=>o.clinic_id===scope&&o.auto_source_key===sourceKey))continue;
+  const offers=matches(it);
+  const qty=Number(it.qtd||1);
+  if(!Number.isSafeInteger(qty)||qty<1)throw Error('Quantidade inválida.');
+  const offer=offers.length>1?await chooseLaboratory(it,offers,qty):offers[0];
+  if(scope!==clinic()||!canEdit())throw Error('Clínica ou acesso alterado.');
+  planned.push({it,sourceKey,offer,qty});
+ }
+ for(const {it,sourceKey,offer,qty} of planned){
+  if(scope!==clinic()||!canEdit()||budget.status!=='Aprovado')throw Error('Confira a clínica, o acesso e o orçamento.');
+  const body={id:crypto.randomUUID(),created_at:stamp(),updated_at:stamp(),clinic_id:clinic(),patient_id:String(patient.id),laboratory:offer?.laboratory||'A definir',
    work_description:String(it.proc||'Trabalho laboratorial').slice(0,240),shade:'',teeth:String(it.dente||''),
    stage:'Planejamento',status:'Pendente',observation_reason:'',instructions:'Gerado automaticamente após aprovação do orçamento.',
    history:[{at:stamp(),text:'Trabalho criado automaticamente a partir de orçamento aprovado.'}],comments:[],
-   treatment_id:it.tid?String(it.tid):null,laboratory_cost:0,auto_source_key:sourceKey};
+   treatment_id:it.tid?String(it.tid):null,laboratory_cost:offer?Math.round(Number(offer.cost)*100)*qty/100:0,auto_source_key:sourceKey};
   if(cloud()){
    // A chave única por clínica/orçamento/item impede duplicidade entre dispositivos.
    // Ignore-duplicates preserva as etapas e os custos de um trabalho já existente.
    const result=await OralCloud.request('/rest/v1/nexodent_lab_orders?on_conflict=clinic_id,auto_source_key',{
     method:'POST',body,headers:{Prefer:'resolution=ignore-duplicates,return=representation'}
    });
+   if(scope!==clinic())throw Error("Clínica alterada.");
    if(Array.isArray(result))created+=result.length;
    else if(result)created++;
   }else{
    const exists=orders.some(order=>String(order.auto_source_key||'')===sourceKey);
    if(!exists){orders.unshift(body);created++;}
   }
+  if(offer&&it.labRequired===undefined){it.labRequired=true;marked++;}
   if(!it.labSentAt){it.labSentAt=stamp();it.labSentBy=options.force?'manual':'automatic';marked++;}
  }
  if(marked)save();
@@ -78,9 +96,42 @@ window.NexoLabSyncApprovedBudget=async function(patient,budget,options={}){
  return {created,eligible:entries.length};
 };
 let priceRows=[],priceClinic=null,priceBusy=false,priceError='';
+function chooseLaboratory(item,offers,qty){
+ return new Promise((resolve,reject)=>{
+  const dialog=document.createElement('dialog');
+  dialog.className='card';
+  dialog.innerHTML=`<form method="dialog"><h3>Escolha o laboratório</h3>
+   <p>${safe(item.proc)} · ${qty} unidade(s) ${safe(item.dente)}</p>
+   <label>Fornecedor e custo total<select required><option value="">Selecione</option>
+   ${offers.map((r,i)=>`<option value="${i}">${safe(r.laboratory)} · ${money(r.cost*qty)}</option>`).join('')}</select></label>
+   <div class="nxlab-actions"><button value="ok">Confirmar</button><button formnovalidate value="cancel">Cancelar</button></div></form>`;
+  dialog.onclose=()=>{
+   const choice=offers[dialog.querySelector('select').value];
+   dialog.remove();
+   if(dialog.returnValue==='ok'&&choice)resolve(choice);
+   else reject(Error('Seleção de laboratório cancelada.'));
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+ });
+}
+async function approvalPrices(){
+ try{return await readPrices();}
+ catch(err){
+  // Instalações que ainda não receberam a tabela mantêm o fluxo anterior.
+  if(['PGRST205','42P01'].includes(err.code)||/could not find the table .*lab_price_catalog/i.test(err.message))return [];
+  throw err;
+ }
+}
 async function readPrices(){
- const id=clinic();const rows=await OralCloud.request('/rest/v1/nexodent_lab_price_catalog?select=*&clinic_id=eq.'+encodeURIComponent(id)+'&order=laboratory.asc,procedure_name.asc');
- if(clinic()!==id||!Array.isArray(rows))throw Error('Catálogo indisponível');return rows;
+ const id=clinic(),rows=[];
+ for(let offset=0;offset<20000;offset+=500){
+  const page=await OralCloud.request('/rest/v1/nexodent_lab_price_catalog?select=*&clinic_id=eq.'+encodeURIComponent(id)+'&order=laboratory.asc,procedure_name.asc,id.asc&limit=500&offset='+offset);
+  if(clinic()!==id||!Array.isArray(page))throw Error('Catálogo indisponível');
+  rows.push(...page);
+  if(page.length<500)return rows;
+ }
+ throw Error('Catálogo excedeu o limite de consulta.');
 }
 async function refreshPrices(){
  if(priceBusy||!cloud()||!clinic())return;const id=clinic();priceBusy=true;
@@ -89,23 +140,31 @@ async function refreshPrices(){
 function priceHtml(){
  if(priceClinic!==clinic()&&!priceBusy&&cloud()&&clinic())setTimeout(refreshPrices,0);
  const rows=priceClinic===clinic()?priceRows:[];
- return `<section class="card"><h3>Laboratórios e procedimentos</h3><p>Os preços novos não alteram trabalhos anteriores.</p><p role="status">${safe(priceError||(priceBusy?'Carregando…':''))}</p>${canEdit()&&cloud()&&priceClinic===clinic()?`<form id="nxlab-price-form"><input type="hidden" id="nxlab-price-id"><label>Laboratório<input id="nxlab-price-lab" required maxlength="160"></label><label>Procedimento<input id="nxlab-price-proc" required maxlength="240"></label><label>Custo (R$)<input id="nxlab-price-cost" type="number" min="0" step="0.01" required></label><button type="submit">Salvar preço</button></form>`:''}<div class="nxlab-money-scroll"><table class="nxlab-money-table"><thead><tr><th>Laboratório</th><th>Procedimento</th><th>Custo</th><th>Ações</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${safe(r.laboratory)}</td><td>${safe(r.procedure_name)}</td><td>${money(r.cost)}</td><td>${canEdit()?`<button type="button" data-lab="price-edit" data-id="${safe(r.id)}">Editar</button>`:''}</td></tr>`).join('')}</tbody></table></div></section>`;
+ const suggestions=values=>[...new Set(values.filter(Boolean))].map(value=>`<option value="${safe(value)}"></option>`).join('');
+ const labs=suggestions(rows.map(r=>r.laboratory));
+ const procedures=suggestions([...rows.map(r=>r.procedure_name),...(db.pr||[]).map(p=>p.nome)]);
+ return `<section class="card"><h3>Laboratórios e procedimentos</h3><p>Os preços novos não alteram trabalhos anteriores.</p><p role="status">${safe(priceError||(priceBusy?'Carregando…':''))}</p>${canEdit()&&cloud()&&priceClinic===clinic()?`<datalist id="nxlab-labs">${labs}</datalist><datalist id="nxlab-procs">${procedures}</datalist><form class="nxlab-grid" id="nxlab-price-form"><input type="hidden" id="nxlab-price-id"><label class="nxlab-field">Laboratório<input list="nxlab-labs" id="nxlab-price-lab" required maxlength="160"></label><label class="nxlab-field">Procedimento<input list="nxlab-procs" id="nxlab-price-proc" required maxlength="240"></label><label class="nxlab-field">Custo unitário (R$)<input max="9999999999.99" id="nxlab-price-cost" type="number" min="0" step="0.01" required></label><button type="submit">Salvar preço</button><button type="reset" class="ghost">Limpar</button></form>`:''}<div class="nxlab-money-scroll"><table class="nxlab-money-table"><thead><tr><th>Laboratório</th><th>Procedimento</th><th>Custo</th><th>Ações</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${safe(r.laboratory)}</td><td>${safe(r.procedure_name)}</td><td>${money(r.cost)}</td><td>${canEdit()?`<button type="button" data-lab="price-edit" data-id="${safe(r.id)}">Editar</button>`:''}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
+document.addEventListener('reset',e=>{
+ if(e.target.id==='nxlab-price-form')$id('nxlab-price-id').value='';
+});
 document.addEventListener('submit',async e=>{
  if(e.target.id!=='nxlab-price-form')return;e.preventDefault();if(!canEdit()||priceBusy||priceClinic!==clinic()||!clinic())return;
  const id=clinic(),rid=$id('nxlab-price-id').value,body={laboratory:$id('nxlab-price-lab').value.trim(),procedure_name:$id('nxlab-price-proc').value.trim(),cost:Number($id('nxlab-price-cost').value)};
  if(!body.laboratory||!body.procedure_name||!Number.isFinite(body.cost)||body.cost<0)return;
  priceBusy=true;e.target.querySelector('button').disabled=true;
- try{const result=await OralCloud.request('/rest/v1/nexodent_lab_price_catalog'+(rid?'?id=eq.'+encodeURIComponent(rid)+'&clinic_id=eq.'+encodeURIComponent(id):''),{method:rid?'PATCH':'POST',body:rid?body:{...body,clinic_id:id},headers:{Prefer:'return=representation'}});if(!Array.isArray(result)||result.length!==1)throw Error('Banco não confirmou o cadastro.');if(clinic()===id){priceRows=await readPrices();priceError='';}}catch(err){if(clinic()===id)priceError=err.message;}finally{priceBusy=false;renderLab();}
+ try{const result=await OralCloud.request('/rest/v1/nexodent_lab_price_catalog'+(rid?'?id=eq.'+encodeURIComponent(rid)+'&clinic_id=eq.'+encodeURIComponent(id):''),{method:rid?'PATCH':'POST',body:rid?body:{...body,clinic_id:id},headers:{Prefer:'return=representation'}});if(!Array.isArray(result)||result.length!==1)throw Error('Banco não confirmou o cadastro.');if(clinic()===id){priceRows=await readPrices();priceError='';}}catch(err){if(clinic()===id)priceError=err.code==='23505'?'Preço já cadastrado. Use Editar para alterá-lo.':err.message;}finally{priceBusy=false;renderLab();}
 });
 window.addEventListener('nexodent:signed-out',()=>{priceRows=[];priceClinic=null;priceError='';});
 
 async function syncAllApprovedBudgets(){
  if(!canEdit())throw Error('Sem permissão para encaminhar trabalhos ao Laboratório.');
+ const scope=clinic(),prices=cloud()?await approvalPrices():[];
  const patients=(db.p||[]).filter(patient=>!patient.arq),results=[];
  for(const patient of patients){
   for(const budget of (patient.orcs||[]).filter(item=>!item.archivedAt&&item.status==='Aprovado')){
-   const result=await window.NexoLabSyncApprovedBudget(patient,budget,{deferRefresh:true});
+   if(scope!==clinic())throw Error('Clínica alterada.');
+   const result=await window.NexoLabSyncApprovedBudget(patient,budget,{deferRefresh:true,prices});
    results.push(result);
   }
  }
@@ -133,7 +192,7 @@ function fetchOrders(force=false){
 async function fetchOrdersImpl(force=false,sequence){
  if(!allowed())return;
  const id=clinic();
- if(cloud()&&!id){orders=[];loadedClinic=null;error='Selecione uma clínica para consultar os trabalhos.';renderLab();return;}
+ if(cloud()&&!id){standalone=[];orders=[];loadedClinic=null;error='Selecione uma clínica para consultar os trabalhos.';renderLab();return;}
  if(!force&&(loadedClinic===(id||'local')||loadAttemptedClinic===(id||'local')))return;
  loadAttemptedClinic=id||'local';
  loading=true;error='';renderLab();
@@ -148,8 +207,9 @@ async function fetchOrdersImpl(force=false,sequence){
     if(page.length<500)break;
     if(offset===19500)throw Error('Limite de segurança atingido. Consulta incompleta; totais bloqueados.');
    }
-   orders=data.sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))||String(a.id).localeCompare(String(b.id)));
-  }else orders=localRead();
+   standalone=data.filter(o=>o.auto_source_key?.startsWith("avulso:"));
+   orders=data.filter(o=>!o.auto_source_key?.startsWith("avulso:")).sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))||String(a.id).localeCompare(String(b.id)));
+  }else {standalone=[];orders=localRead();}
   loadedClinic=id||'local';publishOrders();
   // A tela principal não deve esperar pela recuperação histórica para aparecer.
   // As rotinas usam chaves estáveis e continuam em segundo plano, sem bloquear a interface.
@@ -159,7 +219,7 @@ async function fetchOrdersImpl(force=false,sequence){
     if(window.NexoBackfillLabEvolution)await window.NexoBackfillLabEvolution(orders);
    }catch(backfillError){console.error('Falha ao recuperar evolução histórica:',backfillError);}
   });
- }catch(e){if(sequence!==orderEpoch)return;orders=[];loadedClinic=null;error='Não foi possível carregar os trabalhos: '+(e.message||'erro de conexão');}
+ }catch(e){if(sequence!==orderEpoch)return;standalone=[];orders=[];loadedClinic=null;error='Não foi possível carregar os trabalhos: '+(e.message||'erro de conexão');}
  finally{if(sequence===orderEpoch){loading=false;renderLab();}}
 }
 function input(label,id,value='',type='text',extra=''){
@@ -616,7 +676,7 @@ window.NexoLabOpenFromExpense=async(action,orderId)=>{
  if(loadedClinic===(activeClinic||'local')&&orders.some(order=>String(order.id)===orderId)){await execute('edit',orderId);return;}
  alert('Não foi possível localizar o trabalho para edição.');
 };
-window.addEventListener('nexodent:signed-out',()=>{orderEpoch++;fetchTask=null;fetchTaskClinic=null;orders=[];loadedClinic=null;loadAttemptedClinic=null;loading=false;editing=null;careDraft=null;labSection='work';executionFilter='all';window.NexoLabRead=null;});
+window.addEventListener('nexodent:signed-out',()=>{orderEpoch++;fetchTask=null;fetchTaskClinic=null;standalone=[];orders=[];loadedClinic=null;loadAttemptedClinic=null;loading=false;editing=null;careDraft=null;labSection='work';executionFilter='all';window.NexoLabRead=null;});
 window.addEventListener('nexodent:clinic-data-loaded',()=>{executionFilter='all';loadedClinic=null;loadAttemptedClinic=null;if(isLab())fetchOrders(true);});
 window.addEventListener('focus',()=>{if(isLab())fetchOrders(true);});
 })();

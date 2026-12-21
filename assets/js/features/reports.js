@@ -92,7 +92,7 @@
  const n=v=>typeof num==='function'?num(v):(Number(v)||0);
  const cash=v=>typeof brl==='function'?brl(v):Number(v||0).toFixed(2);
  const safe=v=>typeof esc==='function'?esc(String(v??'')):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const patient=id=>typeof pName==='function'?pName(id):'—';
+ const patient=id=>id==='avulso'?'Lançamento avulso':typeof pName==='function'?pName(id):'—';
  const dentist=id=>typeof dName==='function'?dName(id):'—';
  const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
  function dates(){const a=document.getElementById('nx-r-from')?.value||view.reportFrom||today().slice(0,7)+'-01';const b=document.getElementById('nx-r-to')?.value||view.reportTo||today();return [a,b]}
