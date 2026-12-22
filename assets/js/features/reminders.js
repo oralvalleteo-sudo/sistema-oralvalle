@@ -228,6 +228,12 @@ function nexoTratamentoPendente(p){
   );
 }
 
+const patientIcons=[
+  '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2"/><path d="M17 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5v1"/></svg>',
+  '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 14h4"/></svg>',
+  '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><circle cx="17" cy="16" r="4" fill="white"/><path d="M17 13.5V16l1.5 1"/></svg>',
+  '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>'
+];
 function homePac(){
   const archivedMode=Boolean(view.arq);
   const active=db.p.filter(p=>Boolean(p.arq)===archivedMode);
@@ -244,27 +250,58 @@ function homePac(){
   const filtered=active.filter(p=>{
     const match=p.nome.toLowerCase().includes(String(q||'').toLowerCase().trim());
     const pend=archivedMode||!view.pendOnly||pendingIds.has(p.id);
-    return match&&pend&&(!view.tratOnly||treatmentIds.has(String(p.id)));
+    return match&&pend&&(archivedMode||!view.tratOnly||treatmentIds.has(String(p.id)));
   }).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
   const novo=view.novoPac?`<div class="card ov-patient-form"><h2>Adicionar novo paciente</h2><label for="nn">Nome completo</label><input id="nn" autocomplete="off" placeholder="Digite o nome para buscar ou cadastrar"><div class="row" style="align-items:flex-start"><div style="min-width:0"><label for="nc">CPF (opcional)</label><input id="nc" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"></div><div class="nexo-phone-field" style="min-width:0;flex:1"><label for="nt">Telefone</label><input id="nt" type="tel" inputmode="tel" autocomplete="off" placeholder="(00) 00000-0000" maxlength="15"><label class="nexo-phone-intl-option"><input type="checkbox" data-phone-intl-toggle> Número internacional</label><small class="note">Para pacientes de outros países, marque esta opção.</small></div></div><div id="pvBox"></div><div class="row" style="margin-top:12px"><button id="pvAdd" data-act="add" style="flex:1" disabled>Cadastrar paciente</button><button class="ghost" data-act="cancelNovoPac" style="flex:1">Cancelar</button></div></div>`:'';
   const pageSize=50, pages=Math.max(1,Math.ceil(filtered.length/pageSize));
   view.pPage=Math.min(Math.max(0,Number(view.pPage)||0),pages-1);
   const pageRows=filtered.slice(view.pPage*pageSize,(view.pPage+1)*pageSize);
-  const rows=pageRows.length?pageRows.map(p=>`<button class="ov-patient-row" data-act="open" data-id="${esc(p.id)}"><span class="nd-patient-identity"><span class="ov-patient-row-name">${esc(p.nome)}</span><small>☎ ${esc(pvFmtTel(p.tel)||'Sem telefone')}</small></span><span class="nd-patient-info"><span>Orçamentos</span><strong>${Array.isArray(p.orcs)?p.orcs.filter(o=>!o.archivedAt).length:0}</strong></span><span class="nd-patient-info"><span>Financeiro</span><strong class="${pendingIds.has(p.id)?'nd-status-pending':'nd-status-clear'}">${pendingIds.has(p.id)?'Pagamento pendente':'Sem pendência registrada'}</strong></span><span class="ov-patient-arrow">›</span></button>`).join(''):`<div class="ov-patient-empty">${active.length?'Nenhum paciente encontrado.':(archivedMode?'Nenhum paciente arquivado.':'Nenhum paciente cadastrado ainda.')}</div>`;
-  const pager=filtered.length>pageSize?`<div class="row ov-patient-pager" style="justify-content:space-between;margin-top:12px"><span class="note" style="margin:0">Página ${view.pPage+1} de ${pages} · ${filtered.length} pacientes</span><span class="row" style="flex:none;gap:6px"><button class="ghost sm" data-act="pPage" data-p="${view.pPage-1}"${view.pPage===0?' disabled':''}>Anterior</button><button class="ghost sm" data-act="pPage" data-p="${view.pPage+1}"${view.pPage>=pages-1?' disabled':''}>Próxima</button></span></div>`:'';
-  return `<div class="ov-patients-page">
-    <div class="ov-page-head nd-patient-hero"><span class="nd-patient-hero-icon" aria-hidden="true">♧</span><div><h1>Pacientes</h1><p class="sub">Cadastro, histórico e acompanhamento de tratamentos.</p></div></div>
-    <div class="nd-patient-stats" aria-label="Resumo dos pacientes"><div class="nd-patient-stat nd-patient-stat-main"><span class="nd-stat-icon" aria-label="Pessoas"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2"/><path d="M17 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5v1"/></svg></span><div><strong>${db.p.filter(p=>!p.arq).length}</strong><span>Pacientes ativos</span></div></div><div class="nd-patient-stat"><span class="nd-stat-icon" aria-label="Arquivo"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 14h4"/></svg></span><div><strong>${db.p.filter(p=>p.arq).length}</strong><span>Arquivados</span></div></div><div class="nd-patient-stat"><span class="nd-stat-icon" aria-label="Pagamento pendente"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><circle cx="17" cy="16" r="4" fill="white"/><path d="M17 13.5V16l1.5 1"/></svg></span><div><strong>${active.filter(p=>pendingIds.has(p.id)).length}</strong><span>Com pagamento pendente</span></div></div><div class="nd-patient-stat"><span class="nd-stat-icon" aria-label="Pesquisa"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></span><div><strong>${filtered.length}</strong><span>Resultados da pesquisa</span></div></div></div>
-    ${novo}
-    <section class="ov-patients-panel">
-      <div class="ov-patients-head">
-        <div class="ov-patients-count">${active.length} ${active.length===1?'paciente':'pacientes'}${archivedMode?' arquivados':''}</div>
-        <div class="ov-patients-actions"><button type="button" class="ov-archived-patients" data-act="arqt" aria-pressed="${archivedMode}" title="${archivedMode?'Voltar aos pacientes ativos':'Ver pacientes arquivados'}">${archivedMode?'← Pacientes ativos':'▤ Arquivados'}</button><button class="ov-new-patient" data-act="novoPac">Novo Paciente <b>+</b></button></div>
+  const first=view.pPage*pageSize;
+  const rows=pageRows.map((p,index)=>{
+    const parts=String(p.nome||'').trim().split(/\s+/);
+    const initials=(parts[0].slice(0,1)+(parts.length>1?parts.at(-1).slice(0,1):'')).toLocaleUpperCase('pt-BR');
+    const count=(p.orcs||[]).filter(o=>!o.archivedAt).length;
+    const pending=pendingIds.has(p.id);
+    return `<button type="button" class="nx-person" data-act="open" data-id="${esc(p.id)}">
+      <span class="nx-identity"><span class="nx-avatar tone-${(first+index)%6}" aria-hidden="true">${esc(initials)}</span>
+       <strong class="ov-patient-row-name">${esc(p.nome)}</strong></span>
+      <span class="nx-tel">${esc(pvFmtTel(p.tel)||'Sem telefone')}</span>
+      <span class="nx-budgets"><span>Orçamentos </span>${count}</span>
+      <span class="nx-finance"><span class="${pending?'nd-status-pending':'nd-status-clear'}">${pending?'Pagamento pendente':'Sem pendências'}</span></span>
+      <span class="nx-chevron" aria-hidden="true">›</span></button>`;
+  }).join('')||`<p class="nx-empty">${active.length?'Nenhum paciente encontrado.':(archivedMode?'Nenhum paciente arquivado.':'Nenhum paciente cadastrado ainda.')}</p>`;
+  const pageButton=(n,label,title)=>`<button type="button" data-act="pPage" data-p="${n}" aria-label="${title}" ${n===view.pPage?'aria-current="page"':''} ${n<0||n>=pages?'disabled':''}>${label}</button>`;
+  const start=Math.min(Math.max(0,view.pPage-2),Math.max(0,pages-5));
+  const numbers=[];
+  for(let n=0;n<pages;n++){
+    if(n===0||n===pages-1||(n>=start&&n<start+5))numbers.push(pageButton(n,n+1,'Página '+(n+1)));
+    else if(n===1||n===start+5)numbers.push('<span aria-hidden="true">…</span>');
+  }
+  const pager=`<footer class="ov-patient-pager"><span aria-live="polite">${filtered.length?first+1:0}–${first+pageRows.length} de ${filtered.length} ${filtered.length===1?'paciente':'pacientes'}</span>
+    ${pages>1?`<nav aria-label="Páginas de pacientes">${pageButton(view.pPage-1,'‹','Anterior')}${numbers.join('')}${pageButton(view.pPage+1,'›','Próxima')}</nav>`:''}</footer>`;
+  const cards=[
+    [db.p.filter(p=>!p.arq).length,'Pacientes ativos'],
+    [db.p.filter(p=>p.arq).length,'Arquivados'],
+    [pendingIds.size,'Pagamentos pendentes'],
+    [filtered.length,'Resultados da pesquisa']
+  ];
+  return `<div class="nx-directory">
+    <header class="nx-directory-head"><div><h1>${archivedMode?'Pacientes arquivados':'Pacientes'}</h1><p>Cadastro, histórico e acompanhamento de tratamentos.</p></div>
+      <div class="nx-directory-actions">
+       <button type="button" data-act="arqt" aria-pressed="${archivedMode}">${archivedMode?'← Pacientes ativos':patientIcons[1]+' Arquivados'}</button>
+       <button type="button" class="ov-new-patient" data-act="novoPac"><span aria-hidden="true">+</span> Novo paciente</button>
       </div>
-      <div class="ov-patient-search"><input id="q" type="search" name="nexodent-patient-filter" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Pesquisar pelo nome" value="${esc(q)}" aria-label="Pesquisar pelo nome"></div>
-      <div class="ov-patient-filter" ${archivedMode?'style="display:none"':''}><span>Filtrar:</span><label><input id="pendOnly" type="checkbox" ${view.pendOnly?'checked':''}> Pacientes com pagamento pendente</label><label><input id="tratOnly" type="checkbox" ${view.tratOnly?'checked':''}> Pacientes com tratamento pendente</label></div>
+    </header>
+    <div class="nx-metrics" aria-label="Resumo dos pacientes">${cards.map(([value,label],i)=>`<div><span class="nx-symbol tone-${i}" aria-hidden="true">${patientIcons[i]}</span><div><strong ${i===3?'id="nx-search-total"':''}>${value}</strong><span>${label}</span></div></div>`).join('')}</div>
+    ${novo}
+    <section class="nx-directory-table" aria-label="Lista de pacientes">
+      <div class="nx-directory-tools">
+       <label class="nx-search">${patientIcons[3]}<input id="q" type="search" name="nexodent-patient-filter" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Pesquisar pelo nome" value="${esc(q)}" aria-label="Pesquisar pelo nome"></label>
+       ${archivedMode?'':`<label><input id="pendOnly" type="checkbox" ${view.pendOnly?'checked':''}>Pagamento pendente</label><label><input id="tratOnly" type="checkbox" ${view.tratOnly?'checked':''}>Tratamento pendente</label>`}
+      </div>
+      <div class="nx-columns"><span>Paciente</span><span>Telefone</span><span>Orçamentos</span><span>Situação financeira</span></div>
+      <div id="list">${rows}</div>${pager}
     </section>
-    <div class="ov-patient-list" id="list">${rows}</div>${pager}
   </div>`;
 }
 

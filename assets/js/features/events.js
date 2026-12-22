@@ -71,6 +71,8 @@ document.addEventListener('input',e=>{
       const page=document.createElement('div');
       page.innerHTML=homePac();
       const updatedList=page.querySelector('#list');
+      const counter=document.getElementById("nx-search-total");
+      if(counter)counter.textContent=page.querySelector("#nx-search-total").textContent;
       if(updatedList) currentList.innerHTML=updatedList.innerHTML;
       const currentPager=document.querySelector('.ov-patient-pager');
       const updatedPager=page.querySelector('.ov-patient-pager');
@@ -80,7 +82,7 @@ document.addEventListener('input',e=>{
     }
     return;
   }
-  if(t.id==='pendOnly'){view.pendOnly=t.checked;render();return}
+  if(t.id==='pendOnly'){view.pendOnly=t.checked;view.pPage=0;render();return}
   if(t.id==='tratOnly'){view.tratOnly=t.checked;view.pPage=0;render();return}
   if(t.id==='pfQ'){view.pfQ=t.value;const pos=t.selectionStart;render();setTimeout(()=>{const e=document.getElementById('pfQ');if(e){e.focus();try{e.setSelectionRange(pos,pos)}catch(_){}}},0);return}
   if(t.id==='prq'){
