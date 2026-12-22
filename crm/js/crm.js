@@ -105,9 +105,21 @@ function today(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+
 // Metas comerciais sincronizadas por clínica e mês no Supabase.
 const goalMonthEl=$('goal-month');
 let goalValue=null,goalCanEdit=false,goalRequest=0;
+function editGoal(open){
+ $('goal-editor').hidden=!open;
+ $('goal-edit').setAttribute('aria-expanded',String(open));
+ if(open){$('goal-input').focus();$('goal-input').select();}
+ else $('goal-input').value=goalValue===null?'':String(goalValue);
+}
 async function fetchGoal(){
+ editGoal(false);
+ $('goal-edit').disabled=true;
+ goalCanEdit=false;
+ goalRequest++;
+ goalValue=null;
+ if(goalMonthEl)renderGoals();
  if(!clinicId||!goalMonthEl?.value)return;
- const token=++goalRequest,selectedClinic=clinicId,selectedMonth=goalMonthEl.value;
+ const token=goalRequest,selectedClinic=clinicId,selectedMonth=goalMonthEl.value;
  const feedback=$('goal-feedback');feedback.textContent='Carregando meta…';
  try{
   const [rows,access]=await Promise.all([
@@ -117,6 +129,7 @@ async function fetchGoal(){
   if(token!==goalRequest||clinicId!==selectedClinic||goalMonthEl.value!==selectedMonth)return;
   goalValue=Array.isArray(rows)&&rows.length?Number(rows[0].target_amount):null;
   goalCanEdit=access===true;
+  $('goal-edit').disabled=!goalCanEdit;
   $('goal-input').disabled=!goalCanEdit;$('goal-save').disabled=!goalCanEdit;
   feedback.textContent=goalCanEdit?'Meta compartilhada com a equipe.':'Somente o administrador pode alterar a meta.';
   renderGoals();
@@ -136,14 +149,17 @@ function renderGoals(){
  $('goal-target').textContent=goal?money(goal):'Não definida';$('goal-won').textContent=money(won);
  $('goal-percent').textContent=percent===null?'—':percent.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
  $('goal-remaining').textContent=remain===null?'—':money(remain);
- $('goal-progress-fill').style.width=(percent===null?0:Math.min(100,percent))+'%';
+ $('goal-progress').style.setProperty('--achievement',Math.max(0,Math.min(100,percent??0))+'%');
+ $('goal-progress').setAttribute('aria-valuetext',goal?$('goal-percent').textContent:'Meta não definida');
  $('goal-progress').setAttribute('aria-valuenow',String(percent===null?0:Math.min(100,Math.round(percent))));
- if(document.activeElement!==$('goal-input'))$('goal-input').value=goal===null?'':String(goal);
+ if($('goal-editor').hidden)$('goal-input').value=goal===null?'':String(goal);
 }
 if(goalMonthEl){
  goalMonthEl.value=today().slice(0,7);
  $('goal-input').disabled=true;$('goal-save').disabled=true;
- goalMonthEl.addEventListener('change',fetchGoal);
+ goalMonthEl.addEventListener('change',()=>{if(!goalMonthEl.value)goalMonthEl.value=today().slice(0,7);fetchGoal()});
+ $('goal-edit').onclick=()=>{if(goalCanEdit)editGoal($('goal-editor').hidden)};
+ $('goal-cancel').onclick=()=>{editGoal(false);$('goal-feedback').textContent='Meta compartilhada com a equipe.'};
  $('goal-save').addEventListener('click',async()=>{
   const month=goalMonthEl.value,value=Number($('goal-input').value),selectedClinic=clinicId;
   if(!goalCanEdit||!selectedClinic)return;

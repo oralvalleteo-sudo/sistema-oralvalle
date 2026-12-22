@@ -1,0 +1,77 @@
+html,html body,html body main.crm-main{background:#fff!important;color:#101f3b}
+.cx-icon{width:1.3em;height:1.3em;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
+body .crm-main .intro h1{font-size:36px!important;letter-spacing:-1px;color:#0a1936!important}
+body .crm-main .intro p{font-size:16px!important;color:#334563!important}
+.crm-main .crm-intro-actions :is(a,button),#app #refresh,#app #goal-edit,#app .crm-clear-filters-56{
+ display:inline-flex!important;align-items:center;justify-content:center;gap:8px;min-height:42px!important;padding:9px 15px!important;border-radius:9px!important;
+ font-size:15px!important;font-weight:600!important;box-shadow:none!important;white-space:nowrap
+}
+.crm-main .crm-intro-actions a,#app #goal-edit{border:1px solid #df620d!important;color:#b34000!important;background:white!important}
+.crm-main #new,#app #refresh,#app #goal-save{background:#c94800!important;color:white!important;border:0!important}
+#app #goal-edit:disabled,#app #goal-editor[hidden]{display:none!important}
+#app .crm-view-tabs{display:flex!important;overflow-x:auto;flex-wrap:nowrap!important;border:none!important;border-bottom:1px solid #d3deeb!important;box-shadow:none!important;border-radius:0!important;padding:0!important;gap:4px!important;background:white!important}
+#app .crm-view-tabs button{flex:1 0 auto!important;font-size:16px!important;padding:15px 10px!important;font-weight:650!important;background:white!important;border:0!important;border-bottom:4px solid transparent!important;color:#122345!important;border-radius:0!important;box-shadow:none!important}
+#app .crm-view-tabs button[aria-selected=true]{color:#ba4600!important;border-bottom-color:#fa7400!important}
+#app .bar{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:14px!important;border:none!important;background:#fff!important;box-shadow:none!important;padding:8px 0!important;margin:14px 0!important}
+#app .bar label{display:flex!important;align-items:center!important;flex-flow:row nowrap!important;gap:10px;flex:1 1 190px!important;min-width:0!important;font-size:15px!important;position:relative}
+#app .bar label:has(#search){flex:1.6 1 210px!important}
+#app .bar .crm-stage-filter-56{font-size:0!important;gap:0!important}
+#app .bar #refresh{order:1}
+#app .bar .crm-clear-filters-56{order:2;margin:0!important}
+#app .bar .cx-icon:not(button *){position:absolute;left:12px;pointer-events:none}
+#app .bar :is(input,select),#app #goal-month{height:43px!important;min-width:0!important;width:100%!important;max-width:none!important;font-size:16px!important;border:1px solid #b9cadd!important;border-radius:9px!important;margin:0!important;background-color:white!important}
+#app .bar #search{padding-left:42px!important}
+#app .crm-goals,#app .metrics>div{border:1px solid #cddbea!important;background:#fff!important;box-shadow:none!important;border-radius:15px!important;padding:20px!important}
+#app .goals-head,#app #goals-title,#app .cx-facts small{display:flex;align-items:center;gap:12px}
+#app .goals-head{flex-wrap:wrap;justify-content:flex-end;margin-bottom:18px}
+#app #goals-title,#app .crm-preview-section-title{font-size:23px!important;color:#0c1d3b!important;font-weight:750!important}
+#app #goals-title{margin:0 auto 0 0!important}
+#goals-title svg{color:#ed6700}
+#app #goal-month{width:215px!important}
+.cx-summary{display:grid;grid-template-columns:21% minmax(0,1fr);align-items:center}
+#goal-progress{width:min(88%,210px);aspect-ratio:1;display:grid;place-items:center;background:conic-gradient(#ff7600 var(--achievement,0%),#ffe9d8 0);border-radius:50%;justify-self:center}
+#goal-progress>div{width:79%;height:79%;border-radius:50%;display:flex;flex-direction:column;justify-content:center;text-align:center;background:white;container-type:inline-size;color:#0c1c3b;font-weight:600;font-size:16px}
+#app #goal-percent{font-size:clamp(18px,25cqw,46px)!important;line-height:1.2;color:#0c1c3b!important;overflow-wrap:anywhere}
+.cx-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-left:1px solid #cfdae7}
+.cx-facts>div{padding:10px 7%;min-width:0}
+.cx-facts>div+div{border-left:1px solid #cfdae7}
+#app .cx-facts small,#app .metrics small{font-size:16px!important;color:#142445!important;font-weight:600;line-height:1.3}
+#app .cx-facts strong,#app .metrics strong{display:block;font-size:clamp(20px,2.25vw,34px)!important;letter-spacing:-.6px;color:#101f40!important;font-weight:750!important;margin:10px 0 0!important;line-height:1.25;overflow-wrap:anywhere}
+#app #goal-won{color:#00836d!important}
+#app .cx-facts p{grid-column:1/-1;margin:14px 2.3% 0;padding-top:14px;border-top:1px solid #d3dfeb;font-size:15px!important;color:#384961!important}
+#app #goal-feedback{display:block;margin-top:10px;font-size:13px;color:#475670}
+#app .metrics{gap:15px!important;grid-template-columns:repeat(4,minmax(0,1fr))!important}
+#app .metrics>div{display:grid!important;grid-template-columns:auto minmax(0,1fr);align-content:center;gap:4px 12px;min-width:0}
+#app .metrics>div:before,#app .metrics>div>span{display:none!important}
+#app .metrics strong{grid-row:1;grid-column:2;margin:0!important}
+#app .metrics i,.cx-facts i{border-radius:50%;width:46px;height:46px;display:grid;place-items:center;background:#e1f0ff;color:#086fdb;font-size:21px;flex:none;grid-row:1/3}
+#app .metrics>div:nth-child(2) i,.cx-facts>div:nth-child(3) i{background:#fff0dd;color:#ca5800}
+#app .metrics>div:nth-child(3) i,.cx-facts>div:nth-child(2) i{background:#d7f7f0;color:#008873}
+#app .metrics>div:nth-child(4) i{background:#f1e5ff;color:#8433c8}
+#app #value{font-size:clamp(18px,1.8vw,29px)!important}
+@media(max-width:960px){
+ #app .metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .cx-summary{grid-template-columns:1fr;gap:14px}
+ .cx-facts{border:0}
+ #goal-progress{width:148px}
+}
+@media(max-width:700px){
+ #app .crm-goals,#app .metrics>div{padding:12px!important}
+ #app .bar label{flex-basis:100%!important}
+ #app .bar{gap:8px!important}
+ #app .goals-head{justify-content:start;gap:8px}
+ #app #goals-title{width:100%;font-size:20px!important}
+ #app #goal-month{flex:1 1 155px}
+ #app .cx-facts,#app .metrics{grid-template-columns:1fr!important}
+ .cx-facts>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;border:0!important;padding:8px 0}
+ #app .cx-facts small{font-size:14px!important;gap:6px}
+ .cx-facts i{width:30px;height:30px;font-size:15px}
+ #app .cx-facts strong{margin:0!important;font-size:17px!important}
+ #app .crm-view-tabs button{font-size:14px!important}
+}
+@media(min-width:961px) and (max-width:1150px){
+ #app .metrics>div{padding:12px!important;gap:4px 8px}
+ #app .metrics i,.cx-facts i{width:35px;height:35px;font-size:17px}
+ #app .metrics small,#app .cx-facts small{font-size:14px!important}
+ #app .bar #search{font-size:14px!important}
+}
