@@ -200,12 +200,25 @@ function ovBudgetPendingRows(all,month,historical){
   }
   return pending.sort((a,b)=>String(salesReferenceDate(a.v)||'').localeCompare(String(salesReferenceDate(b.v)||'')));
 }
+function salesProduction(all) {
+  return all.filter(v=>!v.budgetReceiptOnly);
+}
+function salesInMonth(production,month) {
+  return production.filter(v=>String(salesReferenceDate(v)||'').slice(0,7)===month);
+}
+// O CRM incorporado só recebe o total da clínica ativa, sem dados dos pacientes.
+function crmMonthlySales(clinic,month) {
+  if(!clinic||clinic!==window.OralCloud?.clinicId||!window.OralCloud.session?.user?.id||
+     !pmSee('crm')||!pmSee('vd')||window.NexoModules?.isAllowed('finance')===false||
+     !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!Array.isArray(db.vd))return null;
+  return r2(sum(salesInMonth(salesProduction(salesForAccounting()),month),'valor'));
+}
 function salesPeriod() {
   const today=tdy(), current=today.slice(0,7), month=view.salesMonth||current;
   const all=salesForAccounting();
   // Produção e comissões continuam por procedimento; a cobrança de orçamento é consolidada.
-  const sales=all.filter(v=>!v.budgetReceiptOnly);
-  const monthly=sales.filter(v=>String(salesReferenceDate(v)||'').slice(0,7)===month);
+  const sales=salesProduction(all);
+  const monthly=salesInMonth(sales,month);
   const todaySales=sales.filter(v=>salesReferenceDate(v)===today);
   const payments=all.flatMap(v=>(v.pg||[]).filter(p=>String(p.data||'').slice(0,7)===month).map(p=>({v,p})));
   const historical=month<current;

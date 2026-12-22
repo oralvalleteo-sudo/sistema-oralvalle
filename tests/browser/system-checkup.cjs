@@ -496,6 +496,9 @@ const octoberAccounting=()=>page.evaluate(()=>{
  };
 });
 const beforeArchive=await octoberAccounting();
+const goalSales=()=>page.evaluate(()=>crmMonthlySales(OralCloud.clinicId,'2025-10'));
+assert.equal(await goalSales(),Math.round(beforeArchive.sales*100)/100);
+assert.equal(await page.evaluate(()=>crmMonthlySales('other-clinic','2025-10')),null);
 const removeBudget=mixedBudget.locator('[data-act="rmorc"]');
 await removeBudget.click();
 page.once('dialog',async dialog=>{
@@ -510,6 +513,7 @@ assert.deepEqual(await octoberAccounting(),{
  // Budget-only receipts are excluded from clinical production even before archival.
  sales:beforeArchive.sales,received:beforeArchive.received-1400,fees:beforeArchive.fees-3930
 });
+assert.equal(await goalSales(),Math.round(beforeArchive.sales*100)/100);
 const archivedMixedBudget=(await db.query("select dados from budgets where dados->>'id'='mixed-budget'")).rows[0].dados;
 assert.ok(archivedMixedBudget.archivedAt);
 const paymentAfterArchive=(await db.query("select dados from receipts where kind='object' and dados->>'data'='2025-10-19' and dados->>'forma'='Débito'")).rows;

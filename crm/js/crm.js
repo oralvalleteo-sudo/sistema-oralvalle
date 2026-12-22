@@ -100,7 +100,21 @@ async function syncLeadPhonesFromPatients(clinic,leadRows){
  }
 }
 const phoneField=document.querySelector('#form [name="phone"]');if(phoneField){phoneField.placeholder='+55 (11) 99999-9999 ou +1 202 555 0123';phoneField.addEventListener('input',()=>{phoneField.value=formatPhoneField(phoneField.value)})}
-let leadLoad=0;async function load(){if(!clinicId)return;const id=clinicId,request=++leadLoad;status('Carregando oportunidades…');try{const rows=await api('nexodent_crm_leads?clinic_id=eq.'+encodeURIComponent(id)+'&select=*&order=created_at.desc');if(request!==leadLoad||id!==clinicId)return;try{await syncLeadPhonesFromPatients(id,rows)}catch(syncError){console.warn('Sincronização de telefones dos pacientes não concluída:',syncError)}if(request!==leadLoad||id!==clinicId)return;leads=rows;render();renderGoals();window.dispatchEvent(new CustomEvent('nexocrm:leads-loaded',{detail:{clinicId,leads}}));if(window.NexoCRMIntegracao)window.NexoCRMIntegracao.listarPendentes(clinicId,cloud);status('Dados atualizados.');await fetchGoal()}catch(e){if(request===leadLoad&&id===clinicId)status('Não foi possível carregar o CRM: '+e.message,true)}}function localDay(v){if(!v)return '';const d=new Date(v);if(Number.isNaN(d.getTime()))return String(v).slice(0,10);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+async function loadClinicLeads(id,request){
+ const rows=[],seen=new Set();
+ const path='nexodent_crm_leads?clinic_id=eq.'+encodeURIComponent(id)+'&select=*&order=created_at.desc,id.desc&limit=500&offset=';
+ for(;;){
+  const batch=await api(path+rows.length);
+  if(request!==leadLoad||id!==clinicId)return [];
+  if(!Array.isArray(batch))throw Error('Consulta de oportunidades incompleta.');
+  for(const row of batch){
+   if(seen.has(row.id))throw Error('Lista de oportunidades alterada durante a leitura. Atualize novamente.');
+   seen.add(row.id);rows.push(row);
+  }
+  if(batch.length<500)return rows;
+ }
+}
+let leadLoad=0;async function load(){if(!clinicId)return;const id=clinicId,request=++leadLoad;void fetchGoal();status('Carregando oportunidades…');try{const rows=await loadClinicLeads(id,request);if(request!==leadLoad||id!==clinicId)return;try{await syncLeadPhonesFromPatients(id,rows)}catch(syncError){console.warn('Sincronização de telefones dos pacientes não concluída:',syncError)}if(request!==leadLoad||id!==clinicId)return;leads=rows;render();renderGoals();window.dispatchEvent(new CustomEvent('nexocrm:leads-loaded',{detail:{clinicId,leads}}));if(window.NexoCRMIntegracao)window.NexoCRMIntegracao.listarPendentes(clinicId,cloud);status('Dados atualizados.');}catch(e){if(request===leadLoad&&id===clinicId)status('Não foi possível carregar o CRM: '+e.message,true)}}function localDay(v){if(!v)return '';const d=new Date(v);if(Number.isNaN(d.getTime()))return String(v).slice(0,10);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function today(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 // Metas comerciais sincronizadas por clínica e mês no Supabase.
 const goalMonthEl=$('goal-month');
@@ -143,15 +157,21 @@ async function fetchGoal(){
 function renderGoals(){
  if(!goalMonthEl)return;
  const month=goalMonthEl.value,goal=goalValue;
- const closed=leads.filter(x=>x.stage==='Fechado'&&resultData(x)?.type==='FECHADO'&&resultData(x).day.startsWith(month));
- const won=closed.reduce((sum,x)=>sum+(Number(x.estimated_value)||0),0);
- const percent=goal?won/goal*100:null,remain=goal?Math.max(0,goal-won):null;
- $('goal-target').textContent=goal?money(goal):'Não definida';$('goal-won').textContent=money(won);
+ let won=null;
+ try{won=window.parent.crmMonthlySales?.(clinicId,month);}catch{ /* Sem acesso ao painel da clínica. */ }
+ const available=Number.isFinite(won);
+ const percent=available&&goal?won/goal*100:null;
+ const remain=percent===null?null:Math.max(0,goal-won);
+ $('goal-target').textContent=goal?money(goal):'Não definida';
+ $('goal-won').textContent=available?money(won):'—';
+ $('goal-source').textContent=available
+  ?'Usa o total de Vendas do mês. Pagamentos e oportunidades do CRM não são somados novamente.'
+  :'Vendas indisponíveis. Abra o CRM pela clínica selecionada com acesso a Vendas.';
  $('goal-percent').textContent=percent===null?'—':percent.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
  $('goal-remaining').textContent=remain===null?'—':money(remain);
  $('goal-progress').style.setProperty('--achievement',Math.max(0,Math.min(100,percent??0))+'%');
- $('goal-progress').setAttribute('aria-valuetext',goal?$('goal-percent').textContent:'Meta não definida');
- $('goal-progress').setAttribute('aria-valuenow',String(percent===null?0:Math.min(100,Math.round(percent))));
+ $('goal-progress').setAttribute('aria-valuetext',!available?'Vendas indisponíveis':goal?$('goal-percent').textContent:'Meta não definida');
+ $('goal-progress').setAttribute('aria-valuenow',String(percent===null?0:Math.max(0,Math.min(100,Math.round(percent)))));
  if($('goal-editor').hidden)$('goal-input').value=goal===null?'':String(goal);
 }
 if(goalMonthEl){
