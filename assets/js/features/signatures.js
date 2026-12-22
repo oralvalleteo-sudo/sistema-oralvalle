@@ -2,19 +2,23 @@
 (function(){
  'use strict';
  const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const types=['Termo de consentimento','Contrato de tratamento','Orçamento','Declaração','Outro documento'];
+ const types=['Termo de consentimento','Relatório','Receita','Atestado','Contrato de tratamento','Orçamento','Declaração','Outro documento'];
  let signatures={dentista:null,paciente:null}, signedAt={},form={},revision=0,saving=false,saved=null,attemptId=null,sessionOwner=null;
- let registryClinic=null,registryRows=[],registryBusy=false,registryError='';
+ let registryClinic=null,registryRows=[],registryVersion=0,registryError='';
+ let registryNode=null,registryPage=0,linked=null;
  const activeClinic=()=>window.OralCloud?.clinicId||null;
  const access=write=>typeof pmLvl!=='function'||pmLvl('sigdoc')>=(write?2:1);
  const registryAvailable=()=>!!(access(false)&&window.OralCloud?.enabled&&activeClinic());
- function clear(){signatures={dentista:null,paciente:null};signedAt={};revision++;saved=null;attemptId=null;}
+ function clear(){linked=null;signatures={dentista:null,paciente:null};signedAt={};revision++;saved=null;attemptId=null;}
  function resetInk(){clear();for(const role of ['dentista','paciente']){const canvas=document.getElementById('ns-'+role);if(canvas)canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);const label=document.getElementById('ns-status-'+role);if(label)label.textContent='Assine após revisar o documento';}const consent=document.getElementById('ns-consent');if(consent)consent.checked=false;}
  const owner=()=>activeClinic()+':'+(window.OralCloud?.session?.user?.id||'');
 
  window.nexoSignHtml=function(){
   if(!access(false))return '<section class="card">Sem permissão para consultar documentos.</section>';
-  if(sessionOwner!==owner()){clear();form={};sessionOwner=owner();}
+  if(sessionOwner!==owner()){registryVersion++;registryRows=[];clear();form={};sessionOwner=owner();}
+  let a1=true;
+  try{certificateURL('certificado-inspecionar')}catch{a1=false}
+  const unavailable='<p role="status">Serviço A1 indisponível. A administração precisa configurar o assinador HTTPS para testes. Não informe a senha.</p>';
   const patients=(db.p||[]).filter(p=>!p.arq),dentists=(db.dt||[]).filter(d=>d.ativo!==false);
   return `<div class="ov-page-head"><div><h1>Documentos e Assinaturas</h1><p class="sub">Assinatura presencial e documentos arquivados no prontuário.</p></div></div>
 
@@ -37,29 +41,29 @@
    <p class="note" style="padding:12px;background:#ffffff;color:#222;border:1px solid #d9dfe6;border-radius:8px"><strong>Atenção:</strong> a assinatura presencial é eletrônica simples, registrada como imagem no PDF e arquivada no prontuário. Ela não comprova identidade por conta própria e <strong>não realiza assinatura digital ICP-Brasil</strong>. Não use como substituto de assinaturas exigidas por lei em receitas, atestados ou documentos clínicos. Imprima e colha assinatura física quando necessário.</p>
    <details class="ns-panel"><summary><span class="ns-panel-label"><strong>Certificado digital A1</strong><small>Verificar titular e validade do certificado</small></span><span class="ns-panel-arrow" aria-hidden="true">⌄</span></summary>
    <section style="padding:16px;border:1px solid #d9dfe6;border-radius:12px;margin:16px 0;background:#ffffff;color:#222" aria-label="Inspeção de certificado A1">
-    <h3 style="margin-top:0">Verificar certificado digital A1</h3>
+    <h3 style="margin-top:0">Verificar certificado digital A1</h3>${a1?`
     <p class="note">Selecione um arquivo .pfx ou .p12 e informe a senha para verificar titular e validade. Esta operação NÃO assina documentos e NÃO confirma a cadeia ICP-Brasil.</p>
     <div class="row" style="flex-wrap:wrap"><div><label for="ns-a1-file">Certificado A1</label><input id="ns-a1-file" type="file" accept=".pfx,.p12,application/x-pkcs12"></div><div><label for="ns-a1-password">Senha do certificado</label><input id="ns-a1-password" type="password" autocomplete="off" placeholder="Senha do A1"></div></div>
     <button type="button" id="ns-a1-check" style="background:#f97316">Verificar certificado</button>
     <p class="note" id="ns-a1-result" role="status" aria-live="polite">Nenhum certificado verificado. O arquivo e a senha serão enviados somente ao serviço HTTPS da Vercel para inspeção transitória, sem armazenamento intencional.</p>
-   </section>
+   `:unavailable}</section>
    </details>
    <details class="ns-panel"><summary><span class="ns-panel-label"><strong>Assinatura digital</strong></span><span class="ns-panel-arrow" aria-hidden="true">⌄</span></summary>
    <section style="padding:16px;border:1px solid #d9dfe6;border-radius:12px;margin:16px 0;background:#ffffff;color:#222" aria-label="Assinatura PDF A1 em teste">
-    <h3 style="margin-top:0">Assinar PDF com A1</h3>
+    <h3 style="margin-top:0">Assinar PDF com A1</h3>${a1?`
     <p class="note"><strong>Não use para documentos clínicos reais nesta etapa.</strong> O serviço ainda não comprova que o certificado pertence ao profissional autenticado, não valida toda a cadeia ICP-Brasil e não salva o arquivo no prontuário. Use apenas PDF de teste, sem dados de pacientes.</p>
     <label for="ns-pdf-file">PDF de teste (até 2 MB)</label><input type="file" id="ns-pdf-file" accept="application/pdf,.pdf">
     <label style="display:block;margin-top:10px"><input type="checkbox" id="ns-a1-ack"> Confirmo que sou titular do certificado, autorizo esta assinatura e estou utilizando somente um PDF de teste sem dados de pacientes.</label>
     <button type="button" id="ns-a1-sign" style="background:#f97316;margin-top:10px">Assinar PDF de teste</button>
     <p class="note" id="ns-a1-sign-result" role="status" aria-live="polite">Selecione o certificado A1 e informe a senha acima; escolha também um PDF de teste.</p>
-   </section>
+   `:unavailable}</section>
    </details>
    <details class="ns-panel"><summary><span class="ns-panel-label"><strong>Documentos do prontuário</strong><small>Pendências, cadastro e histórico por paciente</small></span><span class="ns-panel-arrow" aria-hidden="true">⌄</span></summary>
    <section style="padding:16px;border:1px solid #d9dfe6;border-radius:12px;margin:16px 0;background:#ffffff;color:#222" aria-label="Registro de documentos por paciente">
     <h3 style="margin-top:0">Documentos do prontuário — controle de pendências</h3>
     <p class="note">Cadastre a pendência de assinatura por paciente. Este registro <strong>não é um PDF assinado</strong> e não comprova assinatura ICP-Brasil. A assinatura digital permanece em testes.</p>
     <div class="row" style="flex-wrap:wrap"><div><label>Paciente</label><select id="ns-reg-patient"><option value="">Selecione</option>${patients.map(p=>`<option value="${e(p.id)}">${e(p.nome)}</option>`).join('')}</select></div><div><label>Tipo</label><select id="ns-reg-type"><option>Receita</option><option>Atestado</option><option>Relatório</option><option>Termo de consentimento</option><option>Outro</option></select></div></div>
-    <label>Título</label><input id="ns-reg-title" maxlength="180" placeholder="Ex.: Receita pós-operatória">
+    <label>Título</label><input id="ns-reg-title" maxlength="160" placeholder="Ex.: Receita pós-operatória">
     <label>Conteúdo do documento (rascunho, sem assinatura)</label><textarea id="ns-reg-body" maxlength="12000" rows="7" placeholder="Digite o texto da receita, atestado ou relatório. Este é apenas um rascunho, ainda não assinado."></textarea>
     <label>Observações internas (sem dados sensíveis)</label><textarea id="ns-reg-note" maxlength="500" rows="2" placeholder="Informações administrativas sobre a pendência"></textarea>
     <button type="button" id="ns-reg-save" style="background:#f97316">Registrar pendência</button>
@@ -95,7 +99,7 @@
  document.addEventListener('DOMContentLoaded',()=>obs.observe(document.body,{childList:true,subtree:true}));
  function certificateURL(path){
   const configured=window.OralCloud?.config?.certificateApiUrl||'';
-  if(!configured&&location.hostname.endsWith('.github.io'))throw Error('O serviço A1 ainda não foi conectado. Configure o endereço HTTPS do assinador antes de enviar o certificado.');
+  if(!configured&&!['localhost','127.0.0.1'].includes(location.hostname))throw Error('O serviço A1 ainda não foi conectado. Configure o endereço HTTPS do assinador antes de enviar o certificado.');
   const url=new URL(configured||location.origin);if(url.protocol!=='https:'&&!['localhost','127.0.0.1'].includes(url.hostname))throw Error('O serviço de certificado precisa usar HTTPS.');
   return new URL('/api/'+path,url).href;
  }
@@ -107,36 +111,40 @@
  }
  async function checkA1(){
   const file=document.getElementById('ns-a1-file')?.files?.[0],pwd=document.getElementById('ns-a1-password'),out=document.getElementById('ns-a1-result'),btn=document.getElementById('ns-a1-check');
-  if(!out||!pwd||!btn)return;
+  if(!pwd)return;
+  const password=pwd.value;pwd.value='';
+  if(!out||!btn)return;
   if(!file||!(/\.(pfx|p12)$/i.test(file.name))||file.size>1024*1024||!file.size){out.textContent='Selecione um arquivo .pfx ou .p12 de até 1 MB.';return}
-  if(!pwd.value){out.textContent='Informe a senha do certificado.';return}
+  if(!password){out.textContent='Informe a senha do certificado.';return}
   const token=window.OralCloud?.session?.access_token;
   if(!token){out.textContent='Entre novamente no NexoDent para verificar o certificado.';return}
   btn.disabled=true;out.textContent='Verificando certificado...';
   try{
    const bytes=new Uint8Array(await file.arrayBuffer());
    let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-   const response=await certificateRequest('certificado-inspecionar',{pfxBase64:btoa(binary),password:pwd.value});
+   const response=await certificateRequest('certificado-inspecionar',{pfxBase64:btoa(binary),password});
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(data.error||'Não foi possível verificar o certificado (HTTP '+response.status+').');
    out.textContent='Titular: '+(data.titular||'Não identificado')+' | Validade: '+(data.fim?new Date(data.fim).toLocaleDateString('pt-BR'):'não informada')+' | '+(data.vigente?'Dentro do prazo de validade':'Fora do prazo de validade')+'. Inspeção apenas; documento NÃO assinado.';
   }catch(err){out.textContent='Erro: '+(err?.message||'Falha na verificação');}
-  finally{pwd.value='';btn.disabled=false;}
+  finally{btn.disabled=false;}
  }
  async function signPdfTest(){
   const cert=document.getElementById('ns-a1-file')?.files?.[0],pdf=document.getElementById('ns-pdf-file')?.files?.[0];
   const pwd=document.getElementById('ns-a1-password'),out=document.getElementById('ns-a1-sign-result'),btn=document.getElementById('ns-a1-sign');
-  if(!out||!pwd||!btn)return;
+  if(!pwd)return;
+  const password=pwd.value;pwd.value='';
+  if(!out||!btn)return;
   if(!cert||!(/\.(pfx|p12)$/i.test(cert.name))||!cert.size||cert.size>1024*1024){out.textContent='Selecione um certificado A1 .pfx/.p12 de até 1 MB.';return}
   if(!pdf||!(/\.pdf$/i.test(pdf.name))||!pdf.size||pdf.size>2*1024*1024){out.textContent='Selecione um PDF de teste de até 2 MB.';return}
-  if(!pwd.value){out.textContent='Informe a senha do certificado.';return}
+  if(!password){out.textContent='Informe a senha do certificado.';return}
   if(!document.getElementById('ns-a1-ack')?.checked){out.textContent='Confirme a autorização e o uso exclusivo de documento de teste.';return}
   const token=window.OralCloud?.session?.access_token;
   if(!token){out.textContent='Sua sessão expirou. Entre novamente no NexoDent.';return}
   const b64=async file=>{const bytes=new Uint8Array(await file.arrayBuffer());let str='';for(let i=0;i<bytes.length;i+=8192)str+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(str)};
   btn.disabled=true;out.textContent='Assinando PDF de teste...';
   try{
-   const response=await certificateRequest('certificado-assinar-pdf',{pdfBase64:await b64(pdf),pfxBase64:await b64(cert),password:pwd.value,acknowledge:true});
+   const response=await certificateRequest('certificado-assinar-pdf',{pdfBase64:await b64(pdf),pfxBase64:await b64(cert),password,acknowledge:true});
    if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'Erro HTTP '+response.status)}
    if(!String(response.headers.get('content-type')||'').includes('application/pdf'))throw new Error('Resposta inesperada do servidor');
    const blob=await response.blob();if(blob.size<100)throw new Error('PDF assinado inválido');
@@ -145,26 +153,71 @@
   }catch(err){out.textContent='Erro: '+(err?.message||'Falha ao assinar PDF de teste')}
   finally{pwd.value='';btn.disabled=false}
  }
- async function registryLoad(force=false){
-  const id=activeClinic();if(!registryAvailable())return;
-  if(registryBusy||(!force&&registryClinic===id))return;
-  registryBusy=true;registryClinic=id;registryError='';
-  try{const rows=await OralCloud.request('/rest/v1/nexodent_patient_document_register?select=id,patient_id,document_type,title,note,body,status,created_at&clinic_id=eq.'+encodeURIComponent(id)+'&order=created_at.desc&limit=200');
-   if(activeClinic()!==id)return;registryRows=Array.isArray(rows)?rows:[];
-  }catch(err){registryRows=[];registryError=err.message||'Falha ao consultar registros';}
-  finally{registryBusy=false;registryRender();}
+ function statusOf(row){
+  const key=String(row.status||'').trim().toUpperCase();
+  const labels={SIGNED:'Assinado',ASSINADO:'Assinado',COMPLETED:'Concluído',CANCELLED:'Cancelado',CANCELED:'Cancelado',CANCELADO:'Cancelado',EXPIRED:'Expirado',REJECTED:'Recusado',DRAFT:'Rascunho'};
+  if(['PENDING','PENDENTE','PENDING_SIGNATURE','AWAITING_SIGNATURE','PENDENTE_ASSINATURA','UNSIGNED'].includes(key))return 'Pendente de assinatura';
+  return labels[key]||row.status||'Situação não informada';
+ }
+ async function registryLoad(){
+  const id=activeClinic(),session=owner(),version=++registryVersion;
+  registryClinic=id;registryError='';registryRows=[];
+  if(!registryAvailable()){registryRender();return;}
+  const status=document.getElementById('ns-reg-status');
+  document.getElementById('ns-reg-list')?.replaceChildren();
+  if(status)status.textContent='Carregando histórico...';
+  const current=()=>version===registryVersion&&owner()===session&&registryAvailable();
+  try{
+   const rows=[],seen=new Set();
+   for(;;){
+    const batch=await OralCloud.request('/rest/v1/nexodent_patient_document_register?select=id,patient_id,document_type,title,note,status,created_at&clinic_id=eq.'+encodeURIComponent(id)+'&order=created_at.desc,id.desc&limit=200&offset='+rows.length);
+    if(!current())return;
+    if(!Array.isArray(batch))throw Error('Histórico inválido.');
+    for(const row of batch){
+     if(seen.has(row.id))throw Error('Histórico alterado durante a consulta. Atualize novamente.');
+     seen.add(row.id);rows.push(row);
+    }
+    if(batch.length<200)break;
+   }
+   registryRows=rows;
+  }catch(err){if(current())registryError=err.message||'Falha ao consultar registros';}
+  if(current())registryRender();
+ }
+ async function openRegistry(id,action){
+  if(!registryAvailable()||registryClinic!==activeClinic())return;
+  const version=registryVersion,session=owner();
+  try{
+   const [row]=await OralCloud.request('/rest/v1/nexodent_patient_document_register?select=id,patient_id,document_type,title,note,body,status,created_at&clinic_id=eq.'+encodeURIComponent(activeClinic())+'&id=eq.'+encodeURIComponent(id));
+   if(version!==registryVersion||session!==owner()||!registryAvailable())return;
+   const index=registryRows.findIndex(r=>String(r.id)===id);
+   if(!row||index<0||String(row.id)!==id)throw Error('Registro indisponível. Atualize o histórico.');
+   registryRows[index]=row;registryRender();action(id);
+  }catch(err){alert(err.message);}
  }
  function registryRender(){
   const el=document.getElementById('ns-reg-list'),status=document.getElementById('ns-reg-status');if(!el||!status)return;
   if(!registryAvailable()){status.textContent='Selecione uma clínica conectada ao Supabase.';el.replaceChildren();return;}
-  status.textContent=registryError?'Erro: '+registryError:registryRows.length+' registro(s) recentes — pendentes de assinatura.';
+
   const chosen=document.getElementById('ns-reg-patient')?.value||'';
   const query=(document.getElementById('ns-reg-search')?.value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   const rows=registryRows.filter(x=>{const p=(db.p||[]).find(y=>String(y.id)===String(x.patient_id));const text=[p?.nome,x.title,x.document_type].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return (!chosen||String(x.patient_id)===chosen)&&(!query||text.includes(query));});
   el.replaceChildren();
-  for(const row of rows){const p=(db.p||[]).find(x=>String(x.id)===String(row.patient_id));const div=document.createElement('div');div.style.cssText='border-top:1px solid #eee;padding:10px 0';
+  const pages=Math.max(1,Math.ceil(rows.length/25));
+  registryPage=Math.min(registryPage,pages-1);
+  status.textContent=registryError?'Erro: '+registryError:rows.length+' registro(s) · '+rows.filter(x=>statusOf(x)==='Pendente de assinatura').length+' pendente(s) · Página '+(registryPage+1)+' de '+pages;
+  for(const row of rows.slice(registryPage*25,registryPage*25+25)){const p=(db.p||[]).find(x=>String(x.id)===String(row.patient_id));const div=document.createElement('div');div.style.cssText='border-top:1px solid #eee;padding:10px 0';
    const title=document.createElement('strong');title.textContent=(p?.nome||'Paciente não carregado')+' — '+row.document_type+' — '+row.title;
-   const sub=document.createElement('div');sub.className='note';sub.textContent='Pendente de assinatura · '+new Date(row.created_at).toLocaleString('pt-BR')+(row.note?' · '+row.note:'');const action=document.createElement('button');action.type='button';action.className='ghost sm';action.textContent='Abrir ficha da pendência';action.dataset.nsRegView=row.id;action.style.marginTop='6px';const pdf=document.createElement('button');pdf.type='button';pdf.className='ghost sm';pdf.textContent='Gerar PDF (rascunho)';pdf.dataset.nsRegPdf=row.id;pdf.style.margin='6px 0 0 8px';div.append(title,sub,action,pdf);el.appendChild(div);}
+   const sub=document.createElement('div');sub.className='note';sub.textContent=statusOf(row)+' · '+new Date(row.created_at).toLocaleString('pt-BR')+(row.note?' · '+row.note:'');const action=document.createElement('button');action.type='button';action.className='ghost sm';action.textContent='Abrir ficha';action.dataset.nsRegView=row.id;action.style.marginTop='6px';const pdf=document.createElement('button');pdf.type='button';pdf.className='ghost sm';pdf.textContent='Gerar PDF (rascunho)';pdf.dataset.nsRegPdf=row.id;pdf.style.margin='6px 0 0 8px';div.append(title,sub,action);
+   if(statusOf(row)==='Pendente de assinatura'||statusOf(row)==='Rascunho')div.append(pdf);
+   if(access(true)&&statusOf(row)==='Pendente de assinatura'&&p&&!p.arq){
+    const sign=document.createElement('button');sign.type='button';sign.textContent='Coletar assinaturas';sign.dataset.nsCollect=row.id;div.append(sign);
+   }
+   el.appendChild(div);
+  }
+  if(pages>1)for(const [name,step] of [['Anterior',-1],['Próxima',1]]){
+   const btn=document.createElement('button');btn.type='button';btn.textContent=name;btn.disabled=registryPage+step<0||registryPage+step>=pages;
+   btn.onclick=()=>{registryPage+=step;registryRender();};el.append(btn);
+  }
  }
  async function registrySave(){
   if(!access(true)){alert('Sem permissão para alterar documentos.');return;}
@@ -174,7 +227,7 @@
   if(!(db.p||[]).some(x=>String(x.id)===patient)||!title){out.textContent='Selecione o paciente e informe o título.';return;}
   btn.disabled=true;out.textContent='Salvando pendência...';
   try{await OralCloud.request('/rest/v1/nexodent_patient_document_register',{method:'POST',body:{clinic_id:id,patient_id:patient,document_type:kind,title,note:note||null,body:document.getElementById('ns-reg-body')?.value.trim()||null}});
-   document.getElementById('ns-reg-title').value='';document.getElementById('ns-reg-note').value='';document.getElementById('ns-reg-body').value='';registryClinic=null;await registryLoad(true);
+   document.getElementById('ns-reg-title').value='';document.getElementById('ns-reg-note').value='';document.getElementById('ns-reg-body').value='';registryPage=0;await registryLoad();
   }catch(err){out.textContent='Erro ao salvar: '+(err.message||'Falha de conexão');}finally{btn.disabled=false;}
  }
  function printRegistryPdf(id){
@@ -192,12 +245,28 @@
  function viewRegistry(id){
   const row=registryRows.find(r=>String(r.id)===String(id));if(!row)return;
   const patient=(db.p||[]).find(p=>String(p.id)===String(row.patient_id));
-  const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ficha de pendência - ${e(row.title)}</title><style>body{font:15px Arial,sans-serif;max-width:760px;margin:40px auto;color:#222;line-height:1.6}h1{color:#d65b0a}dt{font-weight:bold;margin-top:14px}dd{margin-left:0;white-space:pre-wrap}.alert{padding:12px;border:1px solid #f97316;background:#fff7ed}@media print{body{margin:18mm}}</style></head><body><h1>Ficha de controle de documento</h1><p class="alert"><b>RASCUNHO — NÃO ASSINADO</b> — Este documento não possui assinatura digital nem validade de documento clínico assinado.</p><dl><dt>Paciente</dt><dd>${e(patient?.nome||'Paciente não carregado')}</dd><dt>Tipo</dt><dd>${e(row.document_type)}</dd><dt>Título</dt><dd>${e(row.title)}</dd><dt>Data do registro</dt><dd>${e(new Date(row.created_at).toLocaleString('pt-BR'))}</dd><dt>Conteúdo do documento (rascunho não assinado)</dt><dd>${e(row.body||'Não informado')}</dd><dt>Observações administrativas</dt><dd>${e(row.note||'Nenhuma')}</dd></dl><p>Identificador do registro: ${e(row.id)}</p></body></html>`;
-  const blob=new Blob([html],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nexodent-ficha-pendencia.html';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ficha de documento - ${e(row.title)}</title><style>body{font:15px Arial,sans-serif;max-width:760px;margin:40px auto;color:#222;line-height:1.6}h1{color:#d65b0a}dt{font-weight:bold;margin-top:14px}dd{margin-left:0;white-space:pre-wrap}.alert{padding:12px;border:1px solid #f97316;background:#fff7ed}@media print{body{margin:18mm}}</style></head><body><h1>Ficha de controle de documento</h1><p class="alert"><b>${e(statusOf(row))}</b> — Esta ficha administrativa não substitui o PDF assinado.</p><dl><dt>Paciente</dt><dd>${e(patient?.nome||'Paciente não carregado')}</dd><dt>Tipo</dt><dd>${e(row.document_type)}</dd><dt>Título</dt><dd>${e(row.title)}</dd><dt>Data do registro</dt><dd>${e(new Date(row.created_at).toLocaleString('pt-BR'))}</dd><dt>Conteúdo registrado</dt><dd>${e(row.body||'Não informado')}</dd><dt>Observações administrativas</dt><dd>${e(row.note||'Nenhuma')}</dd></dl><p>Identificador do registro: ${e(row.id)}</p></body></html>`;
+  const blob=new Blob([html],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nexodent-ficha-documento.html';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
  }
- document.addEventListener('input',ev=>{if(ev.target?.id==='ns-reg-search')registryRender()});
- document.addEventListener('change',ev=>{if(ev.target?.id==='ns-reg-patient')registryRender()});
- const regObserver=new MutationObserver(()=>{if(document.getElementById('ns-reg-list')){if(registryClinic!==activeClinic()){registryRows=[];registryClinic=null;}registryLoad();}});
+ function collect(id){
+  const row=registryRows.find(x=>String(x.id)===id);
+  if(!access(true)||saving||!row||statusOf(row)!=='Pendente de assinatura')return;
+  if(!row.body?.trim()||row.body.length>12000||row.title.length>160){alert('Revise a pendência. A coleta exige texto e título de até 160 caracteres.');return;}
+  if((form['ns-body']||signatures.paciente||signatures.dentista)&&!confirm('Substituir o formulário atual e limpar as assinaturas?'))return;
+  resetInk();
+  const patient=document.getElementById('ns-patient');
+  form={'ns-patient':String(row.patient_id),'ns-dentist':'','ns-title':row.title,'ns-body':row.body,'ns-type':types.includes(row.document_type)?row.document_type:'Outro documento'};
+  restoreForm();linked=row;
+  patient.closest('details').open=true;patient.scrollIntoView();
+ }
+ document.addEventListener('input',ev=>{if(ev.target?.id==='ns-reg-search'){registryPage=0;registryRender();}});
+ document.addEventListener('change',ev=>{if(ev.target?.id==='ns-reg-patient'){registryPage=0;registryRender();}});
+ const regObserver=new MutationObserver(()=>{
+  const node=document.getElementById('ns-reg-list');
+  if(node===registryNode&&(!node||registryClinic===activeClinic()))return;
+  registryNode=node;registryPage=0;registryVersion++;registryRows=[];
+  if(node)registryLoad();
+ });
  document.addEventListener('DOMContentLoaded',()=>regObserver.observe(document.body,{childList:true,subtree:true}));
  async function savePresential(){
   if(!access(true)){alert('Sem permissão para salvar documentos.');return;}
@@ -205,25 +274,42 @@
   if(!cloud?.enabled||!cloud.clinicId||!cloud.session?.user?.id||!window.OralCloudSync?.fileOperation){alert('Conecte a clínica para salvar o documento no prontuário.');return;}
   const patient=(db.p||[]).find(p=>String(p.id)===get('ns-patient').value&&!p.arq),dentist=(db.dt||[]).find(d=>String(d.id)===get('ns-dentist').value&&d.ativo!==false);
   if(!get('ns-consent').checked){alert('Confirme que o paciente e o profissional revisaram o documento e concordaram com as assinaturas.');return;}
-  const currentOwner=owner(),version=revision;
+  const currentOwner=owner(),version=revision,pending=linked;
   if(saved?.revision===version){saved.pdf.save(saved.file.nome);return;}
   saving=true;button.disabled=true;button.textContent='Salvando no prontuário…';attemptId=attemptId||uid();
   try{
-   const result=await NexoPresentialSigning.prepare({patient,dentist,title:get('ns-title').value.trim(),body:get('ns-body').value.trim(),type:get('ns-type').value,signatures:{...signatures},signedAt:{...signedAt},clinicId:cloud.clinicId,userId:cloud.session.user.id,fileId:attemptId});
+   if(pending&&(String(pending.patient_id)!==String(patient?.id)||pending.title.trim()!==get('ns-title').value.trim()||pending.body.trim()!==get('ns-body').value.trim()))throw Error('Confira o vínculo com a pendência.');
+   const result=await NexoPresentialSigning.prepare({patient,dentist,title:get('ns-title').value.trim(),body:get('ns-body').value.trim(),type:get('ns-type').value,signatures:{...signatures},signedAt:{...signedAt},clinicId:cloud.clinicId,userId:cloud.session.user.id,fileId:attemptId,documentRegisterId:pending?.id});
    if(owner()!==currentOwner||revision!==version)throw Error('O documento ou a sessão mudou. Revise e colete as assinaturas novamente.');
    if(window.OralCloudFiles?.append)await OralCloudFiles.append(patient,result.file);else await OralCloudSync.fileOperation(patient.id,'append',{file:result.file});
-   if(owner()!==currentOwner)return;saved={...result,revision:version};result.pdf.save(result.file.nome);alert('PDF assinado salvo no prontuário do paciente. A assinatura é eletrônica simples presencial, não ICP-Brasil.');
+   if(owner()!==currentOwner)return;
+   saved={...result,revision:version};
+   try{result.pdf.save(result.file.nome);}catch{alert('PDF salvo no prontuário. Baixe a cópia pelo prontuário.');}
+   if(pending){
+    try{
+     const [fresh]=await cloud.request('/rest/v1/nexodent_patient_document_register?select=id,patient_id,title,body,document_type,status&clinic_id=eq.'+encodeURIComponent(cloud.clinicId)+'&id=eq.'+encodeURIComponent(pending.id));
+     if(owner()!==currentOwner||!fresh||['id','patient_id','title','body','document_type','status'].some(key=>fresh[key]!==pending[key]))throw Error('Registro alterado.');
+     const updated=await cloud.request('/rest/v1/nexodent_patient_document_register?clinic_id=eq.'+encodeURIComponent(cloud.clinicId)+'&patient_id=eq.'+encodeURIComponent(patient.id)+'&id=eq.'+encodeURIComponent(pending.id)+'&status=eq.'+encodeURIComponent(pending.status)+'&select=id,status',{method:'PATCH',headers:{Prefer:'return=representation'},body:{status:pending.status.toLowerCase().startsWith('pendente')?'ASSINADO':'SIGNED'}});
+     if(updated?.length!==1||updated[0].id!==pending.id||statusOf(updated[0])!=='Assinado')throw Error('Atualização não confirmada.');
+     linked=null;
+    }catch{alert('PDF assinado salvo no prontuário. A baixa da pendência não foi confirmada. Confira o histórico antes de repetir.');return;}
+    finally{if(owner()===currentOwner)registryLoad();}
+   }
+   alert('PDF assinado salvo no prontuário do paciente. A assinatura é eletrônica simples presencial, não ICP-Brasil.');
   }catch(error){alert('Não foi possível confirmar o arquivamento: '+(error.message||error)+' Confira a sincronização e o prontuário antes de tentar novamente.');}
   finally{saving=false;button.disabled=false;button.textContent='Salvar PDF assinado no prontuário';}
  }
- function changed(event){const id=event.target.id;if(!['ns-patient','ns-dentist','ns-title','ns-body','ns-type'].includes(id))return;form[id]=event.target.value;resetInk();}
+ function changed(event){const id=event.target.id;if(!['ns-patient','ns-dentist','ns-title','ns-body','ns-type'].includes(id))return;form[id]=event.target.value;const previous=linked;resetInk();
+  if(id==='ns-dentist')linked=previous;
+  else if(previous)alert('O conteúdo foi alterado. A assinatura deste novo documento não dará baixa na pendência original.');}
  document.addEventListener('input',changed);document.addEventListener('change',changed);
  window.addEventListener('beforeunload',event=>{if(!saved&&(signatures.paciente||signatures.dentista)){event.preventDefault();event.returnValue='';}});
  document.addEventListener('click',ev=>{
-  const regPdf=ev.target.closest('[data-ns-reg-pdf]');if(regPdf){printRegistryPdf(regPdf.dataset.nsRegPdf);return}
-  const regView=ev.target.closest('[data-ns-reg-view]');if(regView){viewRegistry(regView.dataset.nsRegView);return}
+  const collectBtn=ev.target.closest('[data-ns-collect]');if(collectBtn){openRegistry(collectBtn.dataset.nsCollect,collect);return}
+  const regPdf=ev.target.closest('[data-ns-reg-pdf]');if(regPdf){openRegistry(regPdf.dataset.nsRegPdf,printRegistryPdf);return}
+  const regView=ev.target.closest('[data-ns-reg-view]');if(regView){openRegistry(regView.dataset.nsRegView,viewRegistry);return}
   if(ev.target.closest('#ns-reg-save')){registrySave();return}
-  if(ev.target.closest('#ns-reg-refresh')){registryClinic=null;registryLoad(true);return}
+  if(ev.target.closest('#ns-reg-refresh')){registryLoad();return}
   if(ev.target.closest('#ns-a1-check')){checkA1();return}
   if(ev.target.closest('#ns-a1-sign')){signPdfTest();return}
   const c=ev.target.closest('[data-ns-clear]');if(c){const r=c.dataset.nsClear,cv=document.getElementById('ns-'+r);cv?.getContext('2d').clearRect(0,0,cv.width,cv.height);signatures[r]=null;delete signedAt[r];revision++;saved=null;attemptId=null;document.getElementById('ns-status-'+r).textContent='Ainda não assinou';return}

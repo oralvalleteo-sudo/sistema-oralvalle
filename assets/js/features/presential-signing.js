@@ -7,6 +7,7 @@ async function prepare(input){
  for(const role of ['dentista','paciente'])if(!/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(signatures?.[role]||'')||!signedAt?.[role])throw Error('Colete as duas assinaturas após revisar o documento.');
  if(!(await ensureJsPDF()))throw Error('Não foi possível carregar o gerador local de PDF.');
  const snapshot={clinicId,userId,patientId:patient.id,patientName:patient.nome,dentistId:dentist.id,dentistName:dentist.nome,cro:dentist.cro||'',title,body,type,signedAt};
+ if(input.documentRegisterId!=null)snapshot.documentRegisterId=input.documentRegisterId;
  const contentHash=await hash(new TextEncoder().encode(JSON.stringify(snapshot))),now=new Date().toISOString();
  const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',compress:true});let y=20;
  pdf.setFont('helvetica','bold');pdf.setFontSize(17);pdf.setTextColor(25,35,50);

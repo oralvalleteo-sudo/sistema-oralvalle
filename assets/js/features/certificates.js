@@ -155,7 +155,7 @@ function patientAttachmentGroup(category){
 }
 function tabArquivos(p,renderAttachments){
   const arq=Array.isArray(p.arquivos)?p.arquivos:[];
-  const signed=arq.filter(f=>f && (f.assinaturaTipo || f.sha256 || /assinad/i.test(String(f.categoria||''))));
+  const signed=arq.filter(f=>f && (f.assinaturaTipo || /^documento assinado\b/i.test(String(f.categoria||''))));
   const fold=(title,body,count,action)=>{
     const current=typeof document==='undefined'?null:Array.from(document.querySelectorAll('.ov-doc-fold[data-doc-patient]')).find(el=>el.dataset.docPatient===String(p.id)&&el.dataset.docFold===title);
     const expanded=current?.open===true;
