@@ -27,8 +27,8 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 // O shell contém apenas arquivos públicos. Respostas clínicas nunca entram no Cache Storage.
-const STATIC_CACHE = 'nexodent-public-static-487';
-const SHELL_CACHE = 'nexodent-public-shell-487';
+const STATIC_CACHE = 'nexodent-public-static-489';
+const SHELL_CACHE = 'nexodent-public-shell-489';
 const publicPath = /^(?:assets\/|legal\/)[a-zA-Z0-9_./-]+\.(?:js|css|woff2?|png|webp|svg|ico|mp3|wav)$|^(?:favicon[^/]*|apple-touch-icon\.png|icon-(?:192|512)\.png|manifest\.webmanifest)$/;
 function shellAsset(value, base) {
   const url = new URL(value, base);
@@ -48,12 +48,20 @@ async function installShell() {
     if (shellAsset(match[1], base)) assets.add(new URL(match[1], base).href);
   }
   const cache = await caches.open(SHELL_CACHE);
-  for (const url of assets) {
-    const response = await fetch(url, request);
+  // Validar os recursos públicos sem forçar a transferência integral.
+  const pending = assets.values();
+  const options = { ...request, cache: 'no-cache', priority: 'low' };
+  async function download() {
+   for (const url of pending) {
+    const response = await fetch(url, options);
     if (!response.ok || /private|no-store/i.test(response.headers.get('cache-control') || ''))
       throw new Error('Recurso público indisponível para abrir offline.');
     await cache.put(url, response);
+   }
   }
+  const connection = self.navigator?.connection;
+  const limit = connection?.saveData || /2g$/.test(connection?.effectiveType || '') ? 1 : 3;
+  await Promise.all(Array.from({ length: Math.min(limit, assets.size) }, download));
   await cache.put(index, html);
 }
 self.addEventListener('install', event => event.waitUntil(installShell().then(() => self.skipWaiting())));
