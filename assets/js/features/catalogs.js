@@ -37,19 +37,42 @@ function pfListHtml(){
   const lab=s=>s==='Pendente'||!s?'Proposta':s==='Aprovado'?'Aprovado':s==='Recusado'?'Perdida':s;
   const pts=db.p.filter(p=>!p.arq).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
   const novo=view.pfNew?`<div class="card pf-new"><h2 style="margin-top:0">Nova proposta financeira</h2><label for="pfPaciente" style="margin-top:0">Paciente</label><select id="pfPaciente"><option value="">Selecionar paciente</option>${pts.map(x=>`<option value="${esc(x.id)}"${x.id===view.pfPid?' selected':''}>${esc(x.nome)}</option>`).join('')}</select><div class="row" style="margin-top:12px"><button data-act="pfCreate" style="flex:1">Criar proposta</button><button class="ghost" data-act="pfCancel" style="flex:1">Cancelar</button></div></div>`:'';
-  const cards=l.length?l.map(x=>{const n=x.o.itens.length;const contacted=Boolean(x.o.contatoRealizado),secondContact=Boolean(x.o.segundoContato),improved=Boolean(x.o.propostaMelhorada);return `<article class="pf-entry"><button type="button" class="pf-card" data-act="pfOpen" data-pid="${esc(x.p.id)}" data-oid="${esc(x.o.id)}"><span class="pf-top"><span class="pf-ic" aria-hidden="true">${ovIcon('dt')}</span><span class="pf-who"><b>${esc(x.p.nome)}</b><small>${n} ${n===1?'procedimento':'procedimentos'}</small></span><span class="pf-badge ${cls(x.o.status)}">${esc(lab(x.o.status))}</span></span><span class="pf-bot"><b>${brl(total(x.o))}</b><small>${esc(x.o.data||'')}</small></span></button><div class="pf-followups" aria-label="Acompanhamento da proposta"><label class="pf-followup"><input type="checkbox" data-pf-follow="contatoRealizado" data-pid="${esc(x.p.id)}" data-oid="${esc(x.o.id)}"${contacted?' checked':''}><span>1º contato</span></label><label class="pf-followup"><input type="checkbox" data-pf-follow="segundoContato" data-pid="${esc(x.p.id)}" data-oid="${esc(x.o.id)}"${secondContact?' checked':''}><span>2º contato</span></label><label class="pf-followup"><input type="checkbox" data-pf-follow="propostaMelhorada" data-pid="${esc(x.p.id)}" data-oid="${esc(x.o.id)}"${improved?' checked':''}><span>Proposta melhorada</span></label></div><div class="pf-observations"><label for="pf-obs-${esc(x.o.id)}">Observações internas</label>${window.matchMedia("(max-width: 540px)").matches?`<textarea rows="1" id="pf-obs-${esc(x.o.id)}" data-pf-obs="1" data-pid="${esc(x.p.id)}" data-oid="${esc(x.o.id)}" placeholder="Adicionar observação..." title="Toque para ler e editar a observação">${esc(x.o.observacoesInternas||'')}</textarea>`:`<input type="text" id="pf-obs-${esc(x.o.id)}" data-pf-obs="1" data-pid="${esc(x.p.id)}" data-oid="${esc(x.o.id)}" placeholder="Adicionar observação..." title="Uso interno — não aparece no documento impresso" value="${esc(x.o.observacoesInternas||'')}">`}</div></article>`}).join(''):`<div class="ov-patient-empty">${all.length?'Nenhuma proposta encontrada com esses filtros.':'Nenhum paciente fez orçamento ainda.'}</div>`;
+  const cards=l.length?l.map((x,i)=>{
+    const n=x.o.itens.length, words=x.p.nome.trim().split(/\s+/);
+    const initials=(words[0].slice(0,1)+(words.length>1?words.at(-1).slice(0,1):'')).toUpperCase();
+    const contacted=Boolean(x.o.contatoRealizado),secondContact=Boolean(x.o.segundoContato),improved=Boolean(x.o.propostaMelhorada);
+    return `<details class="np-item"${i===0?' open':''}>
+      <summary class="np-grid">
+        <span class="np-person"><span class="np-avatar" aria-hidden="true">${esc(initials)}</span>
+        <span><b>${esc(x.p.nome)}</b><small>${n} ${n===1?'procedimento':'procedimentos'}</small></span></span>
+        <b>${brl(total(x.o))}</b><span>${esc(x.o.data||'')}</span>
+        <span class="np-status ${cls(x.o.status)}">${esc(lab(x.o.status))}</span><i aria-hidden="true"></i>
+      </summary>
+      <div class="np-body">
+      <button type="button" class="np-open" data-act="pfOpen" data-pid="${esc(x.p.id)}" data-oid="${esc(x.o.id)}">Abrir proposta →</button>
+      <div class="pf-followups" aria-label="Acompanhamento da proposta"><label class="pf-followup"><input type="checkbox" data-pf-follow="contatoRealizado" data-pid="${esc(x.p.id)}" data-oid="${esc(x.o.id)}"${contacted?' checked':''}><span>1º contato</span></label><label class="pf-followup"><input type="checkbox" data-pf-follow="segundoContato" data-pid="${esc(x.p.id)}" data-oid="${esc(x.o.id)}"${secondContact?' checked':''}><span>2º contato</span></label><label class="pf-followup"><input type="checkbox" data-pf-follow="propostaMelhorada" data-pid="${esc(x.p.id)}" data-oid="${esc(x.o.id)}"${improved?' checked':''}><span>Proposta melhorada</span></label></div><div class="pf-observations"><label for="pf-obs-${esc(x.o.id)}">Observações internas</label>${window.matchMedia("(max-width: 540px)").matches?`<textarea rows="1" id="pf-obs-${esc(x.o.id)}" data-pf-obs="1" data-pid="${esc(x.p.id)}" data-oid="${esc(x.o.id)}" placeholder="Adicionar observação interna..." title="Toque para ler e editar a observação">${esc(x.o.observacoesInternas||'')}</textarea>`:`<input type="text" id="pf-obs-${esc(x.o.id)}" data-pf-obs="1" data-pid="${esc(x.p.id)}" data-oid="${esc(x.o.id)}" placeholder="Adicionar observação interna..." title="Uso interno — não aparece no documento impresso" value="${esc(x.o.observacoesInternas||'')}">`}</div></div></details>`}).join(''):`<div class="ov-patient-empty">${all.length?'Nenhuma proposta encontrada com esses filtros.':'Nenhum paciente fez orçamento ainda.'}</div>`;
   const proposalCount=all.filter(x=>x.o.status!=='Aprovado'&&x.o.status!=='Recusado').length,approvedCount=all.filter(x=>x.o.status==='Aprovado').length,lostCount=all.filter(x=>x.o.status==='Recusado').length;
   const options=group==='approved'?[['Aprovado','Aprovado']]:group==='lost'?[['Recusado','Perdida']]:[['','Todas as propostas'],['Pendente','Proposta']];
-  return `<div class="ov-page-head"><div><h1>Propostas Financeiras</h1><p class="sub">Home</p></div></div>
-  <div class="pf-view-tabs" role="group" aria-label="Visualizar propostas"><button type="button" class="pf-view-tab ${group==='proposal'?'on':''}" data-act="pfShow" data-t="proposal" aria-pressed="${group==='proposal'}">Proposta (${proposalCount})</button><button type="button" class="pf-view-tab ${group==='approved'?'on':''}" data-act="pfShow" data-t="approved" aria-pressed="${group==='approved'}">✓ Aprovado (${approvedCount})</button><button type="button" class="pf-view-tab ${group==='lost'?'on':''}" data-act="pfShow" data-t="lost" aria-pressed="${group==='lost'}">Perdida (${lostCount})</button></div>
-  <div class="card pf-filters">
+  const metric=(label,value,path)=>`<div class="np-metric">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg>
+    <div>${label}<strong>${value}</strong></div></div>`;
+  return `<section class="np-page">
+  <div class="np-heading"><h1>Propostas financeiras</h1><button data-act="pfNew">＋ Nova proposta</button></div>
+  ${novo}
+  <div class="np-stats" aria-live="polite">
+    ${metric(group==='approved'?'Propostas aprovadas':group==='lost'?'Propostas perdidas':'Propostas em aberto',l.length,'M5 2h9l5 5v15H5z M14 2v6h5 M9 12h6 M9 16h4')}
+    ${metric('Pacientes',pacs,'M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M1 21v-2q0-5 7-5t7 5v2 M16 4a4 4 0 0 1 0 8 M18 15q5 0 5 6')}
+    ${metric('Valor total',brl(soma),'M2 12a6 3 0 1 0 12 0 6 3 0 1 0-12 0v7a6 3 0 0 0 12 0v-7 M2 16a6 3 0 0 0 12 0 M10 5a6 3 0 1 0 12 0 6 3 0 1 0-12 0v4 M22 5v11q0 3-6 3 M22 10q0 3-6 3')}
+  </div>
+  <div class="pf-view-tabs" role="group" aria-label="Visualizar propostas"><button type="button" class="pf-view-tab ${group==='proposal'?'on':''}" data-act="pfShow" data-t="proposal" aria-pressed="${group==='proposal'}">Propostas (${proposalCount})</button><button type="button" class="pf-view-tab ${group==='approved'?'on':''}" data-act="pfShow" data-t="approved" aria-pressed="${group==='approved'}">Aprovadas (${approvedCount})</button><button type="button" class="pf-view-tab ${group==='lost'?'on':''}" data-act="pfShow" data-t="lost" aria-pressed="${group==='lost'}">Perdidas (${lostCount})</button></div>
+  <div class="np-filters">
     <div><label for="pfSt" style="margin-top:0">Situação</label><select id="pfSt">${options.map(o=>`<option value="${o[0]}"${(group==='approved'?'Aprovado':group==='lost'?'Recusado':st)===o[0]?' selected':''}>${o[1]}</option>`).join('')}</select></div>
     <div><label for="pfFrom" style="margin-top:0">De</label><input id="pfFrom" type="date" value="${esc(de)}"></div>
     <div><label for="pfTo" style="margin-top:0">Até</label><input id="pfTo" type="date" value="${esc(ate)}"></div>
-    <div class="pf-q"><label for="pfQ" style="margin-top:0">Paciente</label><input id="pfQ" type="search" placeholder="Buscar pelo nome" autocomplete="off" value="${esc(view.pfQ||'')}"></div>
+    <div class="pf-q"><label for="pfQ" style="margin-top:0">Paciente</label><input id="pfQ" type="search" placeholder="Buscar paciente" autocomplete="off" value="${esc(view.pfQ||'')}"></div>
   </div>
-  <div class="pf-bar"><span class="pf-sum">${l.length} ${l.length===1?'proposta':'propostas'} · ${pacs} ${pacs===1?'paciente':'pacientes'} · ${brl(soma)}</span><button class="ov-new-patient" data-act="pfNew">Proposta Financeira <b>+</b></button></div>
-  ${novo}<div class="pf-list">${cards}</div>`;
+  <div class="np-grid np-columns"><span>Paciente</span><span>Valor</span><span>Data</span><span>Situação</span></div>
+  ${cards}</section>`;
 }
 function pfHtml(){
   const pts=db.p.filter(p=>!p.arq).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
