@@ -19,7 +19,7 @@ Demonstrações isoladas com dados fictícios podem avançar. Para operar com da
 
 1. Abra solicitar-teste/ no ambiente escolhido. Use endereço de teste controlado e dados fictícios. Solicite duas vezes e confirme apenas uma pendência.
 2. No admin, aprove a solicitação. Confirme que o usuário ainda precisa validar o e-mail e entrar em ativar-teste/. Confira se o aceite corresponde ao catálogo aprovado. Uma minuta não vale como aceite.
-3. Verifique a nova clínica e o prazo original de 15 dias. Entre novamente e confira que o vencimento não mudou. Valide o acesso da recepção, dentista e profissional desligado.
+3. Verifique a nova clínica e o prazo original de 7 dias. Entre novamente e confira que o vencimento não mudou. Valide o acesso da recepção, dentista e profissional desligado.
 4. Cadastre paciente fictício, consulta e proposta. Inclua uma imagem de teste. Confira o mesmo arquivo após fechar e reabrir o sistema. Teste o modo offline e a sincronização.
 5. Em Clínicas, confira prazos e tolerância. Vincule somente um plano aprovado. Registre uma mensalidade fictícia em homologação e confirme um só lançamento. Não use o pagamento de um paciente para quitar a assinatura.
 6. Simule cancelamento e saída. Confirme exportação dos registros e anexos, guarda acordada, retirada dos acessos e preservação dos documentos assinados. Não apague prontuários por inadimplência.

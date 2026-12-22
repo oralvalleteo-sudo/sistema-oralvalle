@@ -29,7 +29,7 @@ const assert=require('node:assert/strict');
    assert.equal(await page.evaluate(()=>!!window.acceptance),accepted);
    assert.equal(await page.inputValue('#senha'),'');
   }
-  for(const [ok,already,text] of [[false,false,/confirmar/],[true,false,/15 dias/],[true,true,/original/]]){
+  for(const [ok,already,text] of [[false,false,/confirmar/],[true,false,/7 dias/],[true,true,/original/]]){
    await page.evaluate(([ok,already_activated])=>window.result={ok,already_activated,clinic_id:'a'},[ok,already]);
    await page.click('#enter');
    assert.match(await page.textContent('#message'),text);

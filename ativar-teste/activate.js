@@ -28,7 +28,7 @@
     if (result?.ok !== true || !result.clinic_id) throw Error('Não foi possível confirmar a ativação.');
     message(result.already_activated
       ? 'Esta clínica já foi ativada. O prazo original continua valendo.'
-      : 'Teste ativado! Seus 15 dias começaram agora.');
+      : 'Teste ativado! Seu teste gratuito de 7 dias começou agora.');
     $('continue').hidden = false;
   }
 
