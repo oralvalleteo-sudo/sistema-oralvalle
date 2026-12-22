@@ -12,6 +12,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from clinic_inventory import inventory
 from backup_connection import connection_env, failure_message, ConnectionError
 
 import psycopg
@@ -180,6 +181,7 @@ def main() -> int:
                         clinic_id
                     )
 
+                payload["row_counts"] = inventory(payload)
                 safe_id = "".join(
                     ch for ch in clinic_id
                     if ch.isalnum() or ch in "-_"
@@ -232,7 +234,7 @@ def main() -> int:
 
                 print(
                     f"Backup criptografado gerado para clínica "
-                    f"{safe_id}: {counts} registros exportados."
+                    f"{total_encrypted + 1}: {counts} registros exportados."
                 )
 
                 total_encrypted += 1

@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 
+from clinic_inventory import validate
 import psycopg
 from psycopg import sql
 
@@ -53,32 +54,25 @@ def main():
         parser.error('--admin-email cannot be empty.')
 
     payload = json.loads(args.file.read_text(encoding='utf-8-sig'))
-    if payload.get('format') != 'nexodent-clinic-backup' or payload.get('format_version') != 1:
-        parser.error('Unsupported backup format/version.')
+    try:
+        validate(payload, require_counts=False)
+    except ValueError:
+        parser.error('Backup inválido. Confira escopo, identificação e contagens.')
+    if 'row_counts' not in payload:
+        print('Legacy backup without source counts. Verify against a separate inventory.')
     clinic = payload['clinic']
-    clinic_id = str(clinic['id'])
-    if clinic_id != str(payload['clinic_id']):
-        parser.error('Clinic ID mismatch.')
+    clinic_id = payload['clinic_id']
     tables = payload['tables']
-    if not isinstance(tables, dict):
-        parser.error('Invalid tables object.')
-    for name, rows in tables.items():
-        if len(name.split('.')) != 2 or name.split('.')[0] not in ('public', 'private') or not isinstance(rows, list):
-            parser.error(f'Invalid table entry: {name}')
-        if any(not isinstance(row, dict) or str(row.get('clinic_id')) != clinic_id for row in rows):
-            parser.error(f'Unexpected clinic_id in {name}')
-
-    print(f'Clinic: {clinic.get("nome", "(unnamed)")} ({clinic_id})')
     print(f'Tables: {len(tables)}; rows: {sum(map(len, tables.values())) + 1}')
     print('LIMITATIONS: Auth users and Storage files are NOT included in this backup.')
-    print(f'Main clinic administrator: {args.admin_email}')
+
     if not args.apply:
         print('Dry run only. Add --apply to restore to a NEW, EMPTY local database.')
         return
 
     sequence_updates = []
     with psycopg.connect(
-        host='127.0.0.1', port=args.port, dbname=args.database,
+        host='127.0.0.1', hostaddr='127.0.0.1', port=args.port, dbname=args.database,
         user=args.user, password=os.environ.get('PGPASSWORD')
     ) as conn:
         with conn.transaction():
@@ -94,8 +88,8 @@ def main():
                         raise RuntimeError(f'Required schema object is missing: {required_relation}')
 
                 # Require a fresh recovery database: no existing clinic row, global
-                # main-clinic setting, or clinic-scoped rows for this clinic.
-                cur.execute('SELECT 1 FROM public.clinics WHERE id = %s', (clinic_id,))
+                # main-clinic setting, or clinic-scoped rows.
+                cur.execute('SELECT 1 FROM public.clinics LIMIT 1')
                 if cur.fetchone():
                     raise RuntimeError('Clinic already exists: use a fresh recovery database')
                 cur.execute('SELECT 1 FROM private.main_clinic WHERE singleton LIMIT 1')
@@ -104,10 +98,10 @@ def main():
 
                 for fullname in tables:
                     schema, table = fullname.split('.')
-                    cur.execute(sql.SQL('SELECT 1 FROM {}.{} WHERE clinic_id = %s LIMIT 1').format(
-                        sql.Identifier(schema), sql.Identifier(table)), (clinic_id,))
+                    cur.execute(sql.SQL('SELECT 1 FROM {}.{} LIMIT 1').format(
+                        sql.Identifier(schema), sql.Identifier(table)))
                     if cur.fetchone():
-                        raise RuntimeError(f'Table {fullname} already contains this clinic')
+                        raise RuntimeError(f'Table {fullname} is not empty')
 
                 # Auth is intentionally not part of the clinic backup. Never fabricate accounts.
                 members = tables.get('public.clinic_members', [])
@@ -180,6 +174,8 @@ def main():
                         for _, udt, nullable in cols
                     )
                     cur.execute(query, ['null'] * json_count + [json.dumps(rows, ensure_ascii=False)])
+                    if cur.rowcount != len(rows):
+                        raise RuntimeError('Row count mismatch. Rolling back local restore.')
                     print(f'{fullname}: {len(rows)}')
 
                 # Re-enable normal FK checks and validate all public/private FKs.

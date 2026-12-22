@@ -1,5 +1,6 @@
 const {spawnSync}=require('node:child_process');
 const tests=[
+  "tests/browser/commercial-launch.cjs",
   "tests/browser/system-checkup.cjs",
   "tests/browser/chat-widget.cjs",
   "tests/browser/chat-navigation.cjs",

@@ -100,6 +100,7 @@ class ClinicBackupTests(unittest.TestCase):
                 self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
                 payload = json.loads(plain.read_text())
                 self.assertEqual(payload['clinic_id'], CLINIC)
+                self.assertEqual(payload['row_counts']['public.patients'], 1)
                 self.assertEqual(payload['tables']['public.patients'][0]['clinic_id'], CLINIC)
                 self.assertEqual(kwargs['stderr'], subprocess.PIPE)
                 if encryption_fails:
@@ -114,6 +115,7 @@ class ClinicBackupTests(unittest.TestCase):
             self.assertFalse(list(directory.glob('*.json')))
             self.assertNotIn('synthetic-secret', logs.getvalue())
             self.assertNotIn('Clínica sintética', logs.getvalue())
+            self.assertNotIn(CLINIC, logs.getvalue())
             self.assertEqual(connect.call_args.kwargs['password'], 'synthetic-secret')
             self.assertIn('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY', conn.statements)
             self.assertIn('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', conn.statements)
