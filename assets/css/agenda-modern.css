@@ -1,15 +1,20 @@
 /* Nexodent — redesign visual exclusivo da aba Agenda. Mantém estrutura, dados e ações existentes. */
+body .ov-content:has(> .ov-content-inner > .nexo-agenda-page){
+  padding-inline:12px!important;
+  padding-top:12px!important;
+}
+body .ov-content-inner:has(> .nexo-agenda-page){max-width:none!important}
 body .nexo-agenda-page{
   --ag-ink:#14294b;--ag-muted:#61738f;--ag-line:#e3ebf8;--ag-blue:#0879e8;
-  max-width:1600px;margin-inline:auto;padding:18px 22px 28px;
-  color:var(--ag-ink);background:linear-gradient(135deg,#f5f8ff 0%,#eef4ff 100%);
+  max-width:none;margin-inline:auto;padding:0!important;
+  color:var(--ag-ink);background:transparent!important;
 }
 body .nexo-agenda-page .ag-date-panel,
 body .nexo-agenda-page .ag-new-form,
 body .nexo-agenda-page .ag-rental-panel,
 body .nexo-agenda-page .ov-agenda-chairs>.card{
   box-sizing:border-box;background:rgba(255,255,255,.96)!important;border:1px solid var(--ag-line)!important;
-  border-radius:20px!important;box-shadow:0 8px 26px rgba(35,73,132,.075)!important;
+  border-radius:20px!important;
 }
 body .nexo-agenda-page .ag-date-panel{padding:24px 26px!important;margin:0 0 16px!important;position:relative;overflow:hidden;border-top:3px solid #1596ee!important}
 body .nexo-agenda-page .ag-date-panel h1{font-size:clamp(23px,2vw,30px)!important;letter-spacing:-.045em!important;font-weight:850!important;color:#10264a!important}
@@ -65,7 +70,6 @@ body .nexo-agenda-page .ag-flow-content .slot-free{border-radius:8px!important;c
 body .nexo-agenda-page .ag-flow-content .slot-free:hover{background:#eaf5ff!important;color:#086dca!important}
 @media(max-width:1050px){body .nexo-agenda-page .nexo-agenda-tools{grid-template-columns:1fr!important}body .nexo-agenda-page .ov-agenda-chairs{grid-template-columns:1fr!important}}
 @media(max-width:760px){
- body .nexo-agenda-page{padding:12px!important}
  body .nexo-agenda-page .ag-date-panel{padding:18px!important}
  body .nexo-agenda-page .ag-day-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}
  body .nexo-agenda-page .ag-day-summary>div{grid-template-columns:34px 1fr;padding:11px!important;column-gap:8px!important}
@@ -82,3 +86,8 @@ body .nexo-agenda-page .ag-flow-content .slot-free:hover{background:#eaf5ff!impo
  body .nexo-agenda-page .ag-date-panel>.row:first-child{align-items:flex-start!important}
 }
 @media(max-width:420px){body .nexo-agenda-page .ag-day-summary>div{grid-template-columns:1fr!important}body .nexo-agenda-page .ag-day-summary>div:before{display:none}}
+
+/* Mantém os painéis sem sombra também nos temas com cartões elevados. */
+#app .ov-content .nexo-agenda-page :is(.ag-date-panel,.ag-new-form,.ag-rental-panel,.ov-agenda-chairs>.card){
+  box-shadow:none!important;
+}
