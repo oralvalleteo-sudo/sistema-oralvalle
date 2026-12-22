@@ -36,12 +36,26 @@
       await load();
     }catch(err){alert('Não foi possível alterar a assinatura: '+err.message);}
   }
+  // Filtros informativos. O servidor continua decidindo acesso e tolerância.
+  function deadline(c,now){
+    const status=c.status_assinatura;
+    if(status==='canceled'||status==='exempt')return '';
+    if(status==='past_due'||status==='expired')return 'due';
+    const end=Date.parse(c.vencimento);
+    if(!['active','trial'].includes(status)||!Number.isFinite(end))return 'review';
+    if(end<=now)return 'due';
+    if(end-now>7*86400000)return '';
+    return status==='trial'?'trial':'renew';
+  }
   function renderClinics(){
+    const selected=$('clinic-deadline').value;
+    const now=Date.now();
     const term=($('clinic-search')?.value||'').toLocaleLowerCase('pt-BR');
     const filter=$('clinic-filter')?.value||'';
     $('clinics').replaceChildren();
     for(const c of window.nexoClinics||[]){
       if(!String(c.nome||'').toLocaleLowerCase('pt-BR').includes(term))continue;
+      if(selected && deadline(c,now)!==selected)continue;
       if(filter && c.status_assinatura!==filter)continue;
       const tr=document.createElement('tr');
       const status=c.status_assinatura || 'Não configurada';
@@ -56,7 +70,9 @@
       }
       tr.appendChild(td);$('clinics').appendChild(tr);
     }
+    $('clinic-summary').textContent='Exibindo '+$('clinics').childElementCount+' de '+(window.nexoClinics||[]).length+' clínicas';
   }
+  $('clinic-deadline').addEventListener('change',renderClinics);
   $('clinic-search').addEventListener('input',renderClinics);
   $('clinic-filter').addEventListener('change',renderClinics);
 
@@ -111,7 +127,18 @@
   $('create-payment').addEventListener('click',async()=>{
     const amount=Number($('payment-amount').value),due=$('payment-due').value,clinic=$('payment-clinic').value;
     if(!clinic||!Number.isFinite(amount)||amount<=0||!due){alert('Preencha clínica, valor e vencimento.');return;}
-    try{await rpc('nexodent_admin_create_payment',{p_clinic:clinic,p_amount_cents:Math.round(amount*100),p_due_date:due});await loadCommercial()}catch(e){alert(e.message)}
+    const cents=Math.round(amount*100);
+    if(!Number.isSafeInteger(cents)||cents<1||Math.abs(amount*100-cents)>1e-6){alert('Informe um valor em reais com até duas casas decimais.');return;}
+    const button=$('create-payment');
+    if(button.disabled)return;
+    button.disabled=true;
+    const current=epoch;
+    try{await rpc('nexodent_admin_create_payment',{p_clinic:clinic,p_amount_cents:cents,p_due_date:due});
+      if(current!==epoch)return;
+      $('payment-amount').value='';$('payment-due').value='';
+      await loadCommercial();
+    }catch(e){if(current===epoch)alert(e.message)}
+    finally{if(current===epoch)button.disabled=false}
   });
 
 
@@ -172,6 +199,7 @@
 
   async function load() {
     const current=++epoch;
+    $('create-payment').disabled=false;
     const result = await OralCloud.request('/rest/v1/rpc/nexodent_admin_overview', {method:'POST',body:{}});
     if(current!==epoch)return;
     $('login').style.display='none';$('app').style.display='block';$('logout').hidden=false;
@@ -223,12 +251,15 @@
     const btn = e.currentTarget.querySelector('button'); btn.disabled = true;
     try { await OralCloud.login($('email').value.trim(), $('password').value, false); await load(); }
     catch (err) { clearPanel();showError(err); await OralCloud.logout().catch(() => {}); }
-    finally { btn.disabled = false; }
+    finally { $('password').value=''; btn.disabled = false; }
   });
   function clearPanel(){
     epoch++;window.nexoClinics=[];window.dispatchEvent(new Event('nexo-admin:signed-out'));
     for(const id of ['clinics','plans','payments','audit','requests','module-overrides','module-audit','admin-alerts','payment-clinic','module-clinic'])$(id).replaceChildren();
     for(const id of ['total','members','trials','active','received-total','open-total','overdue-total'])$(id).textContent='—';
+    for(const id of ['clinic-search','clinic-filter','clinic-deadline','payment-amount','payment-due','module-reason','plan-name','plan-price','plan-modules'])$(id).value='';
+    $('clinic-summary').textContent='';
+    $('module-message').textContent='';
     $('password').value='';$('app').style.display = 'none'; $('login').style.display = 'block'; $('logout').hidden = true;
   }
   $('logout').addEventListener('click',async()=>{clearPanel();await OralCloud.logout().catch(()=>{});});

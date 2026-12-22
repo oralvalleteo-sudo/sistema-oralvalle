@@ -1,4 +1,6 @@
-# Nexodent Admin — etapa 1 (somente leitura)
+# Nexodent Admin — painel de operação
+
+A sequência abaixo registra a fundação inicial. Para uma instalação completa, valide as migrações posteriores e suas dependências em homologação.
 
 1. Faça backup do banco antes de aplicar migrações.
 2. Execute `supabase/migrations/202610290001_nexodent_admin_foundation.sql` no SQL Editor do projeto Supabase.
@@ -8,7 +10,13 @@
 
 **Segurança:** Não adicione chave service_role no navegador. O servidor valida o administrador em toda chamada RPC. Nenhum dado clínico é exposto pela RPC.
 
-**Ainda NÃO implementado:** cadastro automático, período de teste, planos, assinaturas, cobranças, bloqueio por vencimento e domínio/subdomínio. O dashboard exibe apenas clínicas e vínculos existentes. A migração não altera registros da OralValle.
+## Operação comercial
+
+O painel inclui solicitações de teste, planos, lançamentos de mensalidades, histórico e permissões por módulo. Requer as funções correspondentes no servidor. A aprovação não cria uma sessão nem inicia o prazo. A ativação exige conta confirmada e solicitação aprovada. O período previsto na migração de ativação é de 15 dias.
+
+Em Clínicas, combine a busca, o status e o prazo para identificar testes e renovações nos próximos sete dias. A lista considera o vencimento, sem descontar a tolerância. O filtro é informativo e não suspende contas. O registro manual de pagamento não emite nota ou efetua cobrança bancária. Confira o recebimento antes de marcar como pago.
+
+Consulte o [roteiro comercial](../docs/comercializacao/PILOTO.md) antes de receber clientes.
 
 ## Endereço atual
 
