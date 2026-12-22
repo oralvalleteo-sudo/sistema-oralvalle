@@ -11,11 +11,14 @@ const previewPending=new Set();
 let previewActive=0;
 const observedPreviews=new WeakSet(),previewObservers=new Set();
 const sharedPreviews=new Map(),photoReads=new Map();
+// Leituras em curso não ocupam as três vagas de fotos já carregadas.
+const pendingPhotos=new Map();
+let priorityPhoto=null;
 let photoContext='', lastViewed=null;
 function ensurePhotoContext(){
  const current=String(window.OralCloud?.clinicId||'local')+':'+String(window.OralCloud?.session?.user?.id||'local');
  if(current===photoContext)return;
- photoContext=current;cache.clear();previews.clear();uploadedThumbs.clear();sharedPreviews.clear();photoReads.clear();lastViewed=null;previewQueue.length=0;previewPending.clear();
+ photoContext=current;cache.clear();previews.clear();uploadedThumbs.clear();sharedPreviews.clear();photoReads.clear();pendingPhotos.clear();priorityPhoto=null;lastViewed=null;previewQueue.length=0;previewPending.clear();
  for(const observer of previewObservers)observer.disconnect();
  previewObservers.clear();
 }
@@ -23,26 +26,35 @@ function readPhoto(patientId,rowId,viewing=false){
  ensurePhotoContext();
  const token=JSON.stringify([patientId,rowId]);
  if(lastViewed?.token===token)return lastViewed.task;
- const promise=photoReads.get(token)||fetchPhoto(patientId,rowId,token);
+ const promise=photoReads.get(token)||pendingPhotos.get(token)||fetchPhoto(patientId,rowId,token);
  if(!viewing)return promise;
  const viewed={token,task:promise};
  lastViewed=viewed;
- promise.catch(()=>{if(lastViewed===viewed)lastViewed=null});
+ priorityPhoto=viewed;
+ const resume=()=>{
+  if(priorityPhoto!==viewed)return;
+  priorityPhoto=null;
+  pumpPreviews();
+ };
+ promise.then(resume,()=>{
+  if(lastViewed===viewed)lastViewed=null;
+  resume();
+ });
  return promise;
 }
 function fetchPhoto(patientId,rowId,token){
  const task=OralCloudData.file(patientId,rowId).then(row=>{
-  if(photoReads.get(token)===task){
-   photoReads.delete(token);
+  if(pendingPhotos.get(token)===task){
+   pendingPhotos.delete(token);
    photoReads.set(token,task);
    while(photoReads.size>3)photoReads.delete(photoReads.keys().next().value);
   }
   return row;
  }).catch(error=>{
-  if(photoReads.get(token)===task)photoReads.delete(token);
+  if(pendingPhotos.get(token)===task)pendingPhotos.delete(token);
   throw error;
  });
- photoReads.set(token,task);
+ pendingPhotos.set(token,task);
  return task;
 }
 async function sharedPreview(job){
@@ -149,7 +161,7 @@ function scheduleLegacyPreviews(id,scope){
 }
 
 function pumpPreviews(){
- while(previewActive<3&&previewQueue.length){
+ while(!priorityPhoto&&previewActive<3&&previewQueue.length){
   const job=previewQueue.shift();
   previewActive++;
   (async()=>{
@@ -494,6 +506,7 @@ function managePhotos(id,scope='ortho'){
       });
       const token=JSON.stringify([p.id,f._rowId]);
       photoReads.delete(token);
+      pendingPhotos.delete(token);
       if(lastViewed?.token===token)lastViewed=null;
 
       previews.delete(k+':'+f._rowId);
