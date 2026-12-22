@@ -119,6 +119,25 @@ function ovBirthdayHtml(){
   return `<section class="card ov-reminder-birthdays"><h2>Aniversariantes de hoje (${hoje.length})</h2>
   ${hoje.length?hoje.map(p=>`<div class="ret-it"><div class="ret-i"><strong>🎉 ${esc(p.nome||'Paciente')}</strong><small>Aniversário hoje · ${esc(fd(p.nasc))}${p.tel?' · '+esc(p.tel):''}</small></div><div class="ret-act"><button class="ghost sm" data-act="open" data-id="${esc(p.id)}">Ver ficha</button></div></div>`).join(''):'<p class="note">Nenhum paciente faz aniversário hoje.</p>'}</section>`;
 }
+function reminderSearchText(value){
+  return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+}
+function filterReminderRows(event){
+  const tools=event.target.closest?.('.nr-tools');
+  if(!tools)return;
+  const query=reminderSearchText(tools.querySelector('input').value);
+  const period=tools.querySelector('select').value;
+  const panel=tools.parentElement;
+  let count=0;
+  for(const row of panel.querySelectorAll('[data-due]')){
+    row.hidden=!!((period&&period!==row.dataset.due)||!reminderSearchText(row.querySelector('.ov-reminder-top').textContent).includes(query));
+    if(!row.hidden)count++;
+  }
+  panel.querySelector('.nr-empty').hidden=count>0;
+}
+document.addEventListener('input',filterReminderRows);
+document.addEventListener('change',filterReminderRows);
+
 function lembretesHtml(){
   const list=(db.lem||[]).slice().sort((a,b)=>{
     const da=(a.data||'9999-12-31')+' '+(a.hora||'23:59');
@@ -135,19 +154,20 @@ function lembretesHtml(){
     ['ret','Pacientes sem retorno',rp],['ortho','Ortodontia',op]].concat(TIPOS.map(t=>[t,t,list.filter(x=>!x.feito&&(x.tipo||'Geral')===t).length]));
   const T=tabs.some(x=>x[0]===view.lemTab)?view.lemTab:'todos';
   const shown=T==='todos'?list:list.filter(x=>(x.tipo||'Geral')===T),tipoSel=TIPOS.includes(T)?T:'Geral';
-  const tabsHtml=`<nav class="lem-tabs" aria-label="Assuntos dos lembretes">${tabs.map(([key,label,count])=>`<button type="button"${T===key?' aria-current="page"':''} data-act="lemtab" data-t="${key}"><strong>${label}</strong>${count?`<span class="lem-n">${count}</span>`:''}</button>`).join('')}</nav>`;
+  const icon=name=>typeof ovIcon==='function'?ovIcon(name):'';
+  const path=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const icons={todos:path('M4 5h1m4 0h12M4 12h1m4 0h12M4 19h1m4 0h12'),aniversarios:path('M3 8h18v4H3zM5 12v9h14v-9M12 21V8C0 8 7-4 12 8c5-12 12 0 0 0'),reag:icon('hc'),ret:icon('ag'),ortho:icon('dt'),Geral:icon('mt'),Paciente:icon('pac'),Financeiro:icon('pf'),Agenda:icon('ag'),Administrativo:icon('pr'),Retorno:path('M8 4L3 9l5 5M3 9h12a5 5 0 0 1 0 10h-4')};
+  const due=x=>x.feito?'done':!x.data?'none':x.data<hoje?'late':x.data===hoje?'today':'next';
+  const metrics=[['Pendentes',pend,icon('lem')],['Em atraso',list.filter(x=>due(x)==='late').length,icon('hc')],['Para hoje',list.filter(x=>due(x)==='today').length,icon('ag')],['Concluídos',list.length-pend,path('M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9M8 12l3 3 5-6')]];
+  const tabsHtml=`<nav class="lem-tabs" aria-label="Assuntos dos lembretes">${tabs.map(([key,label,count])=>`<button type="button"${T===key?' aria-current="page"':''} data-act="lemtab" data-t="${key}">${icons[key]}<strong>${label}</strong>${count?`<span class="lem-n">${count}</span>`:''}</button>`).join('')}</nav>`;
   const alerts=T==='todos'&&(rp||birthdays)?`<div class="ov-reminder-alerts">
     ${rp?`<button type="button" class="ghost" data-act="lemtab" data-t="ret"><span>Sem retorno há mais de ${retMeses()} meses</span><strong>${rp}</strong></button>`:''}
     ${birthdays?`<button type="button" class="ghost" data-act="lemtab" data-t="aniversarios"><span>Aniversariantes hoje</span><strong>${birthdays}</strong></button>`:''}
   </div>`:'';
-  const heading=`<div class="ov-reminder-heading"><h1>Lembretes</h1><span class="ov-reminder-count">${pend} pendente${pend===1?'':'s'}</span></div>`;
   const section=T==='aniversarios'?ovBirthdayHtml():T==='ret'?retHtml():T==='reag'?pendingRescheduleHtml(reschedule,agendaAccess>=2):T==='ortho'?orthoHtml(false):null;
-  return `<div class="ov-reminders-page">
-    <aside class="ov-reminder-filters"><h2>Filtros</h2>${tabsHtml}</aside>
-    <div class="ov-reminders-content">${section!==null?`${heading}${section}`:`
-  <div class="ov-reminder-grid">
-    <section class="ov-reminder-form ov-reminder-toolbar">
-      ${heading}
+  return `<div class="nr-page">
+    <div class="nr-head"><div><h1>Lembretes</h1><p>Organize as tarefas e os retornos da clínica.</p></div>
+    ${section!==null?'':`
       <details class="nd-lem-create">
         <summary><span aria-hidden="true">+</span> Adicionar lembrete</summary>
         <div>
@@ -166,16 +186,26 @@ function lembretesHtml(){
         <button type="button" class="ghost" style="flex:1" onclick="this.closest('details').open=false">Cancelar</button>
       </div>
         </div>
-      </details>
-    </section>
-    ${alerts}
-    <section aria-label="Lista de lembretes">
+      </details>`}
+    </div>
+    <div class="nr-stats">${metrics.map(([label,n,svg])=>`<div><i>${svg}</i><div><b>${n}</b>${label}</div></div>`).join('')}</div>
+    <div class="ov-reminders-page">
+      <aside class="ov-reminder-filters"><h2>Filtros</h2>${tabsHtml}</aside>
+      <div class="ov-reminders-content">${section!==null?section:`
+      <div class="ov-reminder-grid">
+      ${alerts}
+      <section aria-label="Lista de lembretes">
+      <div class="nr-tools">
+        <label>${path('M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6')}<input type="search" placeholder="Buscar lembrete..." aria-label="Buscar lembrete"></label>
+        <label>${icon('ag')}<select aria-label="Filtrar por prazo"><option value="">Todos os períodos</option><option value="late">Em atraso</option><option value="today">Para hoje</option><option value="next">Próximos</option><option value="none">Sem data</option><option value="done">Concluídos</option></select></label>
+      </div>
+      <div class="nr-empty" role="status" hidden>Nenhum lembrete encontrado.</div>
       ${shown.length?`<div class="ov-reminder-list">
-        <div class="ov-reminder-list-head" aria-hidden="true"><span>Lembrete</span><span>Data</span><span>Ações</span></div>
+        <div class="ov-reminder-list-head" aria-hidden="true"><span>Lembrete</span><span>Prazo</span><span>Ações</span></div>
         ${shown.map(x=>{
-        const when=x.data?(fd(x.data)+(x.hora?' · '+x.hora:'')): 'Sem data';
+        const when=x.data?((x.data===hoje?'Hoje':fd(x.data))+(x.hora?' · '+x.hora:'')): 'Sem data';
         const cls=x.feito?' done':'';
-        return `<article class="ov-reminder-item${cls}">
+        return `<article class="ov-reminder-item${cls}" data-due="${due(x)}">
           <div class="ov-reminder-top">
             <input class="ov-reminder-check" type="checkbox" data-lem-check="${esc(x.id)}" ${x.feito?'checked':''} aria-label="Concluir lembrete">
             <div>
@@ -184,12 +214,12 @@ function lembretesHtml(){
           ${x.obs?`<div class="ov-reminder-note">${esc(x.obs)}</div>`:''}
             </div>
           </div>
-          <div class="ov-reminder-date">${esc(when)}</div>
-          <div class="ov-reminder-actions"><button class="ghost sm" data-act="togglelem" data-id="${esc(x.id)}">${x.feito?'Reabrir':'Concluir'}</button><button class="danger sm" data-act="rmlem" data-id="${esc(x.id)}">${delArm===x.id?'Confirmar exclusão':'Excluir'}</button></div>
+          <div class="ov-reminder-date"><span>${esc(when)}</span></div>
+          <div class="ov-reminder-actions"><button class="ghost sm" data-act="togglelem" data-id="${esc(x.id)}">${x.feito?'Reabrir':'✓ Concluir'}</button><button class="ghost sm" aria-label="${delArm===x.id?'Confirmar exclusão':'Excluir lembrete'}" title="Excluir lembrete" data-act="rmlem" data-id="${esc(x.id)}">${delArm===x.id?'Confirmar exclusão':path('M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7')}</button></div>
         </article>`;}).join('')}</div>`:
       `<div class="ov-reminder-empty"><strong>${T==='todos'?'Nenhum lembrete cadastrado':'Nenhum lembrete em '+T}</strong></div>`}
     </section>
-  </div>`}</div></div>`;
+  </div>`}</div></div></div>`;
 }
 function home(){
   const n=view.h||'ag',fn={ortho:orthoHtml,impl:implHtml,prot:protHtml,inicio:agHtml,pac:homePac,pf:pfListHtml,ag:agHtml,lab:()=>typeof window.nexoLabHtml==='function'?window.nexoLabHtml():'<div class="card">Módulo Laboratório indisponível. Atualize a página.</div>',lem:lembretesHtml,vd:vdHtml,dt:dtHtml,cm:comHtml,pr:prHtml,mt:mtHtml,hc:hcHtml,bk:bkHtml,cfg:cfgHtml,cash:()=>window.NexoCash?.html()||'<section class="card">Atualize para carregar a aba Controle.</section>',wa:nexoWaSettingsHtml,sigdoc:nexoSignHtml,conta:pmContaHtml,reports:nexoReportsHtml,privacy:()=>`<div class="nexo-crm-embed"><iframe title="Privacidade e dados" src="./legal/direitos.html?embedded=1" loading="eager"></iframe></div>`,chat:()=>`<div class="nexo-crm-embed nexo-chat-page"><iframe title="Comunicação da equipe" src="./comunicacao/index.html?embedded=1&build=433&clinic_id=${encodeURIComponent(window.OralCloud?.clinicId||'')}" loading="eager"></iframe></div>`,crm:()=>`<div class="nexo-crm-embed nexo-crm-page"><iframe title="CRM" src="./crm/index.html?embedded=1&amp;build=433&amp;clinic_id=${encodeURIComponent(window.OralCloud?.clinicId||'')}" loading="eager"></iframe></div>`}[n]||homePac;

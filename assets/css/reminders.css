@@ -1,0 +1,70 @@
+html:not([data-ov-mode="dark"]) #app .ov-shell:has(.nr-page) :is(.ov-main,.ov-content,.ov-content-inner,.nr-page,.ov-reminders-page,.ov-reminders-content,.ov-reminder-filters,.ov-reminder-list-head,.ov-reminder-item,.nr-stats>div){
+ background:#fff!important;box-shadow:none!important
+}
+.ov-content-inner:has(>.nr-page){max-width:none!important}
+.nr-page{color:#10213b;font-size:16px}
+.nr-head,.nr-tools,.nr-stats>div,.nr-stats i{display:flex;align-items:center;gap:16px}
+.nr-head,.nr-tools{justify-content:space-between;flex-wrap:wrap}
+.nr-page .nr-head h1{margin:0;font-size:36px;letter-spacing:-1px}
+.nr-head p{margin:3px 0 0;font-size:16px}
+#app .nr-head summary{background:#c84900!important;color:white!important;cursor:pointer;list-style:none;padding:12px 20px;border:0;border-radius:9px;width:fit-content;margin-left:auto;font-size:16px;font-weight:650}
+.nr-head details[open]{width:100%}
+.nr-head details>div{padding:16px;border:1px solid #d5e0eb;border-radius:12px;margin-top:12px}
+.nr-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:22px 0}
+.nr-stats>div{padding:20px;border:1px solid #d5e0eb;border-radius:14px}
+.nr-stats b{display:block;font-size:28px;line-height:1.2;margin-bottom:3px}
+.nr-page :is(.nr-stats,.lem-tabs,.nr-tools,.ov-reminder-actions) svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.nr-stats i{border-radius:50%;background:#e1f2ff;color:#0767bb;width:54px;height:54px;justify-content:center;flex:none}
+.nr-page .nr-stats i svg{width:28px;height:28px}
+.nr-stats>div:nth-child(2) i{background:#ffe7e6;color:#c82326}
+.nr-stats>div:nth-child(3) i{background:#ffefd9;color:#aa5600}
+.nr-stats>div:nth-child(4) i{background:#d9f7f1;color:#008061}
+.nr-page .ov-reminder-filters h2{font-size:22px}
+#app .nr-page .lem-tabs button{display:flex;gap:10px;align-items:center;justify-content:start;font-size:15px;padding:9px 11px;box-shadow:none!important}
+#app .nr-page .lem-tabs button[aria-current]{background:#ffe6d2!important;color:#813200!important;border-color:transparent!important}
+.nr-page .lem-n{margin-left:auto}
+.nr-tools{margin-bottom:16px}
+.nr-tools label{position:relative;margin:0;flex:1 1 210px;min-width:0}
+.nr-tools label:first-child{flex:3 1 270px;max-width:650px}
+.nr-tools svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);pointer-events:none}
+#app .nr-tools :is(input,select){width:100%;height:44px;padding-left:42px!important;font-size:15px;margin:0}
+.nr-page .ov-reminder-grid [hidden]{display:none!important}
+.nr-page .ov-reminder-grid .ov-reminder-item{padding:14px 16px!important;align-items:center}
+.nr-page .ov-reminder-grid .ov-reminder-title{font-size:17px}
+.nr-page .ov-reminder-grid .ov-reminder-note{font-size:15px;margin:0}
+.nr-page .ov-reminder-grid .ov-reminder-meta{display:inline-flex;margin:3px 8px 0 0;float:left}
+.nr-page .ov-reminder-grid .ov-reminder-pill{padding:1px 6px;font-size:11px}
+.nr-page .ov-reminder-date{font-size:15px}
+.nr-page .ov-reminder-date span{display:inline-block;border-radius:18px;padding:4px 9px;font-weight:600}
+.nr-page [data-due=late] .ov-reminder-date span{background:#ffe3e1;color:#a01918}
+.nr-page [data-due=today] .ov-reminder-date span{background:#ffedcb;color:#874100}
+#app .nr-page [data-act=togglelem]{color:#087341!important;border:1px solid #4ca676!important;background:#fff!important;font-size:14px}
+#app .nr-page [data-act=rmlem]{border:0!important;background:transparent!important;display:flex;align-items:center}
+#app .nr-page [data-act=rmlem]:hover{color:#c22!important}
+.nr-empty{padding:16px}
+@media(min-width:1000px){
+ .nr-page .ov-reminders-page{grid-template-columns:260px minmax(0,1fr)}
+ .nr-page .ov-reminder-filters .lem-tabs{flex-direction:column}
+}
+@media(max-width:999px){
+ .nr-page .ov-reminders-page{grid-template-columns:minmax(0,1fr)}
+ .nr-page .ov-reminder-filters .lem-tabs{flex-flow:row nowrap;overflow-x:auto;padding-bottom:5px}
+ #app .nr-page .lem-tabs button{width:auto;flex:none;white-space:nowrap}
+ .nr-stats{grid-template-columns:repeat(2,1fr);gap:8px}
+ .nr-stats>div{padding:10px;gap:8px;font-size:13px}
+ .nr-stats b{font-size:22px}
+ .nr-stats i{width:34px;height:34px}
+ .nr-page .nr-stats i svg{width:20px;height:20px}
+}
+@media(max-width:650px){
+ .nr-page .ov-reminders-page>:is(.ov-reminders-content,.ov-reminder-filters){padding:10px}
+ .nr-head details,#app .nr-head summary{width:100%;text-align:center}
+ .nr-page .ov-reminder-grid .ov-reminder-item{grid-template-columns:minmax(0,1fr)}
+ .nr-page .ov-reminder-list-head{display:none}
+ .nr-tools{gap:8px}
+}
+html[data-ov-mode=dark] .nr-page{color:#eff6ff}
+.nr-page .ov-reminder-top>div{flex:1;min-width:0}
+.nr-page .ov-reminder-grid .ov-reminder-meta{float:none;vertical-align:middle}
+.nr-page .ov-reminder-grid .ov-reminder-note{display:inline;vertical-align:middle}
+.nr-head summary span{margin-right:5px}
