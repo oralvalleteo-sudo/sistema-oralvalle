@@ -306,14 +306,44 @@ document.addEventListener('click',async e=>{
 },true);
 box.addEventListener('change',async e=>{const select=e.target.closest('#base-action-status,#base-action-more-status');if(!select||select.id==='base-action-status')return;try{await setTriage(selectedLeadId,select.value)}catch(err){$('base-feedback').textContent='Não foi possível atualizar a triagem: '+err.message;renderActionPanel()}});
 $('base-search').addEventListener('input',render);['base-filter-response','base-filter-interest','base-filter-year'].forEach(id=>$(id).addEventListener('change',render));
+window.addEventListener('nexocrm:phones-updated',({detail})=>{
+ if(detail.clinicId!==clinicId)return;
+ const phones=new Map(detail.leads.map(x=>[x.id,x.phone]));
+ for(const row of rows)if(!row.phone&&phones.get(row.id))row.phone=phones.get(row.id);
+ render();
+});
 window.addEventListener('nexocrm:leads-loaded',e=>{const nextClinic=e.detail.clinicId;if(clinicId&&clinicId!==nextClinic){activeStatus='todos';selectedLeadId=null;rowsLoadedAt=0;$('base-search').value='';$('base-filter-response').value='';$('base-filter-interest').value='';$('base-filter-year').value='todos'}clinicId=nextClinic;rows=(e.detail.leads||[]).map(x=>({...x,phone:phoneOf(x)}));rowsLoadedAt=Date.now();renderYears();render()});
 window.addEventListener('nexocrm:view-changed',v=>{if(v.detail==='base-leads')load()});
-$('base-export').onclick=()=>{const data=rows.map(x=>{const m=meta(x);return {Nome:x.name,Telefone:phoneOf(x),Origem:x.source,Etapa:x.stage,Triagem:model.statusLabels[model.statusOf(x)],DataCadastro:x.created_at||'',ProximoContato:x.next_contact_at||meta(x).nextContactAt||'',Valor:x.estimated_value,Atendimento:m.response||'',Interesse:m.interest||'',Observacao:m.observation||'',Historico:(m.history||[]).map(h=>new Date(h.at).toLocaleString('pt-BR')+' - '+h.event).join(' | '),ObservacoesCRM:strip(x.notes)}});const ws=XLSX.utils.json_to_sheet(data),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Base de Leads');XLSX.writeFile(wb,'nexodent-base-de-leads.xlsx')};
+let spreadsheetLoad;
+function loadSpreadsheet(){
+ if(window.XLSX)return Promise.resolve(window.XLSX);
+ if(!spreadsheetLoad)spreadsheetLoad=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+  script.onerror=()=>{script.remove();reject(new Error('Falha ao carregar planilhas. Verifique a conexão e tente novamente.'))};
+  script.onload=()=>window.XLSX?resolve(window.XLSX):script.onerror();
+  document.head.append(script);
+ }).catch(error=>{spreadsheetLoad=null;throw error});
+ return spreadsheetLoad;
+}
+$('base-export').onclick=async function(){
+ const clinic=clinicId;
+ this.disabled=true;
+ try{
+ const XLSX=await loadSpreadsheet();
+ if(clinic!==clinicId)return;
+ const data=rows.map(x=>{const m=meta(x);return {Nome:x.name,Telefone:phoneOf(x),Origem:x.source,Etapa:x.stage,Triagem:model.statusLabels[model.statusOf(x)],DataCadastro:x.created_at||'',ProximoContato:x.next_contact_at||meta(x).nextContactAt||'',Valor:x.estimated_value,Atendimento:m.response||'',Interesse:m.interest||'',Observacao:m.observation||'',Historico:(m.history||[]).map(h=>new Date(h.at).toLocaleString('pt-BR')+' - '+h.event).join(' | '),ObservacoesCRM:strip(x.notes)}});const ws=XLSX.utils.json_to_sheet(data),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Base de Leads');XLSX.writeFile(wb,'nexodent-base-de-leads.xlsx')
+ }catch(error){$('base-feedback').textContent=error.message}
+ finally{this.disabled=false}
+};
 $('base-import-file').addEventListener('change',async e=>{
  const file=e.target.files[0];if(!file)return;
  if(!clinicId){$('base-feedback').textContent='Selecione uma clínica primeiro.';return}
  if(busy)return;busy=true;
  try{
+  const clinic=clinicId;
+  const XLSX=await loadSpreadsheet();
+  if(clinic!==clinicId)return;
   const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
   rows=await fetchAllLeads();renderYears();render();
   let imported=0,updated=0,recovered=0,ambiguous=0,skipped=0;
