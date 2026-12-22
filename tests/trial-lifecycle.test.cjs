@@ -30,6 +30,15 @@ test('Solicitação, aprovação, confirmação e isolamento da assinatura por c
   for(const filename of ['202610290002_subscription_foundation','202610290003_trial_requests','202610290004_trial_activation']){
    await db.exec(fs.readFileSync('supabase/migrations/'+filename+'.sql','utf8'));
   }
+  const migration=fs.readFileSync('supabase/migrations/202612220001_trial_seven_days.sql','utf8');
+  await db.exec(`INSERT INTO public.clinics(id,nome) VALUES ('${owner}','Anterior');
+    INSERT INTO public.nexodent_clinic_subscriptions(clinic_id,status,trial_started_at,trial_ends_at)
+    VALUES ('${owner}','trial',now(),now()+interval '15 days')`);
+  const previous=()=>db.query('SELECT * FROM public.nexodent_clinic_subscriptions WHERE clinic_id=$1',[owner]);
+  const before=await previous();
+  await db.exec(migration);
+  await db.exec(migration);
+  assert.deepEqual((await previous()).rows,before.rows);
   const request="SELECT public.nexodent_request_trial('Teste','Consultório','teste@example.invalid','0000000000')";
   await db.exec('SET ROLE anon');
   await db.query(request);await db.query(request);
@@ -50,7 +59,7 @@ test('Solicitação, aprovação, confirmação e isolamento da assinatura por c
   const repeat=(await db.query(activate)).rows[0].result;
   assert.equal(repeat.already_activated,true);
   assert.equal(repeat.clinic_id,first.clinic_id);
-  const visible="SELECT clinic_id,trial_ends_at=trial_started_at+interval '15 days' AS valid FROM public.nexodent_clinic_subscriptions";
+  const visible="SELECT clinic_id,trial_ends_at=trial_started_at+interval '7 days' AS valid FROM public.nexodent_clinic_subscriptions";
   assert.deepEqual((await db.query(visible)).rows,[{clinic_id:first.clinic_id,valid:true}]);
   await user(owner);
   assert.deepEqual((await db.query(visible)).rows,[]);

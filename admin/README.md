@@ -12,7 +12,7 @@ A sequência abaixo registra a fundação inicial. Para uma instalação complet
 
 ## Operação comercial
 
-O painel inclui solicitações de teste, planos, lançamentos de mensalidades, histórico e permissões por módulo. Requer as funções correspondentes no servidor. A aprovação não cria uma sessão nem inicia o prazo. A ativação exige conta confirmada e solicitação aprovada. O período previsto na migração de ativação é de 15 dias.
+O painel inclui solicitações de teste, planos, lançamentos de mensalidades, histórico e permissões por módulo. Requer as funções correspondentes no servidor. A aprovação não cria uma sessão nem inicia o prazo. A ativação exige conta confirmada e solicitação aprovada. O período previsto na migração 202612220001 é de 7 dias.
 
 Em Clínicas, combine a busca, o status e o prazo para identificar testes e renovações nos próximos sete dias. A lista considera o vencimento, sem descontar a tolerância. O filtro é informativo e não suspende contas. O registro manual de pagamento não emite nota ou efetua cobrança bancária. Confira o recebimento antes de marcar como pago.
 
