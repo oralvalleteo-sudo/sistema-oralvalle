@@ -3,13 +3,15 @@ name: Publicar página estática
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -55,7 +57,9 @@ jobs:
         env:
           PGLITE_MODULE: '@electric-sql/pglite'
   publish:
-    # Publicação direta: não aguarda a instalação demorada dos navegadores/testes E2E.
+    # Fora da main, apenas a validação roda; na main, a publicação exige todos os testes.
+    needs: validate
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       actions: read

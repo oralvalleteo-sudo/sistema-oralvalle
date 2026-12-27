@@ -54,12 +54,34 @@ def failure_message(stderr):
     return 'A exportação falhou. Nenhum backup foi publicado. O diagnóstico bruto foi omitido para proteger credenciais.'
 
 
+def check_authentication(env):
+    """Open and close a connection without reading or changing database rows."""
+    try:
+        import psycopg
+        with psycopg.connect(host=env['PGHOST'], port=int(env['PGPORT']),
+                             user=env['PGUSER'], password=env['PGPASSWORD'],
+                             dbname=env['PGDATABASE'], sslmode=env['PGSSLMODE'],
+                             connect_timeout=int(env['PGCONNECT_TIMEOUT']), autocommit=True):
+            pass
+    except Exception as error:
+        # Driver diagnostics can include connection details; emit only recognized safe messages.
+        message = failure_message(str(error))
+        if message.startswith('A exportação falhou.'):
+            message = 'Não foi possível autenticar a conexão. Confira a configuração e o estado do banco.'
+        print(message, file=sys.stderr)
+        return 1
+    print('Autenticação do banco confirmada; nenhuma informação clínica foi consultada.')
+    return 0
+
+
 def main():
     try:
         env = connection_env(os.environ.get('DATABASE_URL', ''), os.environ.get('DATABASE_PASSWORD', ''))
     except ConnectionError as error:
         print(str(error), file=sys.stderr)
         return 1
+    if '--check-auth' in sys.argv:
+        return check_authentication(env)
     if '--check' in sys.argv:
         print('Formato e destino confirmados. A senha ainda será validada pelo servidor.')
         return 0
