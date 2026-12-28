@@ -2,6 +2,35 @@
 const panel=document.getElementById('crm-view-panel');
 const tabs=[...document.querySelectorAll('.crm-view-tabs [data-crm-view]')];
 if(!panel||!tabs.length)return;
+const strip=tabs[0].closest('.crm-view-tabs');
+const tabbar=strip.closest('.crm-view-tabbar');
+const arrows=tabbar?[...tabbar.querySelectorAll('[data-crm-tabs-scroll]')]:[];
+function updateArrows(){
+ const max=Math.max(0,strip.scrollWidth-strip.clientWidth);
+ for(const button of arrows)button.disabled=Number(button.dataset.crmTabsScroll)<0?strip.scrollLeft<=1:strip.scrollLeft>=max-1;
+}
+function revealActive(){
+ const active=tabs.find(tab=>tab.getAttribute('aria-selected')==='true');
+ if(active&&strip.clientWidth){
+  const a=active.getBoundingClientRect(),b=strip.getBoundingClientRect();
+  if(a.left<b.left)strip.scrollLeft+=a.left-b.left;
+  else if(a.right>b.right)strip.scrollLeft+=a.right-b.right;
+ }
+ updateArrows();
+}
+function fitTabbar(){
+ if(!tabbar||!tabbar.clientWidth)return;
+ const previous=strip.scrollLeft;
+ for(const button of arrows)button.hidden=true;
+ const overflow=strip.scrollWidth>strip.clientWidth+1;
+ for(const button of arrows)button.hidden=!overflow;
+ strip.scrollLeft=previous;
+ revealActive();
+}
+for(const button of arrows)button.addEventListener('click',()=>strip.scrollBy({left:Number(button.dataset.crmTabsScroll)*Math.max(120,strip.clientWidth*.72),behavior:'smooth'}));
+strip.addEventListener('scroll',updateArrows,{passive:true});
+if(tabbar&&typeof ResizeObserver==='function')new ResizeObserver(fitTabbar).observe(tabbar);
+else window.addEventListener('resize',fitTabbar,{passive:true});
 const groups=new Set(['overview','opportunities','followup','reports','marketing','base-leads']);
 // Classify by stable section identity rather than fragile child indexes.
 const sectionGroups=[
@@ -40,7 +69,8 @@ function sync(){
 function activate(name,focus=false){
  current=groups.has(name)?name:'overview';sync();
  window.dispatchEvent(new CustomEvent('nexocrm:view-changed',{detail:current}));
- if(focus)tabs.find(tab=>tab.dataset.crmView===current)?.focus();
+ if(focus)tabs.find(tab=>tab.dataset.crmView===current)?.focus({preventScroll:true});
+ revealActive();
  try{sessionStorage.setItem('nexodent-crm-view',current);}catch(e){}
 }
 tabs.forEach((tab,i)=>{
@@ -59,4 +89,5 @@ const observer=new MutationObserver(records=>{
 });
 observer.observe(panel,{childList:true});
 sync();
+fitTabbar();
 })();

@@ -1,0 +1,25 @@
+/* NexoDent 498 — mesma navegação cinza neutra da ficha do paciente, sem alterar o restante do CRM. */
+html body main.crm-main #app .crm-view-tabbar{
+ --pt-ink:#253142;--pt-muted:#566273;--pt-line:#dfe3e8;--pt-surface:#f5f6f8;--pt-active:#e5e8ed;--pt-indicator:#64748b;
+ display:flex!important;align-items:stretch;min-width:0;width:100%;max-width:100%;box-sizing:border-box;border:1px solid var(--pt-line);border-radius:11px;background:var(--pt-surface)!important;padding:4px;gap:3px;margin:12px 0 18px;box-shadow:none!important;
+}
+html body main.crm-main #app .crm-view-tabbar .crm-view-tabs{
+ display:flex!important;flex:1 1 0!important;flex-wrap:nowrap!important;justify-content:flex-start!important;width:0!important;min-width:0!important;max-width:100%!important;overflow-x:auto!important;overflow-y:hidden!important;overscroll-behavior-x:contain;scrollbar-width:none!important;scroll-snap-type:none!important;gap:3px!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;border-radius:0!important;touch-action:pan-x pan-y;background:transparent!important;-webkit-overflow-scrolling:touch;
+}
+html body main.crm-main #app .crm-view-tabbar .crm-view-tabs::-webkit-scrollbar{display:none}
+html body main.crm-main #app .crm-view-tabbar .crm-view-tabs>button[role=tab]{
+ display:flex!important;position:relative;align-items:center;justify-content:center;flex:0 0 auto!important;min-width:max-content!important;width:auto!important;min-height:44px!important;margin:0!important;padding:4px 2px 6px!important;background:transparent!important;color:var(--pt-muted)!important;border:0!important;box-shadow:none!important;border-radius:7px!important;font-size:14px!important;font-weight:550!important;white-space:nowrap!important;scroll-snap-align:none!important;line-height:1.25;text-shadow:none!important;
+}
+html body main.crm-main #app .crm-view-tabbar .crm-view-tabs>button[role=tab]>span{display:block;padding:8px 10px;border-radius:7px;line-height:1.25}
+html body main.crm-main #app .crm-view-tabbar .crm-view-tabs>button[role=tab][aria-selected=true]{color:var(--pt-ink)!important;font-weight:700!important}
+html body main.crm-main #app .crm-view-tabbar .crm-view-tabs>button[role=tab][aria-selected=true]>span{background:var(--pt-active)}
+html body main.crm-main #app .crm-view-tabbar .crm-view-tabs>button[role=tab][aria-selected=true]:after{content:"";position:absolute;bottom:1px;left:14%;right:14%;height:2px;border-radius:2px;background:var(--pt-indicator)}
+html body main.crm-main #app .crm-view-tabbar>.crm-view-tab-arrow{display:grid!important;place-items:center;flex:0 0 28px!important;width:28px!important;min-width:28px!important;min-height:44px!important;padding:0!important;margin:0!important;border:0!important;border-radius:7px!important;background:transparent!important;color:var(--pt-muted)!important;box-shadow:none!important;font-size:25px!important;font-weight:500!important;line-height:1;text-shadow:none!important}
+html body main.crm-main #app .crm-view-tabbar>.crm-view-tab-arrow[hidden]{display:none!important}
+html body main.crm-main #app .crm-view-tabbar>.crm-view-tab-arrow:disabled{opacity:.25!important;cursor:default}
+html body main.crm-main #app .crm-view-tabbar button:focus-visible{outline:2px solid var(--pt-indicator)!important;outline-offset:-2px}
+@media(max-width:640px){
+ html body main.crm-main #app .crm-view-tabbar{margin-bottom:14px}
+ html body main.crm-main #app .crm-view-tabbar .crm-view-tabs>button[role=tab]>span{padding:8px}
+}
+html[data-ov-mode="dark"] body main.crm-main #app .crm-view-tabbar{--pt-ink:#e5ebf3;--pt-muted:#bec9d9;--pt-line:#43516a;--pt-surface:#202d40;--pt-active:#38465b;--pt-indicator:#a5b5ca}
