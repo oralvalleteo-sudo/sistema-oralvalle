@@ -1,0 +1,77 @@
+/* NexoDent 499 — alinhamento mobile nos módulos Laboratório, WhatsApp e Relatórios.
+   As regras são locais; não modificam o desktop nem as operações clínicas. */
+@media(max-width:760px){
+ #app .ov-content :is(.nxlab-navigation,.nxlab-payable-actions,.wa-center-tabs,.nx-report-actions){
+  box-sizing:border-box;display:grid!important;align-items:stretch!important;width:100%!important;max-width:100%!important;min-width:0!important;gap:9px!important;grid-auto-rows:1fr;
+ }
+ #app .ov-content .nxlab-navigation{
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;margin:0 0 14px!important;
+ }
+ #app .ov-content :is(.nxlab-payable-actions,.wa-center-tabs,.nx-report-actions){
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+ #app .ov-content :is(.nxlab-payable-actions,.wa-center-tabs,.nx-report-actions)>button:last-child:nth-child(odd){grid-column:1/-1}
+ #app .ov-content :is(.nxlab-navigation,.nxlab-payable-actions,.wa-center-tabs,.nx-report-actions)>button{
+  box-sizing:border-box;display:flex!important;align-items:center!important;justify-content:center!important;width:100%!important;max-width:100%!important;min-width:0!important;height:100%!important;min-height:46px!important;margin:0!important;padding:9px 8px!important;border-radius:10px!important;font-size:13px!important;font-weight:600!important;line-height:1.3!important;text-align:center;white-space:normal!important;overflow-wrap:anywhere;box-shadow:none!important;
+ }
+ #app .ov-content .nxlab-navigation>button{min-height:60px!important;font-size:12px!important;padding:8px 5px!important}
+ #app .ov-content .nxlab-payable-actions>button{min-height:56px!important}
+ #app .ov-content :is(.nxlab-navigation,.wa-center-tabs)>button[aria-pressed=true]:not(:disabled){background:#e5e8ed!important;border-color:#b5bdc9!important;color:#253142!important;box-shadow:inset 0 -2px #64748b!important}
+ #app .ov-content .nxlab-payable-actions{margin:12px 0!important}
+ #app .ov-content .nxlab-accounts{padding:14px!important;min-width:0;max-width:100%;box-sizing:border-box}
+ #app .ov-content .nxlab-accounts>h3{font-size:18px!important;line-height:1.3;margin:0 0 8px}
+ #app .ov-content .nxlab-accounts>p{font-size:13px!important;line-height:1.5;margin:8px 0}
+ #app .ov-content .nxlab-accounts>p[role=status]:empty{display:none}
+ #app .ov-content .nxlab-accounts .nxlab-money-metrics,
+ #app .ov-content .nxlab-workspace .nxlab-metrics,
+ #app .ov-content .wa-center :is(.wa-center-metrics,.wa-center-queues){
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-rows:1fr;align-items:stretch!important;gap:9px!important;min-width:0;width:100%;box-sizing:border-box;margin:12px 0 16px!important;
+ }
+ #app .ov-content .nxlab-accounts .nxlab-money-metrics>div:last-child:nth-child(odd),
+ #app .ov-content .wa-center :is(.wa-center-metrics,.wa-center-queues)>:last-child:nth-child(odd){grid-column:1/-1}
+ #app .ov-content :is(.nxlab-accounts .nxlab-money-metrics,.nxlab-workspace .nxlab-metrics,.wa-center .wa-center-metrics)>div{
+  min-width:0;min-height:84px!important;box-sizing:border-box;padding:12px!important;border-radius:11px!important;display:flex!important;flex-direction:column;justify-content:center!important;gap:5px!important;box-shadow:none!important;
+ }
+ #app .ov-content :is(.nxlab-accounts .nxlab-money-metrics,.nxlab-workspace .nxlab-metrics,.wa-center .wa-center-metrics)>div>span{
+  font-size:12px!important;line-height:1.35!important;overflow-wrap:anywhere;
+ }
+ #app .ov-content :is(.nxlab-accounts .nxlab-money-metrics,.nxlab-workspace .nxlab-metrics,.wa-center .wa-center-metrics)>div>strong{font-size:24px!important;line-height:1.15!important;font-variant-numeric:tabular-nums}
+ #app .ov-content .nxlab-accounts .nxlab-money-metrics strong.nxlab-money-total{
+  font-size:14px!important;font-size:min(20px,calc(145cqi / var(--nxlab-amount-length)))!important;white-space:nowrap!important;
+ }
+ #app .ov-content .nxlab-accounts .nxlab-money-metrics>div:last-child:nth-child(odd){background:#f5f6f8!important;border-color:#cbd5e1!important}
+ #app .ov-content .nxlab-workspace .nxlab-top>.nxlab-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch!important;grid-auto-rows:1fr;gap:9px!important}
+ #app .ov-content .nxlab-workspace .nxlab-top>.nxlab-actions>button{width:100%!important;min-width:0!important;min-height:46px!important;white-space:normal!important;line-height:1.3!important;font-size:13px!important;padding:8px!important;margin:0!important}
+ #app .ov-content .nxlab-workspace .nxlab-top>.nxlab-actions>button:last-child:nth-child(odd){grid-column:1/-1}
+ #app .ov-content .nxlab-accounts .nxlab-filters{display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px!important}
+ #app .ov-content .nxlab-accounts .nxlab-filters :is(input,select){width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box;margin:0!important}
+ #app .ov-content .wa-center-tabs{margin:12px 0!important}
+ #app .ov-content .wa-center .wa-center-queue{
+  box-sizing:border-box;width:100%!important;max-width:100%!important;min-width:0!important;min-height:86px!important;margin:0!important;padding:12px!important;border-radius:11px!important;gap:8px!important;white-space:normal!important;overflow-wrap:anywhere;line-height:1.35!important;box-shadow:none!important;
+ }
+ #app .ov-content .wa-center .wa-center-queue.is-active{box-shadow:inset 0 0 0 1px #64748b!important}
+ #app .ov-content .wa-center .wa-center-queue>span{font-size:12px!important;line-height:1.35!important}
+ #app .ov-content .wa-center .wa-center-queue>strong{font-size:24px!important;line-height:1.15!important}
+ #app .ov-content .wa-center .wa-center-filters{
+  display:grid!important;grid-template-columns:minmax(0,1fr);gap:10px!important;align-items:end!important;padding:12px!important;min-width:0;
+ }
+ #app .ov-content .wa-center .wa-center-filters>label{width:100%;min-width:0!important;margin:0!important}
+ #app .ov-content .wa-center .wa-center-filters :is(input,select){box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%!important;height:46px!important;min-height:46px!important}
+ #app .ov-content .wa-center .wa-center-filters>button{width:100%!important;min-height:46px!important;margin:0!important}
+ #app .ov-content .nx-report-filters{box-sizing:border-box;min-width:0;width:100%;padding:14px!important;gap:12px!important}
+ #app .ov-content .nx-report-filters .nx-report-period{display:grid!important;grid-template-columns:minmax(0,1fr);gap:10px!important;align-items:end!important;min-width:0;width:100%}
+ #app .ov-content .nx-report-filters>label,#app .ov-content .nx-report-filters .nx-report-period>label{margin:0!important;min-width:0!important;width:100%;display:flex!important;flex-direction:column;gap:5px!important;font-size:13px!important}
+ #app .ov-content .nx-report-filters :is(select,input[type=date]){
+  box-sizing:border-box;display:block;width:100%!important;min-width:0!important;max-width:100%!important;height:46px!important;min-height:46px!important;padding:9px 12px!important;margin:0!important;border-radius:10px!important;font-size:16px!important;line-height:1.25;
+ }
+ #app .ov-content .nx-report-filters input[type=date]{-webkit-min-logical-width:0;text-align:left}
+ #app .ov-content .nx-report-filters input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
+ #app .ov-content .nx-report-period>button{box-sizing:border-box;width:100%!important;min-width:0!important;min-height:46px!important;margin:0!important;padding:10px 12px!important;border-radius:10px!important;font-size:14px!important;line-height:1.3}
+ #app .ov-content .nx-report-actions{margin:0!important}
+ #app .ov-content .nx-report-actions>button{min-height:46px!important}
+}
+@media(min-width:520px) and (max-width:760px){
+ #app .ov-content .nx-report-filters .nx-report-period,#app .ov-content .wa-center .wa-center-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app .ov-content .nx-report-period>button,#app .ov-content .wa-center .wa-center-filters>button{grid-column:1/-1}
+ #app .ov-content .wa-center .wa-center-filters>label:has(#wa-center-search){grid-column:1/-1}
+}

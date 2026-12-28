@@ -865,7 +865,7 @@
   const yearOptions=[...yearSet].filter(y=>Number.isInteger(y)&&y>=1900&&y<=2099).sort((x,y)=>y-x);
   const report=type==='generalexpenses'?{heads:[],items:[],summary:''}:rows(type,a,b);
   return `<div class="ov-page-head"><div><h1>${type==='balanceannual'?'Balanço Geral':'Relatórios'}</h1>${type==='balanceannual'?'':'<p class="sub">Dados carregados da clínica · somente leitura. Totais podem estar incompletos se o carregamento for parcial.</p>'}</div></div>
-  <div class="card ${type==='balanceannual'?'nx-balance-toolbar':''}" style="display:flex;flex-direction:column;gap:16px;padding:20px">
+  <div class="card nx-report-filters ${type==='balanceannual'?'nx-balance-toolbar':''}" style="display:flex;flex-direction:column;gap:16px;padding:20px">
    <label style="display:flex;flex-direction:column;gap:7px;font-weight:650">Tipo de relatório<select id="nx-r-type" style="width:100%;max-width:100%;min-height:46px;border-radius:12px">${Object.entries(kinds).filter(([k])=>allowed(k)).map(([k,v])=>`<option value="${k}" ${k===type?'selected':''}>${safe(v)}</option>`).join('')}</select></label>
    ${type==='balanceannual'?`
     <div class="nx-balance-year">
@@ -880,12 +880,12 @@
      </label>
      <button type="button" id="nx-r-apply" style="min-height:48px;width:100%;border-radius:12px;background:#db762a;color:#fff;font-weight:750">${type==='balanceannual'?'Ver resumo anual':'Ver meses do ano'}</button>
     </div>`:`
-    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">
+    <div class="nx-report-period" style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">
      <label>De<input id="nx-r-from" type="date" value="${safe(a)}"></label>
      <label>Até<input id="nx-r-to" type="date" value="${safe(b)}"></label>
      <button type="button" id="nx-r-apply">Consultar</button>
     </div>`}
-   <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+   <div class="nx-report-actions" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
     ${(isBalance(type)||type==='laboratory'||type==='labledger'||type==='labpayments'||type==='labcash'||type==='labhistory'||type==='labreconcile'||type==='labexpenses'||type==='cashflow'||type==='labmatching'||type==='labposting'||type==='cashverified'||type==='cashcomplete')?'<button type="button" class="ghost" id="nx-r-load-lab" style="flex:1 1 180px;min-height:44px;border-radius:10px">Atualizar dados financeiros</button>':''}
     <button type="button" class="ghost" id="nx-r-pdf" style="flex:1 1 180px;min-height:44px;border-radius:10px">Imprimir / salvar PDF</button>
    </div>
