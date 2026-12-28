@@ -259,7 +259,7 @@ body>*:not(#hof-preview-v4):not(script){display:none!important}
 (function(){
 const root=document.getElementById('hof-preview-v4'); if(!root)return;
 const q=s=>root.querySelector(s),qa=s=>Array.from(root.querySelectorAll(s));
-let ctx=null,patient=null,sessionId=null,revision=0,busy=false,sessionList=[],baseline='',requestSeq=0;
+let ctx=null,patient=null,sessionId=null,revision=0,busy=false,listReady=false,sessionList=[],baseline='',requestSeq=0;
 let view='front',point=null,records=[],next=1,locked=false,editing=null,moving=false,undo=[],redo=[],history=[];
 let colors=['#c96418','#2563a2','#73863c','#9756a5','#ba4261','#008675'];
 const face=q('[data-face]'),form=q('[data-point-form]');const value=id=>q('[data-'+id+']').value;
@@ -380,8 +380,8 @@ function applyLocks(){
  qa('[data-workspace] input,[data-workspace] textarea,[data-workspace] select').forEach(e=>{if(!e.matches('[data-photo-region],[data-photo-view],[data-compare-range],[readonly]'))e.disabled=disabled;});
  qa('[data-point-form] button,[data-manual],[data-demo-save],[data-save],[data-finalize],[data-clear-sign],[data-save-doc]').forEach(e=>e.disabled=disabled);
  q('[data-face]').setAttribute('aria-disabled',String(disabled));
- q('[data-new]').disabled=busy||!patient||ctx?.level<2;
- picker.disabled=busy;q('[data-search-pat]').disabled=busy;qa('[data-patient-results] button').forEach(b=>b.disabled=busy);sessionPicker.disabled=busy||!patient;q('[data-reload]').disabled=busy||!patient;
+ q('[data-new]').disabled=busy||!patient||!listReady||ctx?.level<2;
+ picker.disabled=busy;q('[data-search-pat]').disabled=busy;qa('[data-patient-results] button').forEach(b=>b.disabled=busy);sessionPicker.disabled=busy||!patient||!listReady;q('[data-reload]').disabled=busy||!patient;
  updateTools();
 }
 function setStatus(status){q('.case .status').textContent=status;}
@@ -412,7 +412,7 @@ function fillPatients(){
  const matches=matchingPatients(ctx.patients,q('[data-search-pat]').value);
  if(!matches.length){results.append(make('p',ctx.patients.length?'Nenhum nome encontrado.':'Nenhum paciente sinalizado. Marque Harmonização Facial nos agendamentos da ficha do paciente.','small'));return;}
  for(const p of matches){
-  const b=make('button',p.name);b.type='button';b.disabled=busy;b.setAttribute('aria-pressed',String(p.id===current));b.onclick=()=>{if(p.id!==patient?.id){picker.value=p.id;choosePatient(p.id);}};results.append(b);
+  const b=make('button',p.name);b.type='button';b.disabled=busy;b.setAttribute('aria-pressed',String(p.id===current));b.onclick=()=>{if(p.id!==patient?.id||!listReady){picker.value=p.id;choosePatient(p.id);}};results.append(b);
  }
 }
 function renderSessions(selected=''){
@@ -436,17 +436,17 @@ async function fetchList(selected=''){
 async function choosePatient(id){
  if(busy)return;
  if(!allowLeave()){fillPatients();return;}
- sessionId=null;revision=0;baseline='';locked=true;q('[data-workspace]').hidden=true;
+ sessionId=null;revision=0;baseline='';listReady=false;locked=true;q('[data-workspace]').hidden=true;
  patient=ctx.patients.find(p=>p.id===id)||null;sessionList=[];renderSessions();fillPatients();
  q('[data-new]').disabled=true;
  if(!patient){msg.textContent='Selecione um paciente.';return;}
  busy=true;applyLocks();msg.textContent='Buscando sessões…';
- try{await fetchList();msg.textContent=sessionList.length?'Selecione uma sessão ou inicie uma nova.':'Nenhuma sessão cadastrada.';}
- catch(e){patient=null;picker.value='';msg.textContent='Não foi possível abrir Harmonização. '+e.message;}
+ try{await fetchList();listReady=true;if(!sessionList.length&&ctx.level>=2){applySnapshot(null,false);sessionPicker.value='';msg.textContent='Nova sessão. Preencha a ficha e salve o rascunho.';q('[data-workspace]').scrollIntoView({block:'start',behavior:'smooth'});}else{msg.textContent=sessionList.length?'Selecione uma sessão ou inicie uma nova.':'Nenhuma sessão cadastrada.';}}
+ catch(e){listReady=false;const reason=String(e?.message||e);msg.textContent=/schema cache|PGRST202|Could not find the function/i.test(reason)?'Harmonização ainda não ativada no banco da clínica. Após a ativação, toque em Atualizar sessões.':'Não foi possível carregar as sessões. Toque em Atualizar sessões para tentar novamente.';}
  finally{busy=false;fillPatients();applyLocks();}
 }
 async function loadSession(id){
- if(busy||!patient)return;if(!allowLeave()){sessionPicker.value=sessionId||'';return;}
+ if(busy||!patient||!listReady)return;if(!allowLeave()){sessionPicker.value=sessionId||'';return;}
  busy=true;applyLocks();msg.textContent='Carregando sessão…';
  try{const row=await bridge().call(ctx,'get',{p_patient:patient.id,p_session:id});if(!row||row.id!==id)throw new Error('Sessão não encontrada');applySnapshot(row,ctx.level<2);sessionPicker.value=id;msg.textContent='Sessão carregada.';}
  catch(e){msg.textContent=e.message;sessionPicker.value=sessionId||'';}
@@ -468,7 +468,7 @@ async function saveSession(finalize=false,target=q('[data-save-message]')){
 }
 q('[data-save]').onclick=()=>saveSession();
 q('[data-finalize]').onclick=()=>saveSession(true);
-q('[data-new]').onclick=()=>{if(busy||!patient||ctx.level<2||!allowLeave())return;applySnapshot(null,false);sessionPicker.value='';msg.textContent='Nova sessão. Grave o rascunho para incluí-la no histórico.';};
+q('[data-new]').onclick=()=>{if(busy||!patient||!listReady||ctx.level<2||!allowLeave())return;applySnapshot(null,false);sessionPicker.value='';msg.textContent='Nova sessão. Grave o rascunho para incluí-la no histórico.';};
 q('[data-reload]').onclick=()=>patient&&choosePatient(patient.id);
 q('[data-chart]').onclick=()=>{if(patient&&!busy&&allowLeave())bridge().openPatient(ctx,patient.id);};
 q('[data-search-pat]').oninput=fillPatients;

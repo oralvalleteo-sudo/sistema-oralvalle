@@ -25,7 +25,7 @@ test('interface real não contém paciente fictício e publicação inclui o mó
  const html=read('harmonizacao/index.html');new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
  assert.doesNotMatch(html,/Mariana Silva|2026-12-27|dados fictícios/);
  assert.match(html,/data-pick-patient/);assert.match(html,/data-pick-session/);assert.match(html,/max-width: 560px/);
- assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=491/);
+ assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=492/);
 });
 test('RPC mantém isolamento, revisão otimista e bloqueia sessão finalizada',{skip:process.env.HOF_SKIP_DB==='1'},async()=>{
  const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite();
@@ -63,4 +63,22 @@ test('marcação na ficha e pesquisa incremental por nome sem acentos',()=>{
  assert.match(html,/data-patient-results/);
  assert.match(read('assets/js/features/patients.js'),/data-hof="1"/);
  assert.match(read('assets/js/features/events.js'),/p\.hofAtivo=t\.checked/);
+});
+
+test('falha de RPC mantém paciente para nova tentativa; lista vazia abre ficha completa após autorização',async()=>{
+ const html=read('harmonizacao/index.html'),code=html.slice(html.indexOf('async function choosePatient'),html.indexOf('async function loadSession'));
+ const scenario=new Function(code+`
+ let busy=false,patient=null,listReady=false,sessionId=null,revision=0,baseline='',locked=true,sessionList=[],opened=0,attempt=0;
+ const ctx={level:2,patients:[{id:'p1',name:'Paciente'}]},picker={value:''},sessionPicker={value:''},msg={textContent:''};
+ const workspace={hidden:true,scrollIntoView(){}},newButton={disabled:true};
+ const q=s=>s==='[data-workspace]'?workspace:newButton;
+ const allowLeave=()=>true,renderSessions=()=>{},fillPatients=()=>{},applyLocks=()=>{};
+ const applySnapshot=()=>{opened++;workspace.hidden=false;};
+ const fetchList=async()=>{if(++attempt===1)throw Error('Could not find the function in the schema cache');};
+ return {choosePatient,state:()=>({patient:patient?.id,listReady,opened,hidden:workspace.hidden,message:msg.textContent})};
+ `)();
+ await scenario.choosePatient('p1');
+ assert.deepEqual(scenario.state(),{patient:'p1',listReady:false,opened:0,hidden:true,message:'Harmonização ainda não ativada no banco da clínica. Após a ativação, toque em Atualizar sessões.'});
+ await scenario.choosePatient('p1');
+ assert.equal(scenario.state().listReady,true);assert.equal(scenario.state().opened,1);assert.equal(scenario.state().hidden,false);
 });
