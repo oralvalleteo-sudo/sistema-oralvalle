@@ -89,6 +89,13 @@
 #hof-preview-v4 .quick-select button[aria-pressed=true]{background:#e2e8f0;border-color:#94a3b8}
 #hof-preview-v4 .doc-list .doc-row{flex-wrap:wrap}
 #hof-preview-v4 .doc-list .doc-row>div:first-child{flex:1;min-width:180px}
+#hof-preview-v4 .sign-collapse{border:1px solid #d8e2ee;border-radius:12px;margin-top:12px;overflow:hidden;background:#fff}
+#hof-preview-v4 .sign-collapse>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;min-height:44px;font-weight:600;color:#334155;cursor:pointer;list-style:none}
+#hof-preview-v4 .sign-collapse>summary::-webkit-details-marker{display:none}
+#hof-preview-v4 .sign-collapse>summary::after{content:'';width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-right:5px;flex:none}
+#hof-preview-v4 .sign-collapse[open]>summary{border-bottom:1px solid #d8e2ee;background:#f8fafc}
+#hof-preview-v4 .sign-collapse[open]>summary::after{transform:rotate(225deg)}
+#hof-preview-v4 .sign-collapse-body{padding:12px}
 #hof-preview-v4 .sign-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #hof-preview-v4 .sign-box{border:1px solid #d8e2ee;border-radius:10px;padding:12px;min-width:0}
 #hof-preview-v4 .sign-box label{margin-top:8px}
@@ -243,10 +250,10 @@ body>*:not(#hof-preview-v4):not(script){display:none!important}
 <div class="surface section-gap" data-sign-editor hidden>
 <div class="surface-head"><h2 data-doc-title>Documento</h2><button class="button" data-close-doc>Fechar</button></div>
 <div class="form-grid"><label>Paciente<input data-doc-patient readonly ></label><label>Data do procedimento<input data-doc-date readonly></label><label class="full">Texto do documento (modelo a revisar pelo profissional)<textarea data-doc-text rows="5"></textarea></label></div>
-<div class="sign-grid section-gap">
+<details class="sign-collapse" data-sign-collapse><summary>Assinaturas do paciente e profissional</summary><div class="sign-collapse-body"><div class="sign-grid">
 <div class="sign-box"><h3>Assinatura do paciente ou responsável</h3><label>Nome de quem assina<input data-sign-name placeholder="Nome completo"></label><canvas data-sign-pad="patient" width="640" height="180" aria-label="Desenhe a assinatura do paciente"></canvas><button class="button" data-clear-sign="patient">Limpar assinatura</button></div>
 <div class="sign-box"><h3>Assinatura do profissional</h3><label>Nome e CRO<input data-sign-prof placeholder="Nome e CRO"></label><canvas data-sign-pad="professional" width="640" height="180" aria-label="Desenhe a assinatura do profissional"></canvas><button class="button" data-clear-sign="professional">Limpar assinatura</button></div></div>
-<label class="checkbox-row"><input type="checkbox" data-sign-confirm> Confirmo que revisei este documento e as assinaturas registradas.</label>
+<label class="checkbox-row"><input type="checkbox" data-sign-confirm> Confirmo que revisei este documento e as assinaturas registradas.</label></div></details>
 <div class="footer"><button class="button" data-save-doc>Salvar documento assinado</button><button class="button primary" data-print-doc>Visualizar documento</button></div><p class="small" data-doc-msg aria-live="polite"></p>
 <div class="notice">Assinatura manuscrita capturada na tela, não certificada ICP-Brasil. Confirme a identidade e revise o documento antes de salvar. A autorização de divulgação de fotos é opcional e independente.</div>
 </div>
@@ -328,7 +335,7 @@ function refreshDocs(){
 }
 function openDoc(i){
  activeDoc=i;const d=docDefs[i],saved=signedDocs.get(i);
- q('[data-sign-editor]').hidden=false;q('[data-doc-title]').textContent=d.title;field('doc-date',saved?.sessionDate||value('date'));field('doc-text',saved?.text||d.text.replace('{proc}',value('procedure')));field('sign-name',saved?.patient||patient?.name||'');field('sign-prof',saved?.professional||q('[data-professional]').value);pads.patient.clear();pads.professional.clear();
+ q('[data-sign-editor]').hidden=false;q('[data-sign-collapse]').open=false;q('[data-doc-title]').textContent=d.title;field('doc-date',saved?.sessionDate||value('date'));field('doc-text',saved?.text||d.text.replace('{proc}',value('procedure')));field('sign-name',saved?.patient||patient?.name||'');field('sign-prof',saved?.professional||q('[data-professional]').value);pads.patient.clear();pads.professional.clear();
  // Signatures are restored only for consultation; any revision requires drawing both again.
  q('[data-sign-confirm]').checked=false;q('[data-doc-msg]').textContent=saved?'Documento assinado preservado. Para substituir, revise e desenhe novas assinaturas.':'';
  q('[data-print-doc]').disabled=!saved;applyLocks();
@@ -338,7 +345,7 @@ q('[data-close-doc]').onclick=()=>q('[data-sign-editor]').hidden=true;
 q('[data-save-doc]').onclick=()=>{
  const m=q('[data-doc-msg]'),patient= value('sign-name').trim(),professional=value('sign-prof').trim(),text=value('doc-text').trim(),p=pads.patient.get(),r=pads.professional.get();
  if(locked){m.textContent='Documento somente para consulta.';return;}
- if(activeDoc===null||!text||!patient||!professional||!p||!r||!q('[data-sign-confirm]').checked){m.textContent='Preencha o documento, desenhe as duas assinaturas e confirme a revisão.';return;}
+ if(activeDoc===null||!text||!patient||!professional||!p||!r||!q('[data-sign-confirm]').checked){q('[data-sign-collapse]').open=true;m.textContent='Preencha o documento, desenhe as duas assinaturas e confirme a revisão.';return;}
  if(/\[preencher/i.test(text)){m.textContent='Complete os campos indicados no texto antes de assinar.';return;}
  signedDocs.set(activeDoc,{title:docDefs[activeDoc].title,text,patient,professional,p,r,sessionDate:value('doc-date'),date:new Date().toLocaleString('pt-BR')});refreshDocs();q('[data-print-doc]').disabled=false;m.textContent='Documento preparado. Salve o rascunho ou finalize para confirmar a gravação na clínica.';
 };
@@ -393,7 +400,7 @@ function applySnapshot(row,readOnly){
  editableFields().forEach((e,i)=>{if(e.type==='checkbox')e.checked=p.fields?.[i]===true;else if(e.tagName==='SELECT')e.value=p.fields?.[i]??e.options[0].value;else e.value=p.fields?.[i]??'';});
  photos=new Map(Array.isArray(p.photos)?p.photos:[]);signedDocs=new Map(Array.isArray(p.documents)?p.documents:[]);
  field('doc-patient',patient.name);q('[data-patient-name]').textContent=patient.name;q('[data-avatar]').textContent=patient.name.split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();
- q('[data-workspace]').hidden=false;activeDoc=null;q('[data-sign-editor]').hidden=true;q('[data-report-panel]').hidden=true;
+ q('[data-workspace]').hidden=false;activeDoc=null;q('[data-sign-collapse]').open=false;q('[data-sign-editor]').hidden=true;q('[data-report-panel]').hidden=true;
  pads.patient.clear();pads.professional.clear();clear(false);pickView('front');rows();refreshDocs();updatePhotos();setTab('session');setStatus(row?.status==='final'?'Finalizada':'Rascunho');
  q('[data-save-message]').textContent='';applyLocks();baseline=JSON.stringify(snapshot());renderTimeline();
 }

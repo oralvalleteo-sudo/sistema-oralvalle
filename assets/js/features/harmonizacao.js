@@ -43,5 +43,5 @@
     if(!b||b.dataset.t==='hof')return;
     try{if(document.querySelector("iframe[data-hof-frame]")?.contentWindow?.NexoHofCanLeave?.()===false){e.preventDefault();e.stopImmediatePropagation();}}catch(_){}
   },true);
-  window.nexoHofHtml=()=>'<div class="ov-page-head"><div><h1>Harmonização Facial</h1><p class="sub">Sessões, aplicações e documentação clínica</p></div></div><iframe data-hof-frame data-hof-context="'+esc((()=>{try{return JSON.stringify(current())}catch(_){return ''}})())+'" title="Harmonização Facial" src="./harmonizacao/index.html?build=492" style="display:block;width:100%;height:680px;border:0;background:white" loading="eager"></iframe>';
+  window.nexoHofHtml=()=>'<div class="ov-page-head"><div><h1>Harmonização Facial</h1><p class="sub">Sessões, aplicações e documentação clínica</p></div></div><iframe data-hof-frame data-hof-context="'+esc((()=>{try{return JSON.stringify(current())}catch(_){return ''}})())+'" title="Harmonização Facial" src="./harmonizacao/index.html?build=493" style="display:block;width:100%;height:680px;border:0;background:white" loading="eager"></iframe>';
 })();

@@ -25,7 +25,7 @@ test('interface real não contém paciente fictício e publicação inclui o mó
  const html=read('harmonizacao/index.html');new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
  assert.doesNotMatch(html,/Mariana Silva|2026-12-27|dados fictícios/);
  assert.match(html,/data-pick-patient/);assert.match(html,/data-pick-session/);assert.match(html,/max-width: 560px/);
- assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=492/);
+ assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=493/);
 });
 test('RPC mantém isolamento, revisão otimista e bloqueia sessão finalizada',{skip:process.env.HOF_SKIP_DB==='1'},async()=>{
  const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite();
@@ -81,4 +81,13 @@ test('falha de RPC mantém paciente para nova tentativa; lista vazia abre ficha 
  assert.deepEqual(scenario.state(),{patient:'p1',listReady:false,opened:0,hidden:true,message:'Harmonização ainda não ativada no banco da clínica. Após a ativação, toque em Atualizar sessões.'});
  await scenario.choosePatient('p1');
  assert.equal(scenario.state().listReady,true);assert.equal(scenario.state().opened,1);assert.equal(scenario.state().hidden,false);
+});
+
+test('assinaturas recolhidas por padrão e expandidas quando faltam campos',()=>{
+ const html=read('harmonizacao/index.html');
+ assert.match(html,/<details class="sign-collapse" data-sign-collapse><summary>Assinaturas/);
+ assert.match(html,/data-sign-confirm[^>]*>[^<]*<\/label><\/div><\/details>/);
+ const open=html.slice(html.indexOf('function openDoc'),html.indexOf("qa('[data-clear-sign]')"));
+ assert.match(open,/\[data-sign-collapse\]'\)\.open=false/);
+ assert.match(html,/\[data-sign-collapse\]'\)\.open=true;m\.textContent=/);
 });
