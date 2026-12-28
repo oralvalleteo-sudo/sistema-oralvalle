@@ -25,7 +25,7 @@ test('interface real não contém paciente fictício e publicação inclui o mó
  const html=read('harmonizacao/index.html');new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
  assert.doesNotMatch(html,/Mariana Silva|2026-12-27|dados fictícios/);
  assert.match(html,/data-pick-patient/);assert.match(html,/data-pick-session/);assert.match(html,/max-width: 560px/);
- assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=494/);
+ assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=496/);
 });
 test('RPC mantém isolamento, revisão otimista e bloqueia sessão finalizada',{skip:process.env.HOF_SKIP_DB==='1'},async()=>{
  const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite();
@@ -109,4 +109,30 @@ test('profissionais da harmonização vêm dos dentistas ativos da clínica',()=
  helper.fillProfessionals({professional:'Nome antigo',professionalId:'d3'});assert.deepEqual(helper.selectedProfessional(),{name:'Nome antigo',id:'d3'});
  assert.match(html,/<select data-professional>/);
  assert.match(html,/professionalId:professional\.id/);
+});
+
+test('busca de pacientes começa recolhida, só mostra correspondências ao digitar e recolhe ao limpar',()=>{
+ const html=read('harmonizacao/index.html');
+ const code=html.slice(html.indexOf('function normalizePatientName'),html.indexOf('function renderSessions'));
+ const scenario=new Function(code+`
+ const ctx={patients:[{id:'1',name:'Ana Silva'},{id:'2',name:'Maria Lopes'}]};
+ let patient=null,busy=false,listReady=false;
+ function Option(text,value){this.text=text;this.value=value;}
+ const picker={replaceChildren(){},add(){},value:''};
+ const element=()=>({hidden:false,children:[],value:'',textContent:'',replaceChildren(){this.children=[]},append(child){this.children.push(child)}});
+ const elements={'[data-patient-results]':element(),'[data-search-pat]':element(),'[data-patient-selected]':element(),'[data-session-controls]':element()};
+ const q=s=>elements[s];const make=(tag,text)=>({text,setAttribute(){}});
+ const choosePatient=id=>{patient=ctx.patients.find(p=>p.id===id);q('[data-search-pat]').value='';fillPatients();};
+ return {fillPatients,elements,matchingPatients};
+ `)();
+ const e=scenario.elements,r=e['[data-patient-results]'],input=e['[data-search-pat]'];
+ scenario.fillPatients();assert.equal(r.hidden,true);assert.equal(r.children.length,0);
+ assert.equal(e['[data-session-controls]'].hidden,true);
+ input.value='sil';scenario.fillPatients();assert.equal(r.hidden,false);assert.deepEqual(r.children.map(x=>x.text),['Ana Silva']);
+ r.children[0].onclick();assert.equal(r.hidden,true);assert.equal(input.value,'');assert.equal(e['[data-session-controls]'].hidden,false);
+ assert.equal(e['[data-patient-selected]'].textContent,'Paciente selecionado: Ana Silva');
+ input.value=' ';scenario.fillPatients();assert.equal(r.hidden,true);
+ input.value='maria';scenario.fillPatients();assert.deepEqual(r.children.map(x=>x.text),['Maria Lopes']);
+ assert.match(html,/data-patient-results[^>]*hidden/);
+ assert.match(html,/data-session-controls hidden/);
 });

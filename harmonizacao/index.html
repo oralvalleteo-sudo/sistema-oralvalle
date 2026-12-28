@@ -205,6 +205,40 @@ body>*:not(#hof-preview-v4):not(script){display:none!important}
 @media screen and (max-width:560px){#hof-preview-v4 main{padding:2px}
  #hof-preview-v4 .hof-picker .footer{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Acabamento visual do sistema NexoDent: manter o módulo integrado ao shell. */
+@font-face{font-family:Figtree;src:url('../assets/fonts/figtree-latin-variable.woff2') format('woff2');font-style:normal;font-weight:300 900;font-display:swap}
+@media screen{
+ #hof-preview-v4{font-family:Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;--ink:#172238;--muted:#526174;--line:#d7e0e9;--orange:#e66b18;line-height:1.4}
+ #hof-preview-v4 main{padding:0}
+ #hof-preview-v4 .surface,#hof-preview-v4 .case{border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 12px rgba(24,37,57,.045);padding:16px;background:#fff}
+ #hof-preview-v4 .surface h2{font-size:18px;font-weight:750;letter-spacing:-.025em}
+ #hof-preview-v4 .surface-head{margin-bottom:12px}
+ #hof-preview-v4 .button{border-radius:10px;font-weight:600;color:#334155;border-color:#d3dce6}
+ #hof-preview-v4 .button.primary:not(:disabled),#hof-preview-v4 .button[type="submit"]:not(:disabled){background:#c8540c;border-color:#c8540c;color:#fff;font-weight:650}
+ #hof-preview-v4 .button.primary:not(:disabled):hover,#hof-preview-v4 .button[type="submit"]:not(:disabled):hover{background:#a94308;color:#fff}
+ #hof-preview-v4 .button:disabled{background:#f3f5f7;border-color:#e1e7ee;color:#7a8693}
+ #hof-preview-v4 .tab[aria-selected=true],#hof-preview-v4 .view-buttons button[aria-pressed=true],#hof-preview-v4 .quick-select button[aria-pressed=true]{background:#fff2e7;border-color:#e6a16e;color:#a44a0b;font-weight:650}
+ #hof-preview-v4 input:not([type=checkbox]),#hof-preview-v4 select,#hof-preview-v4 textarea{border:1px solid #cbd5e1;border-radius:11px;color:#172238}
+ #hof-preview-v4 button:focus-visible,#hof-preview-v4 input:focus-visible,#hof-preview-v4 select:focus-visible,#hof-preview-v4 textarea:focus-visible{outline:2px solid #e66b18;outline-offset:2px}
+ #hof-preview-v4 .hof-picker{margin-bottom:12px}
+ #hof-preview-v4 .hof-picker label{font-size:14px;font-weight:600;color:#334155}
+ #hof-preview-v4 .hof-picker input[type=search],#hof-preview-v4 .hof-picker select{font-size:16px;min-height:46px;padding:10px 12px;width:100%}
+ #hof-preview-v4 .hof-patient-results{margin-top:5px;padding:4px;gap:2px;border-radius:11px;max-height:242px;box-shadow:0 3px 12px #18243b0a}
+ #hof-preview-v4 .hof-patient-results button{font-size:14px;font-weight:500;border-bottom:1px solid #edf1f5;border-radius:7px;padding:10px 12px}
+ #hof-preview-v4 .hof-patient-results button:last-child{border-bottom-color:transparent}
+ #hof-preview-v4 .hof-patient-results button:hover,#hof-preview-v4 .hof-patient-results button[aria-pressed=true]{background:#fff3e9;color:#9a460b}
+ #hof-preview-v4 .hof-patient-results p{padding:8px 10px}
+ #hof-preview-v4 .hof-selected-patient{border:1px solid #f1d8bf;padding:9px 11px;background:#fff5ec;color:#9a460b;border-radius:9px;font-weight:600;font-size:13px;overflow-wrap:anywhere}
+ #hof-preview-v4 [data-session-controls]{margin-top:14px;display:grid;gap:10px}
+ #hof-preview-v4 .hof-picker .footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
+ #hof-preview-v4 .hof-picker [data-connect-msg]{margin-top:10px;font-size:13px;line-height:1.4;color:#526174}
+}
+@media screen and (max-width:560px){
+ #hof-preview-v4 .surface,#hof-preview-v4 .case{padding:13px;border-radius:14px}
+ #hof-preview-v4 .surface h2{font-size:17px}
+ #hof-preview-v4 .hof-picker .footer .button{font-size:13px;min-height:44px}
+}
 @media print {
  body>*:not(#hof-preview-v4){display:none!important}
  #hof-preview-v4 main>.hof-picker,#hof-preview-v4 [data-workspace]>*:not([data-panel="documents"]){display:none!important}
@@ -214,8 +248,8 @@ body>*:not(#hof-preview-v4):not(script){display:none!important}
 <div class="shell">
 <main>
 <div class="surface hof-picker"><div class="surface-head"><h2>Ficha facial</h2></div>
-<div class="form-grid"><div class="full"><label>Paciente de harmonização facial<input data-search-pat type="search" placeholder="Digite o nome do paciente" autocomplete="off" aria-controls="hof-patient-results"></label><select data-pick-patient hidden aria-hidden="true" tabindex="-1"><option value=""></option></select><div data-patient-selected class="small" aria-live="polite"></div><div id="hof-patient-results" data-patient-results class="hof-patient-results" role="group" aria-label="Pacientes de harmonização facial"></div></div><label class="full">Sessões deste paciente<select data-pick-session disabled><option value="">Selecione uma sessão</option></select></label></div>
-<div class="footer"><button type="button" class="button" data-reload>Atualizar sessões</button><button type="button" class="button primary" data-new disabled>+ Nova sessão</button></div>
+<div class="form-grid"><div class="full"><label>Paciente<input data-search-pat type="search" placeholder="Buscar paciente pelo nome" autocomplete="off" aria-controls="hof-patient-results"></label><select data-pick-patient hidden aria-hidden="true" tabindex="-1"><option value=""></option></select><div id="hof-patient-results" data-patient-results class="hof-patient-results" role="group" aria-label="Resultados da busca" hidden></div><div data-patient-selected class="small hof-selected-patient" aria-live="polite" hidden></div></div></div>
+<div data-session-controls hidden><label>Sessões do paciente<select data-pick-session disabled><option value="">Selecione uma sessão</option></select></label><div class="footer"><button type="button" class="button" data-reload disabled>Atualizar sessões</button><button type="button" class="button primary" data-new disabled>+ Nova sessão</button></div></div>
 <p class="small" data-connect-msg role="status">Verificando acesso à clínica…</p></div>
 <div data-workspace hidden>
 <div class="case"><div class="avatar" data-avatar>—</div><div class="case-info"><strong data-patient-name></strong><p class="small">Ficha de Harmonização Facial</p></div><span class="status">Rascunho</span><button class="button" data-chart>Prontuário vinculado</button></div>
@@ -417,20 +451,26 @@ function applySnapshot(row,readOnly){
 function normalizePatientName(text){return String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();}
 function matchingPatients(patients,query){
  const words=normalizePatientName(query).split(/\s+/).filter(Boolean);
+ if(!words.length)return [];
  return patients.filter(p=>words.every(w=>normalizePatientName(p.name).includes(w)));
 }
 function fillPatients(){
- const current=patient?.id||'',results=q('[data-patient-results]');
+ const current=patient?.id||'',results=q('[data-patient-results]'),search=q('[data-search-pat]'),selected=q('[data-patient-selected]');
  picker.replaceChildren(new Option('',''));
  for(const p of ctx.patients)picker.add(new Option(p.name,p.id));
  picker.value=current;
- q('[data-patient-selected]').textContent=patient?'Selecionado: '+patient.name:'';
+ selected.textContent=patient?'Paciente selecionado: '+patient.name:'';
+ selected.hidden=!patient;
+ q('[data-session-controls]').hidden=!patient;
  results.replaceChildren();
- const matches=matchingPatients(ctx.patients,q('[data-search-pat]').value);
- if(!matches.length){results.append(make('p',ctx.patients.length?'Nenhum nome encontrado.':'Nenhum paciente sinalizado. Marque Harmonização Facial nos agendamentos da ficha do paciente.','small'));return;}
- for(const p of matches){
-  const b=make('button',p.name);b.type='button';b.disabled=busy;b.setAttribute('aria-pressed',String(p.id===current));b.onclick=()=>{if(p.id!==patient?.id||!listReady){picker.value=p.id;choosePatient(p.id);}};results.append(b);
+ const query=search.value.trim();results.hidden=!query;
+ if(!query)return;
+ const matches=matchingPatients(ctx.patients,query);
+ if(!matches.length){results.append(make('p',ctx.patients.length?'Nenhum paciente encontrado.':'Nenhum paciente sinalizado para Harmonização Facial.','small'));return;}
+ for(const p of matches.slice(0,10)){
+  const b=make('button',p.name);b.type='button';b.disabled=busy;b.setAttribute('aria-pressed',String(p.id===current));b.onclick=()=>{if(p.id!==patient?.id||!listReady){picker.value=p.id;choosePatient(p.id);}else{search.value='';fillPatients();}};results.append(b);
  }
+ if(matches.length>10)results.append(make('p','Digite mais letras para refinar a busca.','small'));
 }
 function renderSessions(selected=''){
  sessionPicker.replaceChildren(new Option('Selecione uma sessão',''));
@@ -453,6 +493,7 @@ async function fetchList(selected=''){
 async function choosePatient(id){
  if(busy)return;
  if(!allowLeave()){fillPatients();return;}
+ q('[data-search-pat]').value='';
  sessionId=null;revision=0;baseline='';listReady=false;locked=true;q('[data-workspace]').hidden=true;
  patient=ctx.patients.find(p=>p.id===id)||null;sessionList=[];renderSessions();fillPatients();
  q('[data-new]').disabled=true;
@@ -495,9 +536,9 @@ window.NexoHofCanLeave=allowLeave;
 window.addEventListener('beforeunload',e=>{if(isDirty()){e.preventDefault();e.returnValue='';}});
 try{
  ctx=bridge()?.context();if(!ctx)throw new Error('Abra o módulo pela área autenticada do NexoDent.');
- fillPatients();msg.textContent=ctx.patients.length?'Selecione um paciente de harmonização.':'Nenhum paciente sinalizado para harmonização.';
+ fillPatients();applyLocks();msg.textContent=ctx.patients.length?'Busque um paciente para consultar ou iniciar uma sessão.':'Nenhum paciente sinalizado para harmonização. Marque a especialidade na ficha do paciente.';
  if(typeof ResizeObserver==='function'){const resize=()=>{try{bridge().height(ctx,Math.ceil(root.getBoundingClientRect().height)+4);}catch(_){}};new ResizeObserver(resize).observe(root);}
- window.setInterval(()=>{try{const c=bridge().access();if(c.clinic!==ctx.clinic||c.user!==ctx.user||c.level!==ctx.level)throw new Error();}catch(_){locked=true;patient=null;records=[];photos.clear();signedDocs.clear();q('[data-workspace]').hidden=true;picker.replaceChildren();q('[data-patient-results]').replaceChildren();q('[data-patient-selected]').textContent='';picker.disabled=true;q('[data-search-pat]').disabled=true;msg.textContent='Sessão encerrada. Reabra o módulo pelo NexoDent.';}},1500);
+ window.setInterval(()=>{try{const c=bridge().access();if(c.clinic!==ctx.clinic||c.user!==ctx.user||c.level!==ctx.level)throw new Error();}catch(_){locked=true;patient=null;records=[];photos.clear();signedDocs.clear();q('[data-workspace]').hidden=true;picker.replaceChildren();q('[data-patient-results]').replaceChildren();q('[data-patient-results]').hidden=true;q('[data-patient-selected]').textContent='';q('[data-patient-selected]').hidden=true;q('[data-session-controls]').hidden=true;picker.disabled=true;q('[data-search-pat]').disabled=true;msg.textContent='Sessão encerrada. Reabra o módulo pelo NexoDent.';}},1500);
 }catch(e){msg.textContent=e.message;picker.disabled=true;q('[data-search-pat]').disabled=true;}
 refreshDocs();
 })();
