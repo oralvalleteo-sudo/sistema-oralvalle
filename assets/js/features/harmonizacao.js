@@ -16,7 +16,8 @@
     keepFrame(){try{const c=current(),f=document.querySelector("iframe[data-hof-frame]");return !!f&&f.dataset.hofContext===JSON.stringify(c);}catch(_){return false;}},
     context(){
       const c=current();
-      return {...c,professional:ME.nome||'',patients:(db.p||[]).filter(eligible).map(p=>({id:String(p.id),name:String(p.nome||'Paciente')})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
+      const dentists=(db.dt||[]).filter(d=>d&&d.ativo!==false&&d.id!=null&&String(d.nome||'').trim()).map(d=>({id:String(d.id),name:String(d.nome).trim(),cro:String(d.cro||'').trim()})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+      return {...c,professional:ME.nome||'',dentists,patients:(db.p||[]).filter(eligible).map(p=>({id:String(p.id),name:String(p.nome||'Paciente')})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
     },
     async call(expected,op,args){
       const c=check(expected);
@@ -43,5 +44,5 @@
     if(!b||b.dataset.t==='hof')return;
     try{if(document.querySelector("iframe[data-hof-frame]")?.contentWindow?.NexoHofCanLeave?.()===false){e.preventDefault();e.stopImmediatePropagation();}}catch(_){}
   },true);
-  window.nexoHofHtml=()=>'<div class="ov-page-head"><div><h1>Harmonização Facial</h1><p class="sub">Sessões, aplicações e documentação clínica</p></div></div><iframe data-hof-frame data-hof-context="'+esc((()=>{try{return JSON.stringify(current())}catch(_){return ''}})())+'" title="Harmonização Facial" src="./harmonizacao/index.html?build=493" style="display:block;width:100%;height:680px;border:0;background:white" loading="eager"></iframe>';
+  window.nexoHofHtml=()=>'<div class="ov-page-head"><div><h1>Harmonização Facial</h1><p class="sub">Sessões, aplicações e documentação clínica</p></div></div><iframe data-hof-frame data-hof-context="'+esc((()=>{try{return JSON.stringify(current())}catch(_){return ''}})())+'" title="Harmonização Facial" src="./harmonizacao/index.html?build=494" style="display:block;width:100%;height:680px;border:0;background:white" loading="eager"></iframe>';
 })();

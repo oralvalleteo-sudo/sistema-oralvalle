@@ -25,7 +25,7 @@ test('interface real não contém paciente fictício e publicação inclui o mó
  const html=read('harmonizacao/index.html');new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
  assert.doesNotMatch(html,/Mariana Silva|2026-12-27|dados fictícios/);
  assert.match(html,/data-pick-patient/);assert.match(html,/data-pick-session/);assert.match(html,/max-width: 560px/);
- assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=493/);
+ assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=494/);
 });
 test('RPC mantém isolamento, revisão otimista e bloqueia sessão finalizada',{skip:process.env.HOF_SKIP_DB==='1'},async()=>{
  const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite();
@@ -90,4 +90,23 @@ test('assinaturas recolhidas por padrão e expandidas quando faltam campos',()=>
  const open=html.slice(html.indexOf('function openDoc'),html.indexOf("qa('[data-clear-sign]')"));
  assert.match(open,/\[data-sign-collapse\]'\)\.open=false/);
  assert.match(html,/\[data-sign-collapse\]'\)\.open=true;m\.textContent=/);
+});
+
+test('profissionais da harmonização vêm dos dentistas ativos da clínica',()=>{
+ const c=context({},true);
+ vm.runInContext("db.dt=[{id:'d2',nome:'Zélia',cro:'CRO 20'},{id:'d1',nome:'Ana',cro:'CRO 10'},{id:'d3',nome:'Arquivado',ativo:false},{id:'d4',nome:''}]",c);
+ assert.deepEqual(JSON.parse(JSON.stringify(c.window.NexoHof.context().dentists)),[{id:'d1',name:'Ana',cro:'CRO 10'},{id:'d2',name:'Zélia',cro:'CRO 20'}]);
+ const html=read('harmonizacao/index.html'),code=html.slice(html.indexOf('function professionalLabel'),html.indexOf('const editableFields'));
+ const helper=new Function(code+`
+ const ctx={professional:'Ana',dentists:[{id:'d1',name:'Ana',cro:'CRO 10'},{id:'d2',name:'Zélia',cro:'CRO 20'}]};
+ function Option(text,value){this.text=text;this.value=value;this.dataset={};}
+ const select={options:[],value:'',replaceChildren(o){this.options=[o];this.value=o.value;},add(o){this.options.push(o);},get selectedOptions(){return this.options.filter(o=>o.value===this.value);}};
+ const q=()=>select,normalizePatientName=s=>String(s||'').toLowerCase();
+ return {fillProfessionals,selectedProfessional,select};
+ `)();
+ helper.fillProfessionals();assert.deepEqual(helper.selectedProfessional(),{name:'Ana · CRO 10',id:'d1'});
+ helper.select.value='dentist:d2';assert.deepEqual(helper.selectedProfessional(),{name:'Zélia · CRO 20',id:'d2'});
+ helper.fillProfessionals({professional:'Nome antigo',professionalId:'d3'});assert.deepEqual(helper.selectedProfessional(),{name:'Nome antigo',id:'d3'});
+ assert.match(html,/<select data-professional>/);
+ assert.match(html,/professionalId:professional\.id/);
 });

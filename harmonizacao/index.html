@@ -222,7 +222,7 @@ body>*:not(#hof-preview-v4):not(script){display:none!important}
 <div class="top-actions" style="margin-bottom:10px"><button class="button" data-top-print>Documentação</button></div>
 <div class="tabs" role="tablist" aria-label="Áreas da ficha facial"><button class="tab" aria-selected="true" data-tab="session">Sessão e mapa facial</button><button class="tab" aria-selected="false" data-tab="assessment">Avaliação</button><button class="tab" aria-selected="false" data-tab="photos">Fotografias</button><button class="tab" aria-selected="false" data-tab="products">Produtos</button><button class="tab" aria-selected="false" data-tab="followup">Retornos e intercorrências</button><button class="tab" aria-selected="false" data-tab="documents">Documentos</button><button class="tab" aria-selected="false" data-tab="history">Histórico</button></div>
 <section class="panel active" data-panel="session">
-<div class="surface session-meta"><label>Data da sessão<input type="date" data-date></label><label>Profissional responsável<input data-professional placeholder="Nome e CRO"  ></label><label>Procedimento<select data-procedure><option>Toxina botulínica</option><option>Preenchimento</option><option>Bioestimulador</option><option>Fios</option><option>Outro</option></select></label></div>
+<div class="surface session-meta"><label>Data da sessão<input type="date" data-date></label><label>Profissional responsável<select data-professional><option value="">Selecione um dentista</option></select></label><label>Procedimento<select data-procedure><option>Toxina botulínica</option><option>Preenchimento</option><option>Bioestimulador</option><option>Fios</option><option>Outro</option></select></label></div>
 <div class="split">
 <div class="surface"><div class="surface-head"><div><h2>Mapa facial interativo</h2><p class="small">Marque onde o produto foi aplicado</p></div></div>
 <div class="map-surface"><div class="face" data-face data-view="front" role="img" aria-label="Imagem facial ilustrativa para registrar localizações"></div></div>
@@ -335,7 +335,7 @@ function refreshDocs(){
 }
 function openDoc(i){
  activeDoc=i;const d=docDefs[i],saved=signedDocs.get(i);
- q('[data-sign-editor]').hidden=false;q('[data-sign-collapse]').open=false;q('[data-doc-title]').textContent=d.title;field('doc-date',saved?.sessionDate||value('date'));field('doc-text',saved?.text||d.text.replace('{proc}',value('procedure')));field('sign-name',saved?.patient||patient?.name||'');field('sign-prof',saved?.professional||q('[data-professional]').value);pads.patient.clear();pads.professional.clear();
+ q('[data-sign-editor]').hidden=false;q('[data-sign-collapse]').open=false;q('[data-doc-title]').textContent=d.title;field('doc-date',saved?.sessionDate||value('date'));field('doc-text',saved?.text||d.text.replace('{proc}',value('procedure')));field('sign-name',saved?.patient||patient?.name||'');field('sign-prof',saved?.professional||selectedProfessional().name);pads.patient.clear();pads.professional.clear();
  // Signatures are restored only for consultation; any revision requires drawing both again.
  q('[data-sign-confirm]').checked=false;q('[data-doc-msg]').textContent=saved?'Documento assinado preservado. Para substituir, revise e desenhe novas assinaturas.':'';
  q('[data-print-doc]').disabled=!saved;applyLocks();
@@ -358,7 +358,7 @@ function appendFields(parent,panel){
 }
 function buildReport(i){
  const out=q('[data-report-content]');out.replaceChildren();out.append(make('h2','NexoDent | Harmonização Facial'));
- appendText(out,'Paciente',patient?.name);appendText(out,'Profissional',q('[data-professional]').value);appendText(out,'Data da sessão',value('date'));appendText(out,'Procedimento',value('procedure'));
+ appendText(out,'Paciente',patient?.name);appendText(out,'Profissional',selectedProfessional().name);appendText(out,'Data da sessão',value('date'));appendText(out,'Procedimento',value('procedure'));
  if(i!==null){const d=signedDocs.get(i);if(d)appendSigned(out,d);else out.append(make('p','Documento sem assinatura salva.'));return;}
  appendFields(out,'assessment');out.append(make('h3','Aplicações e mapa facial'));
  if(!records.length)out.append(make('p','Nenhuma aplicação registrada.'));
@@ -374,11 +374,21 @@ q('[data-print-report]').onclick=()=>{buildReport(reportIndex);window.print();};
 q('[data-download-report]').onclick=()=>{if(reportIndex!=='history')buildReport(reportIndex);const style=root.querySelector('style').textContent;const page='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Documentação de Harmonização</title><style>'+style+'body{margin:20px}#hof-preview-v4 .report-paper{display:block!important;border:0!important;padding:0!important}</style><div id="hof-preview-v4"><div class="report-paper">'+q('[data-report-content]').innerHTML+'</div></div></html>';const u=URL.createObjectURL(new Blob([page],{type:'text/html'}));const a=make('a');a.href=u;a.download='NexoDent-Documentacao-Harmonizacao.html';a.click();setTimeout(()=>URL.revokeObjectURL(u),3000);};
 const bridge=()=>window.parent!==window?window.parent.NexoHof:null;
 const msg=q('[data-connect-msg]'),picker=q('[data-pick-patient]'),sessionPicker=q('[data-pick-session]');
+function professionalLabel(d){return d.name+(d.cro?' · '+d.cro:'');}
+function fillProfessionals(saved={}){
+ const select=q('[data-professional]'),dentists=ctx.dentists||[];select.replaceChildren(new Option(dentists.length?'Selecione um dentista':'Nenhum dentista ativo cadastrado',''));
+ for(const d of dentists){const option=new Option(professionalLabel(d),'dentist:'+d.id);option.dataset.professionalId=d.id;select.add(option);}
+ const savedName=String(saved.professional||'').trim(),savedId=String(saved.professionalId||'');
+ if(savedName){const match=dentists.find(d=>String(d.id)===savedId&&professionalLabel(d)===savedName);if(match){select.value='dentist:'+match.id;}else{const previous=new Option(savedName,'history');previous.dataset.professionalId=savedId;select.add(previous);select.value='history';}return;}
+ const own=dentists.filter(d=>normalizePatientName(d.name)===normalizePatientName(ctx.professional));
+ if(own.length===1&&normalizePatientName(ctx.professional))select.value='dentist:'+own[0].id;
+}
+function selectedProfessional(){const option=q('[data-professional]').selectedOptions[0];return {name:option?.value?option.text:'',id:option?.dataset.professionalId||''};}
 const editableFields=()=>qa('[data-panel="assessment"] input,[data-panel="assessment"] textarea,[data-panel="products"] input,[data-panel="products"] textarea,[data-panel="followup"] input,[data-panel="followup"] textarea,[data-panel="followup"] select');
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
 function snapshot(){
  const fields={};editableFields().forEach((e,i)=>fields[i]=e.type==='checkbox'?e.checked:e.value);
- return {date:value('date'),professional:value('professional'),procedure:value('procedure'),records:clone(records),fields,photos:[...photos],documents:[...signedDocs]};
+ const professional=selectedProfessional();return {date:value('date'),professional:professional.name,professionalId:professional.id,procedure:value('procedure'),records:clone(records),fields,photos:[...photos],documents:[...signedDocs]};
 }
 function isDirty(){return !!sessionId&&!locked&&JSON.stringify(snapshot())!==baseline;}
 function allowLeave(){return !isDirty()||window.confirm('Há alterações sem gravação confirmada. Deseja descartá-las?');}
@@ -396,7 +406,7 @@ function applySnapshot(row,readOnly){
  const p=row?.payload||{};sessionId=row?.id||crypto.randomUUID();revision=row?.revision||0;
  records=Array.isArray(p.records)?clone(p.records):[];next=1+Math.max(0,...records.map(x=>Number(x.id)||0));
  locked=readOnly||row?.status==='final';undo=[];redo=[];point=null;moving=false;editing=null;
- field('date',p.date||today());field('professional',p.professional||ctx.professional);field('procedure',p.procedure||'Toxina botulínica');
+ field('date',p.date||today());fillProfessionals(p);field('procedure',p.procedure||'Toxina botulínica');
  editableFields().forEach((e,i)=>{if(e.type==='checkbox')e.checked=p.fields?.[i]===true;else if(e.tagName==='SELECT')e.value=p.fields?.[i]??e.options[0].value;else e.value=p.fields?.[i]??'';});
  photos=new Map(Array.isArray(p.photos)?p.photos:[]);signedDocs=new Map(Array.isArray(p.documents)?p.documents:[]);
  field('doc-patient',patient.name);q('[data-patient-name]').textContent=patient.name;q('[data-avatar]').textContent=patient.name.split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();
@@ -461,7 +471,7 @@ async function loadSession(id){
 }
 async function saveSession(finalize=false,target=q('[data-save-message]')){
  if(locked||busy||!patient||!sessionId)return;
- if(!value('date')||!value('professional').trim()||(finalize&&!records.length)){target.textContent='Informe data, profissional e, para finalizar, pelo menos uma aplicação.';return;}
+ if(!value('date')||!selectedProfessional().name.trim()||(finalize&&!records.length)){target.textContent='Informe data, profissional e, para finalizar, pelo menos uma aplicação.';return;}
  if(finalize&&!confirm('Finalizar esta sessão? Os registros ficarão somente para consulta.'))return;
  const payload=snapshot();if(new Blob([JSON.stringify(payload)]).size>11*1024*1024){target.textContent='Limite de imagens desta sessão excedido. Reduza o número de fotografias.';return;}
  busy=true;applyLocks();target.textContent='Gravando na clínica…';
