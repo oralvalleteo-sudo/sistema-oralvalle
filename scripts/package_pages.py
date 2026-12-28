@@ -7,10 +7,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 DESTINATION = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / '_site').resolve()
-DIRECTORIES = ('assets', 'admin', 'crm', 'integracoes', 'ativar-teste', 'solicitar-teste', 'assinatura', 'comunicacao', 'legal')
+DIRECTORIES = ('assets', 'admin', 'crm', 'integracoes', 'ativar-teste', 'solicitar-teste', 'assinatura', 'comunicacao', 'legal', 'harmonizacao')
 ROOT_FILES = ('index.html', 'nexodent-version.json', 'sw.js', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'favicon.ico', 'favicon.svg', 'favicon-32.png', 'whatsapp-callback.html', 'CNAME')
 EXTENSIONS = {'.html', '.js', '.css', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.woff', '.woff2', '.ttf', '.otf', '.webmanifest', '.json', '.mp3', '.wav', '.ogg', '.pdf'}
-REQUIRED = ('index.html', 'nexodent-version.json', 'crm/index.html', 'crm/js/crm.js', 'crm/js/integracao.js', 'assets/js/supabase/config.js', 'assets/js/supabase/client.js')
+REQUIRED = ('index.html', 'nexodent-version.json', 'crm/index.html', 'crm/js/crm.js', 'crm/js/integracao.js', 'assets/js/supabase/config.js', 'assets/js/supabase/client.js', 'harmonizacao/index.html', 'assets/js/features/harmonizacao.js')
 
 for relative in REQUIRED:
     if not (ROOT / relative).is_file():

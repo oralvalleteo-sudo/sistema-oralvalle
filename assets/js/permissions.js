@@ -34,7 +34,9 @@ function permOf(u,key){
   return PM_LV[v]!==undefined?PM_LV[v]:0;
 }
 function pmLvl(k){
-  const u=pmUser(),level=permOf(u,k);if(!u||u.admin)return level;
+  const u=pmUser();
+  if(k==='hof')return Math.min(permOf(u,'pac'),permOf(u,'pac.dados'),permOf(u,'pac.odo'));
+  const level=permOf(u,k);if(!u||u.admin)return level;
   if(['lab','ortho','impl','prot'].includes(k))return Math.min(level,permOf(u,'pac'),permOf(u,'pac.dados'));
   if(k==='sigdoc')return Math.min(level,permOf(u,'pac'),permOf(u,'pac.arquivos'));
   return level;

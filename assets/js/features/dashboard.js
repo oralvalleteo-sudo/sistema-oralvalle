@@ -25,6 +25,7 @@ function ovIcon(name){
     pf:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 10.5v7M14 12c-.4-.5-1.1-.8-2-.8-1.1 0-1.9.5-1.9 1.3 0 1.9 3.9.9 3.9 2.8 0 .8-.8 1.4-2 1.4-.9 0-1.6-.3-2-.8"/>',
     cfg:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     ortho:'<path d="M7 3C4.5 3 3 5 3 7.5c0 2 1 3.5 1.5 5.5.5 2 .7 4.5 1.5 7 .3 1 1.7 1 2-.2.4-1.8.8-4.3 2-4.3s1.6 2.5 2 4.3c.3 1.2 1.7 1.2 2 .2.8-2.5 1-5 1.5-7 .5-2 1.5-3.5 1.5-5.5C21 5 19.5 3 17 3c-1.8 0-3 1-5 1S8.8 3 7 3z"/><path d="M5 9h14M6 12h12M9 9v3m6-3v3"/>',
+    hof:'<path d="M8 4H5a1 1 0 0 0-1 1v3m12-4h3a1 1 0 0 1 1 1v3M4 16v3a1 1 0 0 0 1 1h3m12-4v3a1 1 0 0 1-1 1h-3M9 10h.01M15 10h.01M9 15c1.7 2 4.3 2 6 0"/>',
     impl:'<path d="M8 3h8M9 6h6M12 6v15M8 10h8M9 14h6M10 18h4M10 3v3m4-3v3"/>',
     prot:'<path d="M7 3C4.5 3 3 5 3 7.5c0 2 1 3.5 1.5 5.5.5 2 .7 4.5 1.5 7 .3 1 1.7 1 2-.2.4-1.8.8-4.3 2-4.3s1.6 2.5 2 4.3c.3 1.2 1.7 1.2 2 .2.8-2.5 1-5 1.5-7 .5-2 1.5-3.5 1.5-5.5C21 5 19.5 3 17 3c-1.8 0-3 1-5 1S8.8 3 7 3z"/><path d="M7 8h10M8 11h8"/>',
     lab:'<path d="M9 3h6M10 3v7l-5.5 8.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 10V3M7 16h10"/>',
@@ -52,6 +53,7 @@ function ovSidebar(active){
       ${pmSee('ortho')?`<button class="ov-nav-btn${active==='ortho'?' on':''}" data-act="orthonav"><span class="ico">${ovIcon('ortho')}</span><span>Ortodontia</span></button>`:''}
       ${pmSee('impl')?`<button class="ov-nav-btn${active==='impl'?' on':''}" data-act="implnav"><span class="ico">${ovIcon('impl')}</span><span>Implantodontia</span></button>`:''}
       ${pmSee('prot')?`<button class="ov-nav-btn${active==='prot'?' on':''}" data-act="protnav"><span class="ico">${ovIcon('prot')}</span><span>Prótese</span></button>`:''}
+      ${item('hof','Harmonização Facial')}
       ${item('lem','Lembretes')}
       ${item('lab','Laboratório')}
       ${item('wa','WhatsApp')}
@@ -77,7 +79,7 @@ function topCl(){return Object.assign({},CL_DEF,db.cl||{})}
 function ovTop(){
   const active=view.id?'pac':(view.h||'ag');
   const sections=[
-    ['Clínica',{inicio:'Agenda',ag:'Agenda',pac:'Pacientes',crm:'CRM',ortho:'Ortodontia',impl:'Implantodontia',prot:'Prótese',lem:'Lembretes',lab:'Laboratório',wa:'WhatsApp',dt:'Dentistas',cm:'Comissões'}],
+    ['Clínica',{inicio:'Agenda',ag:'Agenda',pac:'Pacientes',crm:'CRM',ortho:'Ortodontia',impl:'Implantodontia',prot:'Prótese',hof:'Harmonização Facial',lem:'Lembretes',lab:'Laboratório',wa:'WhatsApp',dt:'Dentistas',cm:'Comissões'}],
     ['Financeiro',{pf:'Proposta Financeira',vd:'Vendas',reports:'Relatórios'}],
     ['Precificação',{hc:'Custo Hora Clínica',pr:'Procedimentos',mt:'Tabela de Materiais'}],
     ['Controle',{cash:'Despesas',sigdoc:'Documentos e Assinaturas',chat:'Comunicação',bk:'Backup',cfg:'Configurações',conta:'Minha conta',privacy:'Privacidade e dados'}],

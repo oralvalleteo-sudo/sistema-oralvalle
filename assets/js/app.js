@@ -24,6 +24,7 @@ function render() {
 	applyTheme();
 	if (LOCKED) return;
 	sanitizeView();
+	if (!view.id && view.h==='hof' && window.NexoHof?.keepFrame()) return;
 	// Não conservar o último nome quando sair da lista de pacientes.
 	if (view.id || view.h !== 'pac') q = '';
 

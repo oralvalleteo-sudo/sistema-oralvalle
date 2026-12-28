@@ -1,0 +1,47 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const read=p=>fs.readFileSync(p,'utf8');
+function context(perms,admin=false){
+ const user={id:'staff',nome:'Profissional',perms,admin};
+ const c=vm.createContext({ME:user,AUTH:{users:[user]},LOCKED:false,view:{h:'hof',id:null},A:{},db:{p:[{id:'p1',nome:'Paciente'},{id:'p2',nome:'Arquivado',arq:true}],lem:[]},document:{body:{},addEventListener(){},querySelector(){return null}},MutationObserver:class{observe(){}},requestAnimationFrame(){},window:{OralCloud:{clinicId:'c1',session:{user:{id:'staff'}},request:async(path,opts)=>({path,body:opts.body})}},esc:String,mtAlertas:()=>[]});
+ for(const f of ['assets/js/permissions.js','assets/js/features/dashboard.js','assets/js/features/harmonizacao.js'])vm.runInContext(read(f),c);
+ return c;
+}
+test('menu Harmonização respeita Pacientes, Dados cadastrais e Evolução',()=>{
+ for(const [perms,admin,expected] of [[{},true,2],[{pac:'none'},false,0],[{pac:'edit','pac.dados':'view'},false,1],[{pac:'edit','pac.odo':'none'},false,0],[{pac:'edit','pac.dados':'edit','pac.odo':'edit'},false,2]]){
+  const c=context(perms,admin);assert.equal(vm.runInContext("pmLvl('hof')",c),expected);assert.equal(/data-t="hof"/.test(vm.runInContext("ovSidebar('hof')",c)),expected>0);
+ }
+});
+test('bridge filtra pacientes e impede gravação sem autorização ou mudança de clínica',async()=>{
+ const c=context({pac:'view'}),api=c.window.NexoHof,ctx=api.context();
+ assert.equal(ctx.patients.length,1);assert.equal(ctx.patients[0].id,'p1');
+ await assert.rejects(api.call(ctx,'save',{p_patient:'p1'}),/visualização/);
+ await assert.rejects(api.call(ctx,'list',{p_patient:'p2'}),/inválida/);
+ const r=await api.call(ctx,'list',{p_patient:'p1',p_clinic:'outra'});assert.equal(r.body.p_clinic,'c1');
+ c.window.OralCloud.clinicId='c2';await assert.rejects(api.call(ctx,'list',{p_patient:'p1'}),/mudou/);
+});
+test('interface real não contém paciente fictício e publicação inclui o módulo',()=>{
+ const html=read('harmonizacao/index.html');new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
+ assert.doesNotMatch(html,/Mariana Silva|2026-12-27|dados fictícios/);
+ assert.match(html,/data-pick-patient/);assert.match(html,/data-pick-session/);assert.match(html,/max-width: 560px/);
+ assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=490/);
+});
+test('RPC mantém isolamento, revisão otimista e bloqueia sessão finalizada',{skip:process.env.HOF_SKIP_DB==='1'},async()=>{
+ const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite();
+ try{
+ await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text);create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid';");
+ await db.exec(read('supabase/migrations/202610140001_relational_clinics.sql'));
+ await db.exec(read('supabase/migrations/202612270001_harmonizacao.sql'));
+ const c1='11111111-1111-1111-1111-111111111111',c2='22222222-2222-2222-2222-222222222222',admin='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',staff='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',other='cccccccc-cccc-cccc-cccc-cccccccccccc',sid='dddddddd-dddd-dddd-dddd-dddddddddddd';
+ await db.query("insert into clinics(id,nome) values($1,'A'),($2,'B')",[c1,c2]);await db.query('insert into auth.users(id) values($1),($2),($3)',[admin,staff,other]);
+ await db.query("insert into clinic_members(clinic_id,user_id,admin,perms) values($1,$2,true,'{}'),($1,$3,false,'{\"pac\":\"view\"}'),($4,$5,true,'{}')",[c1,admin,staff,c2,other]);
+ await db.query("insert into patients(clinic_id,id,slot,position,kind,dados) values($1,'row-a','p',0,'object','{\"id\":\"p1\"}'),($2,'row-b','p',0,'object','{\"id\":\"p1\"}')",[c1,c2]);
+ const actor=async id=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated')};
+ const save=(clinic,rev,final)=>db.query('select nexodent_hof_save($1,$2,$3,$4,$5,$6) as result',[clinic,'p1',sid,rev,{date:'2026-12-27',procedure:'Registro do teste',records:[{id:1}],fields:{}},final]);
+ const list=clinic=>db.query("select nexodent_hof_list($1,'p1') as result",[clinic]);
+ await actor(admin);assert.equal((await save(c1,0,false)).rows[0].result.revision,1);
+ await assert.rejects(save(c1,0,false));await assert.rejects(list(c2));
+ await actor(staff);assert.equal((await list(c1)).rows[0].result.length,1);await assert.rejects(save(c1,1,false));
+ await actor(other);assert.equal((await list(c2)).rows[0].result.length,0);await assert.rejects(list(c1));
+ await actor(admin);assert.equal((await save(c1,1,true)).rows[0].result.status,'final');await assert.rejects(save(c1,2,false));await assert.rejects(db.query('select * from nexodent_hof_sessions'));
+ }finally{await db.close();}
+});
