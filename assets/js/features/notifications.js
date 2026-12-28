@@ -19,13 +19,17 @@ const avsUnlock=async event=>{
 };
 document.addEventListener('pointerdown',avsUnlock,true);document.addEventListener('pointerup',avsUnlock,true);document.addEventListener('keydown',avsUnlock,true);
 function avsBeep(){if(window.NexoNotificationSound){window.NexoNotificationSound.play();return;}const c=avsAudio();if(!c)return;try{[[0,880],[.3,1100],[.6,880]].forEach(([dl,fr])=>{const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=fr;o.connect(g);g.connect(c.destination);const t=c.currentTime+dl;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.45,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.24);o.start(t);o.stop(t+.27)})}catch(e){}}
-async function avsNotify(title,body,tag){
+async function avsNotify(_title,_body,tag,appointment){
   if(!('Notification' in window)||Notification.permission!=='granted')return false;
-  // A faixa interna pode mostrar o paciente; a notificação do aparelho permanece genérica.
-  title='NexoDent — Aviso de agenda';body='Há uma atualização na agenda. Abra o sistema para consultar os detalhes.';tag='nexodent-agenda';
-  const opt={body,tag,vibrate:[200,100,200,100,200],requireInteraction:true,renotify:true};
+  // Somente horário e antecedência validados podem aparecer na tela bloqueada.
+  const time=typeof appointment?.time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(appointment.time)?appointment.time:null;
+  const minutes=Number.isInteger(appointment?.minutes)&&appointment.minutes>=1&&appointment.minutes<=60?appointment.minutes:null;
+  const test=tag==='teste';
+  const title=test?'Teste de notificação':time&&minutes?'Próxima consulta em '+minutes+(minutes===1?' minuto':' minutos'):time&&appointment?.due===true?'Hora do atendimento':'Lembrete de agenda';
+  const body=test?'Os avisos da agenda aparecerão aqui.':(time?'Atendimento às '+time+'. ':'')+'Toque para abrir a agenda.';
+  const opt={body,tag:test?'nexodent-agenda-teste':'nexodent-agenda',data:{type:'nexodent:open-agenda'},vibrate:[200,100,200,100,200],requireInteraction:true,renotify:true};
   try{if('serviceWorker' in navigator){const r=await navigator.serviceWorker.getRegistration();if(r){await r.showNotification(title,opt);return true}}}catch(e){}
-  try{new Notification(title,opt);return true}catch(e){}
+  try{const notification=new Notification(title,opt);notification.onclick=()=>{window.focus();document.querySelector('[data-act="nav"][data-t="ag"]')?.click();notification.close()};return true}catch(e){}
   return false;
 }
 function avsTexto(a,diff){
@@ -49,8 +53,7 @@ function avsCheck(){
       done[key]=now;ch=true;
       avsList=avsList.filter(x=>x.id!==a.id);
       avsList.push({id:a.id,key,ring:3,last:now});
-      const tx=avsTexto(a,diff);
-      avsNotify(LOCKED?'Horário de paciente chegando':tx.t,LOCKED?'Abra o sistema para ver os detalhes.':tx.b,key);
+      avsNotify('','',key,{time:a.hora,minutes:diff>0?Math.max(1,Math.ceil(diff)):null,due:diff<=0});
       avsBeep();try{navigator.vibrate&&navigator.vibrate([200,100,200,100,200])}catch(e){}
     });
     if(ch)avsDoneSet(done);

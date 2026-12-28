@@ -67,6 +67,17 @@ window.NexoOpenCommunication = function(){
   view.h='chat';view.id=null;render();topo();return true;
 };
 
+// O clique na notificação usa a navegação normal (incluindo permissões).
+navigator.serviceWorker?.addEventListener('message',event=>{
+  if(event.data?.type!=='nexodent:open-agenda')return;
+  if(LOCKED||!ME){
+    // Se precisar autenticar, a restauração abre a Agenda, sem dados clínicos no URL.
+    try{const url=new URL(location.href);url.searchParams.set('tab','ag');history.replaceState(history.state,'',url)}catch(_){}
+    return;
+  }
+  document.querySelector('[data-act="nav"][data-t="ag"]')?.click();
+});
+
 // Este arquivo é carregado por último: todas as telas e ações já estão disponíveis.
 if (!window.OralCloud?.enabled) load();
 authBoot();

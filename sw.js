@@ -1,34 +1,50 @@
-/* Oral Valle — recebimento de notificações Web Push. */
+/* NexoDent — notificações Web Push com conteúdo mínimo, sem dados de pacientes. */
+function agendaNotification(payload) {
+  // Aceitar apenas o formato conhecido do lembrete automático do servidor.
+  const time = payload?.title === 'Oral Valle — Consulta em 15 minutos' &&
+    typeof payload.body === 'string' &&
+    /^Você tem um atendimento agendado para ((?:[01]\d|2[0-3]):[0-5]\d)\. Abra o Oral Valle para visualizar\.$/.exec(payload.body);
+  if (time) return {title:'Próxima consulta em 15 minutos',body:'Atendimento às '+time[1]+'. Toque para abrir a agenda.'};
+  return {title:'Lembrete de agenda',body:'Toque para consultar sua agenda.'};
+}
 self.addEventListener('push', (event) => {
-  // Não exibir no sistema operacional o texto clínico recebido no payload.
-  const title = 'NexoDent — Aviso de agenda';
+  let payload = null;
+  try { payload = event.data?.json(); } catch (_) {}
+  const message = agendaNotification(payload);
   const options = {
-    body: 'Há uma atualização na agenda. Abra o sistema para consultar os detalhes.',
+    body: message.body,
     tag: 'nexodent-agenda',
-    data: { url: self.registration.scope },
+    data: { type: 'nexodent:open-agenda' },
     icon: new URL('apple-touch-icon.png',self.registration.scope).href,
     silent: false,
     vibrate: [200,100,200],
   };
-  event.waitUntil((async()=>{await self.registration.showNotification(title,options);const windows=await clients.matchAll({type:'window',includeUncontrolled:true});for(const client of windows)if(client.url.startsWith(self.registration.scope))client.postMessage({type:'nexodent:push-received'});})());
+  event.waitUntil((async()=>{await self.registration.showNotification(message.title,options);const windows=await clients.matchAll({type:'window',includeUncontrolled:true});for(const client of windows)if(client.url.startsWith(self.registration.scope))client.postMessage({type:'nexodent:push-received'});})());
 });
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil((async () => {
-    const clientsList = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const scope = new URL(self.registration.scope);
+    const agenda = new URL(scope.href);
+    agenda.searchParams.set('tab','ag');
+    const clientsList = await clients.matchAll({ type:'window', includeUncontrolled:true });
     for (const client of clientsList) {
-      if (client.url.startsWith(self.registration.scope)) {
-        await client.focus();
-        return;
+      const url = new URL(client.url);
+      if (url.origin === scope.origin && [scope.pathname, scope.pathname+'index.html'].includes(url.pathname)) {
+        try {
+          await client.focus();
+          client.postMessage({type:'nexodent:open-agenda'});
+          return;
+        } catch (_) {}
       }
     }
-    await clients.openWindow(self.registration.scope);
+    await clients.openWindow(agenda.href);
   })());
 });
 
 // O shell contém apenas arquivos públicos. Respostas clínicas nunca entram no Cache Storage.
-const STATIC_CACHE = 'nexodent-public-static-505';
-const SHELL_CACHE = 'nexodent-public-shell-505';
+const STATIC_CACHE = 'nexodent-public-static-506';
+const SHELL_CACHE = 'nexodent-public-shell-506';
 const publicPath = /^(?:assets\/|legal\/)[a-zA-Z0-9_./-]+\.(?:js|css|woff2?|png|webp|svg|ico|mp3|wav)$|^(?:favicon[^/]*|apple-touch-icon\.png|icon-(?:192|512)\.png|manifest\.webmanifest)$/;
 function shellAsset(value, base) {
   const url = new URL(value, base);
