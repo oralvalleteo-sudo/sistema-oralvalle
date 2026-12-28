@@ -247,6 +247,10 @@ document.addEventListener('change',e=>{
   if(t.dataset&&(t.dataset.k||t.dataset.a||t.dataset.c||t.dataset.tr)&&cur()){save();toastSaved('✓ Alterações salvas')}
   if(t.dataset&&t.dataset.orthoRetorno){const p=db.p.find(x=>String(x.id)===String(t.dataset.orthoRetorno));if(p&&p.orthoMensal){p.orthoProximo=t.value;save();toast('Próximo retorno salvo (sem criar agendamento)')}return}
   if(t.dataset&&t.dataset.implData){const p=db.p.find(x=>String(x.id)===String(t.dataset.implData));if(p&&p.implAtivo){p.implUltimaData=t.value;save();toast('Data salva')}return}
+  if(t.dataset&&t.dataset.hof==='1'&&cur()){
+    const p=cur();if(pmTabLvl('agd')<2||pmLvl('hof')<2){t.checked=p.hofAtivo===true;pmDeny();return;}
+    p.hofAtivo=t.checked;save();toast(t.checked?'Acompanhamento de harmonização facial ativado':'Acompanhamento de harmonização facial desativado');return;
+  }
   if(t.dataset&&t.dataset.prot==='1'&&cur()){cur().protAtivo=t.checked;if(t.checked)cur().protAltaEm=null;save();toast(t.checked?'Acompanhamento de prótese ativado':'Acompanhamento de prótese desativado');return}
   if(t.dataset&&t.dataset.protEtapa){const p=db.p.find(x=>x.id===t.dataset.protEtapa);if(p&&p.protAtivo){p.protEtapa=t.value;save();render();toast('Etapa selecionada; use Dar baixa e evoluir para registrar o procedimento')}return}
   if(t.dataset&&(t.dataset.implResumo||t.dataset.protResumo)){

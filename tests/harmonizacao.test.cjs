@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const read=p=>fs.readFileSync(p,'utf8');
 function context(perms,admin=false){
  const user={id:'staff',nome:'Profissional',perms,admin};
- const c=vm.createContext({ME:user,AUTH:{users:[user]},LOCKED:false,view:{h:'hof',id:null},A:{},db:{p:[{id:'p1',nome:'Paciente'},{id:'p2',nome:'Arquivado',arq:true}],lem:[]},document:{body:{},addEventListener(){},querySelector(){return null}},MutationObserver:class{observe(){}},requestAnimationFrame(){},window:{OralCloud:{clinicId:'c1',session:{user:{id:'staff'}},request:async(path,opts)=>({path,body:opts.body})}},esc:String,mtAlertas:()=>[]});
+ const c=vm.createContext({ME:user,AUTH:{users:[user]},LOCKED:false,view:{h:'hof',id:null},A:{},db:{p:[{id:'p1',nome:'Paciente',hofAtivo:true},{id:'p2',nome:'Arquivado',arq:true,hofAtivo:true},{id:'p3',nome:'Não sinalizado',implAtivo:true},{id:'p4',nome:'Desativado',hofAtivo:false}],lem:[]},document:{body:{},addEventListener(){},querySelector(){return null}},MutationObserver:class{observe(){}},requestAnimationFrame(){},window:{OralCloud:{clinicId:'c1',session:{user:{id:'staff'}},request:async(path,opts)=>({path,body:opts.body})}},esc:String,mtAlertas:()=>[]});
  for(const f of ['assets/js/permissions.js','assets/js/features/dashboard.js','assets/js/features/harmonizacao.js'])vm.runInContext(read(f),c);
  return c;
 }
@@ -16,6 +16,8 @@ test('bridge filtra pacientes e impede gravação sem autorização ou mudança 
  assert.equal(ctx.patients.length,1);assert.equal(ctx.patients[0].id,'p1');
  await assert.rejects(api.call(ctx,'save',{p_patient:'p1'}),/visualização/);
  await assert.rejects(api.call(ctx,'list',{p_patient:'p2'}),/inválida/);
+ await assert.rejects(api.call(ctx,'list',{p_patient:'p3'}),/inválida/);
+ await assert.rejects(api.call(ctx,'list',{p_patient:'p4'}),/inválida/);
  const r=await api.call(ctx,'list',{p_patient:'p1',p_clinic:'outra'});assert.equal(r.body.p_clinic,'c1');
  c.window.OralCloud.clinicId='c2';await assert.rejects(api.call(ctx,'list',{p_patient:'p1'}),/mudou/);
 });
@@ -23,7 +25,7 @@ test('interface real não contém paciente fictício e publicação inclui o mó
  const html=read('harmonizacao/index.html');new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
  assert.doesNotMatch(html,/Mariana Silva|2026-12-27|dados fictícios/);
  assert.match(html,/data-pick-patient/);assert.match(html,/data-pick-session/);assert.match(html,/max-width: 560px/);
- assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=490/);
+ assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=491/);
 });
 test('RPC mantém isolamento, revisão otimista e bloqueia sessão finalizada',{skip:process.env.HOF_SKIP_DB==='1'},async()=>{
  const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite();
@@ -44,4 +46,21 @@ test('RPC mantém isolamento, revisão otimista e bloqueia sessão finalizada',{
  await actor(other);assert.equal((await list(c2)).rows[0].result.length,0);await assert.rejects(list(c1));
  await actor(admin);assert.equal((await save(c1,1,true)).rows[0].result.status,'final');await assert.rejects(save(c1,2,false));await assert.rejects(db.query('select * from nexodent_hof_sessions'));
  }finally{await db.close();}
+});
+
+test('marcação na ficha e pesquisa incremental por nome sem acentos',()=>{
+ const c=context({},true);
+ vm.runInContext('db.p[2].hofAtivo=true',c);
+ assert.equal(c.window.NexoHof.context().patients.length,2);
+ vm.runInContext('db.p[2].hofAtivo=false',c);
+ assert.equal(c.window.NexoHof.context().patients.length,1);
+ const html=read('harmonizacao/index.html');const code=html.slice(html.indexOf('function normalizePatientName'),html.indexOf('function fillPatients'));
+ const search=new Function(code+';return matchingPatients')();
+ const patients=[{name:'João Silva'},{name:'Maria Sousa'},{name:'Joana Costa'}];
+ assert.deepEqual(search(patients,'joa').map(p=>p.name),['João Silva','Joana Costa']);
+ assert.deepEqual(search(patients,'silva joao').map(p=>p.name),['João Silva']);
+ assert.deepEqual(search(patients,'inexistente'),[]);
+ assert.match(html,/data-patient-results/);
+ assert.match(read('assets/js/features/patients.js'),/data-hof="1"/);
+ assert.match(read('assets/js/features/events.js'),/p\.hofAtivo=t\.checked/);
 });

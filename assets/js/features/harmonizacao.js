@@ -8,14 +8,15 @@
       throw new Error('Abra Harmonização pelo NexoDent conectado à clínica.');
     return {clinic:String(c.clinicId),user:String(c.session.user.id),level:pmLvl('hof')};
   }
-  function validPatient(id){return (db.p||[]).find(p=>String(p.id)===String(id)&&!p.arq);}
+  function eligible(p){return !!p&&!p.arq&&p.hofAtivo===true;}
+  function validPatient(id){return (db.p||[]).find(p=>String(p.id)===String(id)&&eligible(p));}
   function check(expected){const c=current();if(!expected||c.clinic!==expected.clinic||c.user!==expected.user)throw new Error('A clínica ou sessão mudou. Reabra Harmonização.');return c;}
   window.NexoHof=Object.freeze({
     access:current,
     keepFrame(){try{const c=current(),f=document.querySelector("iframe[data-hof-frame]");return !!f&&f.dataset.hofContext===JSON.stringify(c);}catch(_){return false;}},
     context(){
       const c=current();
-      return {...c,professional:ME.nome||'',patients:(db.p||[]).filter(p=>!p.arq).map(p=>({id:String(p.id),name:String(p.nome||'Paciente')})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
+      return {...c,professional:ME.nome||'',patients:(db.p||[]).filter(eligible).map(p=>({id:String(p.id),name:String(p.nome||'Paciente')})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
     },
     async call(expected,op,args){
       const c=check(expected);
@@ -42,5 +43,5 @@
     if(!b||b.dataset.t==='hof')return;
     try{if(document.querySelector("iframe[data-hof-frame]")?.contentWindow?.NexoHofCanLeave?.()===false){e.preventDefault();e.stopImmediatePropagation();}}catch(_){}
   },true);
-  window.nexoHofHtml=()=>'<div class="ov-page-head"><div><h1>Harmonização Facial</h1><p class="sub">Sessões, aplicações e documentação clínica</p></div></div><iframe data-hof-frame data-hof-context="'+esc((()=>{try{return JSON.stringify(current())}catch(_){return ''}})())+'" title="Harmonização Facial" src="./harmonizacao/index.html?build=490" style="display:block;width:100%;height:680px;border:0;background:white" loading="eager"></iframe>';
+  window.nexoHofHtml=()=>'<div class="ov-page-head"><div><h1>Harmonização Facial</h1><p class="sub">Sessões, aplicações e documentação clínica</p></div></div><iframe data-hof-frame data-hof-context="'+esc((()=>{try{return JSON.stringify(current())}catch(_){return ''}})())+'" title="Harmonização Facial" src="./harmonizacao/index.html?build=491" style="display:block;width:100%;height:680px;border:0;background:white" loading="eager"></iframe>';
 })();

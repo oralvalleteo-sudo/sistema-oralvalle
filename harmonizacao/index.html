@@ -191,6 +191,10 @@ body>*:not(#hof-preview-v4):not(script){display:none!important}
  #hof-preview-v4 .compare-pane:not(.after):empty::before{content:"Sem foto inicial";display:grid;place-items:center;height:100%;font-size:12px;color:#637486}
  #hof-preview-v4 [data-workspace] .case{margin-top:12px}
 }
+#hof-preview-v4 .hof-patient-results{display:grid;gap:4px;max-height:200px;overflow-y:auto;overscroll-behavior:contain;border:1px solid #d8e0e8;border-radius:10px;padding:6px;margin-top:6px}
+#hof-preview-v4 .hof-patient-results button{min-height:44px;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:9px 12px;border:1px solid transparent;border-radius:7px;background:white;color:#23364a}
+#hof-preview-v4 .hof-patient-results button[aria-pressed="true"]{background:#fff2e7;border-color:#f3b274;color:#9a4600;font-weight:700}
+#hof-preview-v4 [data-patient-selected]{margin-top:6px}
 @media screen and (max-width:560px){#hof-preview-v4 main{padding:2px}
  #hof-preview-v4 .hof-picker .footer{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -203,7 +207,7 @@ body>*:not(#hof-preview-v4):not(script){display:none!important}
 <div class="shell">
 <main>
 <div class="surface hof-picker"><div class="surface-head"><h2>Ficha facial</h2></div>
-<div class="form-grid"><label>Paciente cadastrado<input data-search-pat placeholder="Buscar pelo nome" autocomplete="off"></label><label>Selecionar paciente<select data-pick-patient><option value="">Selecione um paciente</option></select></label><label class="full">Sessões deste paciente<select data-pick-session disabled><option value="">Selecione uma sessão</option></select></label></div>
+<div class="form-grid"><div class="full"><label>Paciente de harmonização facial<input data-search-pat type="search" placeholder="Digite o nome do paciente" autocomplete="off" aria-controls="hof-patient-results"></label><select data-pick-patient hidden aria-hidden="true" tabindex="-1"><option value=""></option></select><div data-patient-selected class="small" aria-live="polite"></div><div id="hof-patient-results" data-patient-results class="hof-patient-results" role="group" aria-label="Pacientes de harmonização facial"></div></div><label class="full">Sessões deste paciente<select data-pick-session disabled><option value="">Selecione uma sessão</option></select></label></div>
 <div class="footer"><button type="button" class="button" data-reload>Atualizar sessões</button><button type="button" class="button primary" data-new disabled>+ Nova sessão</button></div>
 <p class="small" data-connect-msg role="status">Verificando acesso à clínica…</p></div>
 <div data-workspace hidden>
@@ -377,7 +381,7 @@ function applyLocks(){
  qa('[data-point-form] button,[data-manual],[data-demo-save],[data-save],[data-finalize],[data-clear-sign],[data-save-doc]').forEach(e=>e.disabled=disabled);
  q('[data-face]').setAttribute('aria-disabled',String(disabled));
  q('[data-new]').disabled=busy||!patient||ctx?.level<2;
- picker.disabled=busy;sessionPicker.disabled=busy||!patient;q('[data-reload]').disabled=busy||!patient;
+ picker.disabled=busy;q('[data-search-pat]').disabled=busy;qa('[data-patient-results] button').forEach(b=>b.disabled=busy);sessionPicker.disabled=busy||!patient;q('[data-reload]').disabled=busy||!patient;
  updateTools();
 }
 function setStatus(status){q('.case .status').textContent=status;}
@@ -393,11 +397,23 @@ function applySnapshot(row,readOnly){
  pads.patient.clear();pads.professional.clear();clear(false);pickView('front');rows();refreshDocs();updatePhotos();setTab('session');setStatus(row?.status==='final'?'Finalizada':'Rascunho');
  q('[data-save-message]').textContent='';applyLocks();baseline=JSON.stringify(snapshot());renderTimeline();
 }
+function normalizePatientName(text){return String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();}
+function matchingPatients(patients,query){
+ const words=normalizePatientName(query).split(/\s+/).filter(Boolean);
+ return patients.filter(p=>words.every(w=>normalizePatientName(p.name).includes(w)));
+}
 function fillPatients(){
- const search=q('[data-search-pat]').value.trim().toLocaleLowerCase('pt-BR');const current=picker.value;
- picker.replaceChildren(new Option('Selecione um paciente',''));
- for(const p of ctx.patients){if(!search||p.name.toLocaleLowerCase('pt-BR').includes(search)||p.id===current)picker.add(new Option(p.name,p.id));}
+ const current=patient?.id||'',results=q('[data-patient-results]');
+ picker.replaceChildren(new Option('',''));
+ for(const p of ctx.patients)picker.add(new Option(p.name,p.id));
  picker.value=current;
+ q('[data-patient-selected]').textContent=patient?'Selecionado: '+patient.name:'';
+ results.replaceChildren();
+ const matches=matchingPatients(ctx.patients,q('[data-search-pat]').value);
+ if(!matches.length){results.append(make('p',ctx.patients.length?'Nenhum nome encontrado.':'Nenhum paciente sinalizado. Marque Harmonização Facial nos agendamentos da ficha do paciente.','small'));return;}
+ for(const p of matches){
+  const b=make('button',p.name);b.type='button';b.disabled=busy;b.setAttribute('aria-pressed',String(p.id===current));b.onclick=()=>{if(p.id!==patient?.id){picker.value=p.id;choosePatient(p.id);}};results.append(b);
+ }
 }
 function renderSessions(selected=''){
  sessionPicker.replaceChildren(new Option('Selecione uma sessão',''));
@@ -419,15 +435,15 @@ async function fetchList(selected=''){
 }
 async function choosePatient(id){
  if(busy)return;
- if(!allowLeave()){picker.value=patient?.id||'';return;}
+ if(!allowLeave()){fillPatients();return;}
  sessionId=null;revision=0;baseline='';locked=true;q('[data-workspace]').hidden=true;
- patient=ctx.patients.find(p=>p.id===id)||null;sessionList=[];renderSessions();
+ patient=ctx.patients.find(p=>p.id===id)||null;sessionList=[];renderSessions();fillPatients();
  q('[data-new]').disabled=true;
  if(!patient){msg.textContent='Selecione um paciente.';return;}
  busy=true;applyLocks();msg.textContent='Buscando sessões…';
  try{await fetchList();msg.textContent=sessionList.length?'Selecione uma sessão ou inicie uma nova.':'Nenhuma sessão cadastrada.';}
  catch(e){patient=null;picker.value='';msg.textContent='Não foi possível abrir Harmonização. '+e.message;}
- finally{busy=false;applyLocks();}
+ finally{busy=false;fillPatients();applyLocks();}
 }
 async function loadSession(id){
  if(busy||!patient)return;if(!allowLeave()){sessionPicker.value=sessionId||'';return;}
@@ -462,9 +478,9 @@ window.NexoHofCanLeave=allowLeave;
 window.addEventListener('beforeunload',e=>{if(isDirty()){e.preventDefault();e.returnValue='';}});
 try{
  ctx=bridge()?.context();if(!ctx)throw new Error('Abra o módulo pela área autenticada do NexoDent.');
- fillPatients();msg.textContent=ctx.patients.length?'Selecione um paciente cadastrado.':'Nenhum paciente ativo encontrado.';
+ fillPatients();msg.textContent=ctx.patients.length?'Selecione um paciente de harmonização.':'Nenhum paciente sinalizado para harmonização.';
  if(typeof ResizeObserver==='function'){const resize=()=>{try{bridge().height(ctx,Math.ceil(root.getBoundingClientRect().height)+4);}catch(_){}};new ResizeObserver(resize).observe(root);}
- window.setInterval(()=>{try{const c=bridge().access();if(c.clinic!==ctx.clinic||c.user!==ctx.user||c.level!==ctx.level)throw new Error();}catch(_){locked=true;patient=null;records=[];photos.clear();signedDocs.clear();q('[data-workspace]').hidden=true;picker.replaceChildren();picker.disabled=true;q('[data-search-pat]').disabled=true;msg.textContent='Sessão encerrada. Reabra o módulo pelo NexoDent.';}},1500);
+ window.setInterval(()=>{try{const c=bridge().access();if(c.clinic!==ctx.clinic||c.user!==ctx.user||c.level!==ctx.level)throw new Error();}catch(_){locked=true;patient=null;records=[];photos.clear();signedDocs.clear();q('[data-workspace]').hidden=true;picker.replaceChildren();q('[data-patient-results]').replaceChildren();q('[data-patient-selected]').textContent='';picker.disabled=true;q('[data-search-pat]').disabled=true;msg.textContent='Sessão encerrada. Reabra o módulo pelo NexoDent.';}},1500);
 }catch(e){msg.textContent=e.message;picker.disabled=true;q('[data-search-pat]').disabled=true;}
 refreshDocs();
 })();
