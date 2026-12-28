@@ -29,7 +29,7 @@ returns text language plpgsql stable security definer set search_path=pg_catalog
 declare ref text;
 begin
  perform private.require_member(p_clinic);
- if least(private.level(p_clinic,'pac'),private.level(p_clinic,'pac.dados'),private.level(p_clinic,'pac.odo')) < case when p_write then 2 else 1 end then
+ if least(private.level(p_clinic,'pac'),private.level(p_clinic,'pac.dados'),private.level(p_clinic,'pac.odo')) < (case when p_write then 2 else 1 end) then
    raise insufficient_privilege using message='Sem acesso à harmonização facial.';
  end if;
  select id into strict ref from public.patients where clinic_id=p_clinic and slot='p' and kind='object' and legacy_id=p_patient;
