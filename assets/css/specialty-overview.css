@@ -1,0 +1,75 @@
+/* NexoDent 501: shared specialty overview, scoped to clinical specialties and laboratory. */
+#app .ov-content :is(.ov-specialty-page,.nxlab-workspace){min-width:0;max-width:100%}
+#app .ov-content .ov-specialty-page>.ov-modern-head,
+#app .ov-content .nxlab-workspace .nxlab-top{padding:0!important;margin:0 0 18px!important;border:0!important;box-shadow:none!important;background:transparent!important}
+#app .ov-content .ov-specialty-page .ov-modern-title{padding:0!important;margin:0 0 16px!important;border:0!important}
+#app .ov-content .ov-specialty-page .ov-modern-title::before{display:none!important}
+#app .ov-content :is(.ov-specialty-page .ov-modern-stats,.nxlab-workspace .nxlab-metrics){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr;align-items:stretch!important;gap:10px!important;margin:0 0 18px!important;width:100%;min-width:0}
+#app .ov-content .nxlab-workspace .nxlab-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+#app .ov-content :is(.ov-specialty-page .ov-modern-stats,.nxlab-workspace .nxlab-metrics)>.nexo-care-metric{position:relative;display:flex!important;flex-direction:column;justify-content:flex-start!important;align-items:flex-start!important;gap:7px!important;box-sizing:border-box;min-width:0;min-height:105px!important;padding:14px!important;border:1px solid #dbe0e7!important;border-radius:12px!important;box-shadow:none!important;background:var(--sf,#fff)!important}
+#app .ov-content .nexo-care-metric>strong{font-size:29px!important;line-height:1.15!important;font-weight:700!important;font-variant-numeric:tabular-nums;max-width:calc(100% - 29px);overflow-wrap:anywhere}
+#app .ov-content .nexo-care-metric>span{font-size:13px!important;line-height:1.35!important;font-weight:500!important;overflow-wrap:anywhere}
+#app .ov-content .nexo-care-metric-icon{position:absolute;top:12px;right:12px;width:27px;height:27px;display:grid;place-items:center;border-radius:7px;color:#64748b;background:#eef0f3}
+#app .ov-content .nexo-care-metric-icon svg{width:17px!important;height:17px!important;stroke:currentColor!important;fill:none!important}
+#app .ov-content .ov-specialty-page .ov-modern-list{padding:0!important;margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;min-width:0}
+#app .ov-content .nexo-care-list-head{display:flex;gap:10px;align-items:center;margin:0 0 12px;min-width:0;border:0!important}
+#app .ov-content .nexo-care-list-head h2{padding:0!important;border:0!important;margin:0!important;line-height:1.3;font-size:20px!important;font-weight:700!important;min-width:0}
+#app .ov-content .nexo-care-list-head h2::before{display:none!important}
+#app .ov-content .nexo-care-count{min-width:25px;height:25px;padding:0 7px;display:flex;justify-content:center;align-items:center;border-radius:99px;background:#e9edf2;color:#344155;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;box-sizing:border-box}
+#app .ov-content .nexo-care-tools{display:grid;gap:9px;margin:0 0 12px;min-width:0}
+#app .ov-content .nexo-care-tools input,#app .ov-content .nexo-lab-overview-filters :is(input,select){display:block;box-sizing:border-box;width:100%!important;max-width:100%!important;min-width:0!important;min-height:44px!important;margin:0!important;padding:10px 12px!important;font-size:16px!important;border-radius:10px!important;line-height:1.3}
+#app .ov-content .nexo-care-segments,#app .ov-content .nxlab-navigation{box-sizing:border-box;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-auto-rows:1fr;gap:4px!important;align-items:stretch!important;padding:4px!important;border-radius:12px!important;background:#eef0f3!important;border:1px solid #e0e4e9!important;width:100%;min-width:0}
+#app .ov-content :is(.nexo-care-segments,.nxlab-navigation)>button{display:flex!important;align-items:center!important;justify-content:center!important;box-sizing:border-box;width:100%!important;min-width:0!important;min-height:42px!important;height:100%!important;white-space:normal!important;overflow-wrap:anywhere;margin:0!important;padding:8px 5px!important;border-radius:9px!important;line-height:1.25!important;font-size:13px!important;font-weight:600!important;text-align:center;background:transparent!important;color:#465365!important;border:1px solid transparent!important;box-shadow:none!important}
+#app .ov-content :is(.nexo-care-segments,.nxlab-navigation)>button[aria-pressed=true]{background:#fff!important;border-color:#c9d0da!important;color:#253142!important;box-shadow:0 1px 3px #202c3c14!important}
+#app .ov-content .ov-specialty-page .ov-modern-row[hidden],#app .ov-content .nexo-care-empty[hidden]{display:none!important}
+#app .ov-content .ov-specialty-page .ov-modern-row{padding:0!important;border-radius:12px!important;margin:0 0 8px!important;border:1px solid #dbe0e7!important;box-shadow:none!important}
+#app .ov-content .ov-specialty-page .ov-modern-summary{display:grid!important;grid-template-columns:40px minmax(0,1.2fr) minmax(0,1fr) minmax(0,.8fr) 16px!important;grid-template-rows:auto!important;gap:10px!important;align-items:center!important;margin:0!important;padding:12px!important;min-width:0;min-height:66px;box-sizing:border-box;list-style:none}
+#app .ov-content .ov-specialty-page .ov-modern-summary::-webkit-details-marker{display:none}
+#app .ov-content .ov-specialty-page .ov-modern-summary::marker{content:""}
+#app .ov-content .nexo-care-avatar{display:grid!important;place-items:center;grid-column:1;grid-row:1;width:36px;height:36px;border-radius:50%;background:#e9edf2!important;color:#465569!important;font-size:12px!important;font-weight:700;flex-shrink:0}
+#app .ov-content .ov-specialty-page .ov-modern-name{grid-column:2!important;grid-row:1!important;min-width:0!important;max-width:100%!important;overflow-wrap:anywhere}
+#app .ov-content .ov-specialty-page .ov-modern-name strong,#app .ov-content .nxlab-workspace .nxlab-summary-name strong{font-size:15px!important;line-height:1.35!important;font-weight:650!important;overflow-wrap:anywhere}
+#app .ov-content .ov-specialty-page .ov-modern-name small{display:none!important}
+#app .ov-content .ov-specialty-page .ov-modern-date{grid-column:3!important;grid-row:1!important;min-width:0!important;font-size:12px!important;line-height:1.35!important;overflow-wrap:anywhere}
+#app .ov-content .ov-specialty-page .ov-modern-status{grid-column:4!important;grid-row:1!important;justify-self:end!important}
+#app .ov-content :is(.ov-specialty-page .ov-modern-status,.nxlab-workspace .nxlab-summary-stage){display:inline-flex!important;align-items:center!important;justify-content:center!important;min-width:0!important;width:auto!important;max-width:100%!important;margin:0!important;padding:6px 8px!important;text-align:center!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.25!important;font-size:11px!important;font-weight:650!important;border-radius:99px!important;box-sizing:border-box}
+#app .ov-content :is(.nexo-care-neutral,.nxlab-workspace .nxlab-summary-stage.nexo-care-neutral){background:#edf0f3!important;color:#455365!important;border:1px solid #dce1e7!important}
+#app .ov-content :is(.ov-specialty-page .ov-modern-ok,.nxlab-workspace .nexo-care-done){background:#e6f4eb!important;color:#28713d!important;border:1px solid #d7eadd!important}
+#app .ov-content :is(.ov-specialty-page .ov-modern-status:not(.ov-modern-ok):not(.nexo-care-neutral),.nxlab-workspace .nexo-care-warning){background:#fbf1db!important;color:#8b5818!important;border:1px solid #f1e3c6!important}
+#app .ov-content .ov-specialty-page .ov-care-arrow{grid-column:5!important;grid-row:1!important;position:static!important;transform:none!important;color:#758294!important;justify-self:end!important;font-size:23px!important;line-height:1!important}
+#app .ov-content .ov-specialty-page .ov-modern-row[open] .ov-care-arrow{transform:rotate(90deg)!important}
+#app .ov-content .ov-specialty-page .ov-modern-row>.ret-i,#app .ov-content .ov-specialty-page .ov-modern-row>.ret-act{margin:12px!important}
+#app .ov-content .nxlab-workspace .nexo-lab-overview-filters{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important;min-width:0;margin:0 0 12px!important}
+#app .ov-content .nexo-lab-overview-filters>:is(.nexo-lab-search,.nexo-care-segments){grid-column:1/-1}
+#app .ov-content .nexo-lab-overview-filters>label{min-width:0;margin:0!important;font-size:12px!important;display:flex;flex-direction:column;gap:5px}
+#app .ov-content .nxlab-workspace .nxlab-card:is(.nxlab-collapsed,.nxlab-expanded){border:1px solid #dbe0e7!important;border-radius:12px!important;box-shadow:none!important;margin:0 0 8px!important}
+#app .ov-content .nxlab-workspace .nxlab-summary{display:grid!important;grid-template-columns:36px minmax(0,1fr) minmax(0,28%) 14px!important;gap:10px!important;align-items:center!important;min-width:0;padding:12px!important}
+#app .ov-content .nxlab-workspace .nxlab-summary-name{min-width:0;overflow-wrap:anywhere}
+#app .ov-content .nxlab-workspace .nxlab-summary-right{margin:0!important;justify-content:flex-end}
+#app .ov-content .nxlab-workspace .nxlab-chevron{color:#758294!important}
+#app .ov-content .nxlab-accounts .nxlab-money-metrics>div{box-shadow:none!important;border-radius:12px!important}
+@media(max-width:760px){
+ #app .ov-content :is(.ov-specialty-page .ov-modern-stats,.nxlab-workspace .nxlab-metrics){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}
+ #app .ov-content :is(.ov-specialty-page .ov-modern-stats,.nxlab-workspace .nxlab-metrics)>.nexo-care-metric{min-height:88px!important;padding:12px!important}
+ #app .ov-content .nexo-care-metric>strong{font-size:26px!important}
+ #app .ov-content .nexo-care-metric>span{font-size:12px!important}
+ #app .ov-content .nexo-care-list-head h2{font-size:18px!important}
+ #app .ov-content .ov-specialty-page .ov-modern-summary{grid-template-columns:34px minmax(0,1fr) minmax(0,30%) 10px!important;grid-template-rows:auto auto!important;gap:3px 7px!important;padding:11px!important}
+ #app .ov-content .ov-specialty-page .nexo-care-avatar{grid-row:1/3;width:32px;height:32px}
+ #app .ov-content .ov-specialty-page .ov-modern-name{grid-column:2!important;grid-row:1!important}
+ #app .ov-content .ov-specialty-page .ov-modern-date{grid-column:2!important;grid-row:2!important;font-size:11px!important}
+ #app .ov-content .ov-specialty-page .ov-modern-status{grid-column:3!important;grid-row:1/3!important}
+ #app .ov-content .ov-specialty-page .ov-care-arrow{grid-column:4!important;grid-row:1/3!important}
+ #app .ov-content .nxlab-workspace .nxlab-summary{grid-template-columns:32px minmax(0,1fr) minmax(0,30%) 10px!important;gap:7px!important;padding:11px!important}
+ #app .ov-content .nxlab-workspace .nexo-care-avatar{width:32px;height:32px}
+ #app .ov-content .nxlab-workspace .nxlab-summary .nxlab-sub{font-size:11px!important;line-height:1.35!important}
+ #app .ov-content .nxlab-workspace .nxlab-top{display:grid!important;grid-template-columns:minmax(0,1fr);gap:12px!important}
+ #app .ov-content .nxlab-workspace .nxlab-top>.nxlab-actions>button{height:100%!important}
+ #app .ov-content .nxlab-navigation>button{min-height:52px!important;font-size:11px!important}
+}
+html[data-ov-mode="dark"] #app .ov-content :is(.nexo-care-segments,.nxlab-navigation,.nexo-care-avatar,.nexo-care-count,.nexo-care-metric-icon){background:#303946!important;color:#e4e8ef!important;border-color:#445064!important}
+html[data-ov-mode="dark"] #app .ov-content :is(.nexo-care-segments,.nxlab-navigation)>button{color:#dde3eb!important}
+html[data-ov-mode="dark"] #app .ov-content :is(.nexo-care-segments,.nxlab-navigation)>button[aria-pressed=true]{background:#475466!important;color:#fff!important;border-color:#68768a!important}
+html[data-ov-mode="dark"] #app .ov-content :is(.nexo-care-metric,.ov-specialty-page .ov-modern-row,.nxlab-workspace .nxlab-card){border-color:#445064!important}
+
+#app .ov-content .nxlab-workspace .nexo-lab-overview-filters>label:not(.nexo-lab-search){grid-column:auto!important}
