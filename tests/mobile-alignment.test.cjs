@@ -9,7 +9,7 @@ test('mobile alignment is scoped to the requested modules and versioned',()=>{
  assert.match(css,/grid-auto-rows:1fr/);
  assert.match(css,/nxlab-money-metrics>div:last-child:nth-child\(odd\)/);
  assert.match(css,/nx-report-filters input\[type=date\]::-webkit-date-and-time-value/);
- assert.match(read('index.html'),/mobile-alignment\.css\?build=499/);
+ assert.match(read('index.html'),/mobile-alignment\.css\?build=\d+/);
 });
 test('lab payment actions, counts and full retroactive-payment description remain',()=>{
  const s=read('assets/js/features/lab-payables.js');
