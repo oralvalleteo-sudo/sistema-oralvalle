@@ -239,6 +239,22 @@ body>*:not(#hof-preview-v4):not(script){display:none!important}
  #hof-preview-v4 .surface h2{font-size:17px}
  #hof-preview-v4 .hof-picker .footer .button{font-size:13px;min-height:44px}
 }
+/* NexoDent 503: navegação da ficha facial mesma linguagem da ficha clínica. */
+@media screen{
+ #hof-preview-v4 .tabs{display:flex;flex-wrap:nowrap;align-items:stretch;gap:3px;padding:4px;margin:0 0 14px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;border:1px solid #dfe3e8;border-radius:11px;background:#f5f6f8;scrollbar-width:thin;box-sizing:border-box}
+ #hof-preview-v4 .tabs .tab{position:relative;flex:0 0 auto;min-height:44px;min-width:0;max-width:100%;padding:9px 12px 12px;border:0;border-radius:7px;background:transparent;color:#566273;font-size:14px;font-weight:550;line-height:1.25;white-space:nowrap;text-align:center}
+ #hof-preview-v4 .tabs .tab[aria-selected=true]{background:#e5e8ed;color:#253142;font-weight:700;border:0}
+ #hof-preview-v4 .tabs .tab[aria-selected=true]::after{content:"";position:absolute;bottom:3px;left:14%;right:14%;height:2px;border-radius:2px;background:#64748b}
+ #hof-preview-v4 .view-buttons button[aria-pressed=true],#hof-preview-v4 .quick-select button[aria-pressed=true],#hof-preview-v4 .hof-patient-results button[aria-pressed=true]{background:#e5e8ed;border-color:#c6ced8;color:#253142}
+ #hof-preview-v4 .hof-selected-patient{background:#f5f6f8;color:#253142;border-color:#dfe3e8}
+ #hof-preview-v4 .tabs .tab:focus-visible{outline:2px solid #64748b;outline-offset:-2px}
+}
+@media screen and (max-width:560px){
+ #hof-preview-v4 .tabs .tab{font-size:13px;padding:9px 10px 12px}
+ #hof-preview-v4 .session-meta,#hof-preview-v4 .form-grid,#hof-preview-v4 .sign-grid{min-width:0}
+ #hof-preview-v4 .hof-picker .footer{grid-auto-rows:1fr;align-items:stretch}
+ #hof-preview-v4 .hof-picker .footer .button{height:100%;min-width:0}
+}
 @media print {
  body>*:not(#hof-preview-v4){display:none!important}
  #hof-preview-v4 main>.hof-picker,#hof-preview-v4 [data-workspace]>*:not([data-panel="documents"]){display:none!important}

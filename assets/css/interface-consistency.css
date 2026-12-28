@@ -1,0 +1,113 @@
+/* NexoDent 503 — correções isoladas de proporção, navegação e leitura.
+   Não alterar o menu lateral, os botões de operação clínica ou a autorização. */
+@media screen {
+ #app .ov-content{--nx-ui-line:#dfe3e8;--nx-ui-surface:#f5f6f8;--nx-ui-active:#e5e8ed;--nx-ui-ink:#253142;--nx-ui-muted:#566273;--nx-ui-indicator:#64748b}
+ html[data-ov-mode="dark"] #app .ov-content{--nx-ui-line:#43516a;--nx-ui-surface:#27313e;--nx-ui-active:#3e4a5c;--nx-ui-ink:#edf2f7;--nx-ui-muted:#c3cdd9;--nx-ui-indicator:#a5b5ca}
+ /* Dentistas/Comissões, WhatsApp, Configurações e lembretes: mesmo visual das abas da ficha. */
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"])>.tabs,
+ #app .ov-content :is(.wa-center-tabs,.cfg-page .cfg-navigation,.nr-page .lem-tabs){
+  box-sizing:border-box;max-width:100%;min-width:0;gap:3px!important;padding:4px!important;border:1px solid var(--nx-ui-line)!important;border-radius:11px!important;
+  background:var(--nx-ui-surface)!important;box-shadow:none!important;align-items:stretch!important;
+ }
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"])>.tabs,#app .ov-content .wa-center-tabs{
+  display:flex!important;flex-wrap:nowrap!important;width:100%!important
+ }
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"])>.tabs>button,
+ #app .ov-content :is(.wa-center-tabs,.cfg-page .cfg-navigation,.nr-page .lem-tabs)>button{
+  position:relative;box-sizing:border-box;min-width:0!important;max-width:100%;min-height:44px!important;margin:0!important;padding:9px 8px 12px!important;
+  border:0!important;border-radius:7px!important;background:transparent!important;color:var(--nx-ui-muted)!important;box-shadow:none!important;
+  font-size:14px!important;line-height:1.25;text-align:center;font-weight:550;white-space:normal!important;overflow-wrap:anywhere;
+ }
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"])>.tabs>button,#app .ov-content .wa-center-tabs>button{
+  flex:1 1 0!important;width:0!important;display:flex!important;align-items:center!important;justify-content:center!important
+ }
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"])>.tabs>button.on,
+ #app .ov-content :is(.wa-center-tabs,.cfg-page .cfg-navigation,.nr-page .lem-tabs)>button:is(.on,[aria-pressed="true"],[aria-current]),
+ #app .ov-content .cfg-financeiro .ov-fin-tab.is-active{
+  background:var(--nx-ui-active)!important;color:var(--nx-ui-ink)!important;border-color:var(--nx-ui-line)!important;font-weight:700!important;box-shadow:none!important
+ }
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"])>.tabs>button.on::after,
+ #app .ov-content :is(.wa-center-tabs,.cfg-page .cfg-navigation,.nr-page .lem-tabs)>button:is(.on,[aria-pressed="true"],[aria-current])::after{
+  content:"";position:absolute;bottom:2px;left:14%;right:14%;height:2px;border-radius:2px;background:var(--nx-ui-indicator)
+ }
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"])>.tabs>button[hidden],
+ #app .ov-content :is(.wa-center-tabs,.cfg-page .cfg-navigation,.nr-page .lem-tabs)>button[hidden]{display:none!important}
+ #app .ov-content :is(.cfg-page .cfg-navigation,.cfg-financeiro .ov-fin-tabs){grid-auto-rows:1fr;align-items:stretch}
+ #app .ov-content :is(.cfg-page .cfg-navigation,.cfg-financeiro .ov-fin-tabs)>button small{color:var(--nx-ui-muted);font-size:12px;line-height:1.35}
+ #app .ov-content .cfg-financeiro .ov-fin-tab{min-width:0;overflow-wrap:anywhere}
+ #app .ov-content .nr-page .lem-tabs>button{justify-content:flex-start;text-align:left}
+ #app .ov-content .nr-page .lem-tabs>button:focus-visible,
+ #app .ov-content :is(.wa-center-tabs,.cfg-page .cfg-navigation)>button:focus-visible,
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"])>.tabs>button:focus-visible{outline:2px solid var(--nx-ui-indicator)!important;outline-offset:-2px}
+ /* Indicadores de lembretes e precificação: linhas de mesma altura, valores sem cortes. */
+ #app .ov-content :is(.nr-stats,.pricing-kpis,.nc-kpis,.pricing-hour-metrics,.commission-payment-summary,.commission-totals){min-width:0;grid-auto-rows:1fr;align-items:stretch!important}
+ #app .ov-content :is(.nr-stats>div,.pricing-kpis>article,.nc-kpis>article,.pricing-hour-metrics>div,.commission-payment-summary>.card,.commission-totals>.card){box-sizing:border-box;min-width:0;height:100%;overflow-wrap:anywhere;box-shadow:none!important;border-radius:12px!important}
+ #app .ov-content :is(.pricing-kpis>article,.nc-kpis>article,.pricing-hour-metrics>div,.nr-stats>div){padding:14px!important}
+ #app .ov-content :is(.pricing-kpis,.nc-kpis,.pricing-hour-metrics,.commission-payment-summary,.commission-totals) :is(strong,b){font-variant-numeric:tabular-nums;line-height:1.25;overflow-wrap:anywhere}
+ #app .ov-content .nr-stats>div>div,#app .ov-content .nc-kpis>article>div{min-width:0}
+ #app .ov-content .nc-kpis i{color:var(--nx-ui-indicator)!important}
+ #app .ov-content .pricing-kpis{background:transparent!important;border:0!important;box-shadow:none!important;gap:10px}
+ #app .ov-content .pricing-kpis>article{border:1px solid var(--nx-ui-line)!important;background:var(--sf,#fff)!important}
+ #app .ov-content :is(.pricing-page,.procedure-catalog,.commission-list,.np-page,.wa-center,.nr-page){min-width:0;max-width:100%}
+ #app .ov-content [data-nexo-page="vd"] button[data-act="ovFinDetail"].card{container-type:inline-size;min-width:0;min-height:112px;text-align:left!important;box-shadow:none!important}
+ #app .ov-content [data-nexo-page="vd"] button[data-act="ovFinDetail"].card>strong{display:block;max-width:100%;font-variant-numeric:tabular-nums;font-size:clamp(14px,7.7cqi,22px)!important;overflow-wrap:anywhere;line-height:1.3}
+ #app .ov-content .commission-amount{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ #app .ov-content .commission-list>button[data-act="cmdent"]>span{min-width:0;overflow-wrap:anywhere}
+ #app .ov-content .dt-card .dt-nm{min-width:0;overflow-wrap:anywhere}
+ /* Tabela com rolagem local apenas, sem alargar a tela inteira. */
+ #app .ov-content :is(.pricing-table-wrap,.ov-mt-table-wrap,.ov-fin-detail-scroll,.nxlab-money-table-wrap){max-width:100%;min-width:0;overflow-x:auto}
+}
+@media screen and (max-width:760px){
+ #app .ov-content :is(.nr-stats,.pricing-kpis,.nc-kpis,.pricing-hour-metrics,.commission-payment-summary,.commission-totals){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}
+ #app .ov-content :is(.pricing-kpis,.nc-kpis,.pricing-hour-metrics,.commission-payment-summary)>:last-child:nth-child(odd){grid-column:1/-1}
+ #app .ov-content :is(.nr-stats>div,.pricing-kpis>article,.nc-kpis>article,.pricing-hour-metrics>div,.commission-payment-summary>.card,.commission-totals>.card){padding:11px!important}
+ #app .ov-content .nr-stats>div{gap:8px!important;min-height:86px;align-items:center}
+ #app .ov-content .nr-stats i{width:28px;height:28px}
+ #app .ov-content .nr-stats i svg{width:17px;height:17px}
+ #app .ov-content :is(.pricing-kpis,.nc-kpis,.pricing-hour-metrics,.commission-payment-summary,.commission-totals) :is(strong,b){font-size:clamp(15px,4.5vw,22px)!important}
+ #app .ov-content .nc-kpis article{align-items:flex-start;gap:8px!important}
+ #app .ov-content .nc-kpis article i{width:22px;height:22px}
+ #app .ov-content .nc-kpis article i svg{width:22px;height:22px}
+ #app .ov-content .nc-heading .nc-new,#app .ov-content .pricing-head .pricing-adjust{width:100%;box-sizing:border-box;text-align:center}
+ #app .ov-content .procedure-catalog .nc-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:7px!important}
+ #app .ov-content .procedure-catalog .nc-filters>button{width:100%!important;min-width:0!important;min-height:42px;justify-content:center;text-align:center;white-space:normal;overflow-wrap:anywhere;padding:8px 5px!important}
+ #app .ov-content .procedure-catalog .nc-filters>button:last-child:nth-child(odd){grid-column:1/-1}
+ #app .ov-content .commission-list>button[data-act="cmdent"]{display:grid!important;grid-template-columns:minmax(0,1fr);align-items:stretch!important;gap:10px!important;padding:12px!important}
+ #app .ov-content .commission-list>button[data-act="cmdent"]>span:last-child{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important;text-align:left!important}
+ #app .ov-content .commission-list>button[data-act="cmdent"]>span:last-child>span{min-width:0;padding:9px;border:1px solid var(--nx-ui-line);border-radius:8px;overflow-wrap:anywhere}
+ #app .ov-content .nr-page .nr-tools{display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px!important}
+ #app .ov-content .nr-page .nr-tools label{max-width:none!important;min-width:0}
+ #app .ov-content .nr-page .lem-tabs{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;overflow:visible!important}
+ #app .ov-content .nr-page .lem-tabs>button{width:100%!important;min-width:0!important;min-height:44px!important;gap:5px!important;font-size:12px!important;align-items:center}
+ #app .ov-content .nr-page .lem-tabs>button svg{width:16px;height:16px}
+ #app .ov-content .nr-page .lem-tabs>button strong{min-width:0;overflow-wrap:anywhere}
+ #app .ov-content .nr-page .lem-tabs>button:last-child:nth-child(odd){grid-column:1/-1}
+ #app .ov-content .nr-page .ov-reminder-date{margin-left:0}
+ #app .ov-content .nr-page .ov-reminder-actions{display:flex;flex-wrap:wrap;gap:8px}
+ /* Pares de campos nas telas antigas: alinhar pelas bases, nunca sobrepor data a outro campo. */
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"],[data-nexo-page="vd"],[data-nexo-page="sigdoc"],.nr-page) .row:has(>div>label):has(>div:nth-child(2)):not(:has(>button)){
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px!important;align-items:end!important;min-width:0
+ }
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"],[data-nexo-page="vd"],[data-nexo-page="sigdoc"],.nr-page) .row:has(>div>label)>div{min-width:0;width:100%!important}
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"],[data-nexo-page="vd"],[data-nexo-page="sigdoc"],.nr-page,.hc-grid,.cfg-fields,.ov-fin-fields) :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea){
+  box-sizing:border-box;min-width:0!important;max-width:100%!important
+ }
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"],[data-nexo-page="vd"],[data-nexo-page="sigdoc"],.nr-page,.hc-grid,.cfg-fields,.ov-fin-fields) input:is([type=date],[type=month],[type=time],[type=datetime-local]){-webkit-min-logical-width:0;min-width:0!important;width:100%!important}
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"],[data-nexo-page="vd"],[data-nexo-page="sigdoc"],.nr-page) .row:has(>button):not(:has(>div)){flex-wrap:wrap;align-items:stretch!important}
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"],[data-nexo-page="sigdoc"],.nr-page) .row:has(>button):not(:has(>div))>button{flex:1 1 120px;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:44px}
+ #app .ov-content .hc-grid{grid-template-columns:minmax(0,1fr)!important;align-items:end;gap:9px}
+ #app .ov-content .hc-grid .hc-f{min-width:0}
+ #app .ov-content .cfg-page .cfg-navigation{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px!important}
+ #app .ov-content .cfg-page .cfg-navigation>button:last-child:nth-child(odd){grid-column:1/-1}
+ #app .ov-content .cfg-financeiro .ov-fin-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app .ov-content .cfg-financeiro .ov-fin-tabs>button:last-child:nth-child(odd){grid-column:1/-1}
+ #app .ov-content .wa-center-tabs>button{min-height:48px!important;font-size:13px!important}
+}
+@media screen and (max-width:360px){
+ #app .ov-content :is([data-nexo-page="dt"],[data-nexo-page="cm"],[data-nexo-page="vd"],[data-nexo-page="sigdoc"],.nr-page) .row:has(>div>label):has(>div:nth-child(2)):not(:has(>button)){grid-template-columns:minmax(0,1fr)}
+}
+
+@media screen {
+ html[data-ov-mode="dark"] #app .ov-content .pricing-kpis>article :is(span,strong,small){color:var(--nx-ui-ink)!important}
+ #app .ov-content .wa-center-tabs>button[hidden]{display:none!important}
+}
