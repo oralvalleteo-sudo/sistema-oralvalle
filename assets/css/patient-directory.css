@@ -141,3 +141,53 @@ html[data-ov-mode="dark"] #app .nexo-patient-agd .missed strong{color:#ffaaa4!im
 html[data-ov-mode="dark"] #app .nexo-patient-agd .cancelled strong{color:#d2ddeb!important}
 html[data-ov-mode="dark"] #app .nexo-patient-agd .upcoming strong{color:#ffc48c!important}
 html[data-ov-mode="dark"] #app .nexo-patient-agd .nexo-agd-options label:has(input:checked){background:#533b29;border-color:#be875e;color:#ffd1ab!important}
+
+/* Ficha do paciente: navegação neutra, contínua e compacta. Escopo exclusivo do prontuário. */
+#app .ov-patient-wrap{--pt-ink:#253142;--pt-muted:#566273;--pt-line:#dfe3e8;--pt-surface:#f5f6f8;--pt-active:#e5e8ed;--pt-indicator:#64748b;min-width:0}
+#app .ov-patient-wrap .nexo-patient-head{margin:0 0 14px}
+#app .ov-patient-wrap .nexo-patient-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 15px}
+#app .ov-patient-wrap .nexo-patient-actions button{width:auto!important;min-width:0!important;min-height:40px!important;padding:8px 12px!important;box-shadow:none!important;background:transparent!important;color:var(--pt-ink)!important;border:1px solid var(--pt-line)!important;border-radius:9px!important;font-size:13px!important;white-space:nowrap}
+#app .ov-patient-wrap .nexo-patient-profile{display:flex;align-items:center;gap:12px;min-width:0}
+#app .ov-patient-wrap .nexo-patient-avatar{display:grid;place-items:center;flex:0 0 52px;width:52px;height:52px;border-radius:50%;background:var(--pt-active);color:var(--pt-ink);font-size:19px;font-weight:650}
+#app .ov-patient-wrap .nexo-patient-identity{min-width:0;flex:1}
+#app .ov-patient-wrap .nexo-patient-eyebrow{font-size:12px!important;color:var(--pt-muted)!important;margin:0 0 3px;line-height:1.3}
+#app .ov-patient-wrap .nexo-patient-identity h1{font-size:clamp(19px,3vw,28px)!important;color:var(--pt-ink)!important;line-height:1.2;margin:0 0 4px;overflow-wrap:anywhere}
+#app .ov-patient-wrap .nexo-patient-identity .sub{margin:0;line-height:1.4;font-size:13px!important;color:var(--pt-muted)!important}
+#app .ov-patient-wrap .nexo-patient-tabbar{display:flex!important;align-items:stretch;min-width:0;max-width:100%;box-sizing:border-box;border:1px solid var(--pt-line);border-radius:11px;background:var(--pt-surface);padding:4px;gap:3px;margin:0 0 18px}
+#app .ov-patient-wrap .nexo-patient-tabbar .nexo-patient-tabs{display:flex!important;flex:1 1 0!important;flex-wrap:nowrap!important;justify-content:flex-start!important;width:0!important;min-width:0!important;max-width:100%!important;overflow-x:auto!important;overflow-y:hidden!important;overscroll-behavior-x:contain;scrollbar-width:none!important;gap:3px!important;margin:0!important;padding:0!important;border:0!important;touch-action:pan-x pan-y;background:transparent!important}
+#app .ov-patient-wrap .nexo-patient-tabs::-webkit-scrollbar{display:none}
+#app .ov-patient-wrap .nexo-patient-tabbar .nexo-patient-tabs>button{display:flex!important;position:relative;align-items:center;justify-content:center;flex:0 0 auto!important;min-width:max-content!important;width:auto!important;min-height:44px!important;margin:0!important;padding:4px 2px 6px!important;background:transparent!important;color:var(--pt-muted)!important;border:0!important;box-shadow:none!important;border-radius:7px!important;font-size:14px!important;font-weight:550!important;white-space:nowrap!important}
+#app .ov-patient-wrap .nexo-patient-tabs>button span{display:block;padding:8px 10px;border-radius:7px;line-height:1.25}
+#app .ov-patient-wrap .nexo-patient-tabbar .nexo-patient-tabs>button.on{color:var(--pt-ink)!important;font-weight:700!important}
+#app .ov-patient-wrap .nexo-patient-tabs>button.on span{background:var(--pt-active)}
+#app .ov-patient-wrap .nexo-patient-tabs>button.on:after{content:"";position:absolute;bottom:1px;left:14%;right:14%;height:2px;border-radius:2px;background:var(--pt-indicator)}
+#app .ov-patient-wrap .nexo-patient-tabbar .nexo-patient-tab-arrow{display:grid!important;place-items:center;flex:0 0 28px!important;width:28px!important;min-width:28px!important;min-height:44px!important;padding:0!important;margin:0!important;border:0!important;border-radius:7px!important;background:transparent!important;color:var(--pt-muted)!important;box-shadow:none!important;font-size:25px!important;font-weight:500!important;line-height:1}
+#app .ov-patient-wrap .nexo-patient-tabbar .nexo-patient-tab-arrow[hidden]{display:none!important}
+#app .ov-patient-wrap .nexo-patient-tabbar .nexo-patient-tab-arrow:disabled{opacity:.25!important;cursor:default}
+#app .ov-patient-wrap .nexo-patient-tabbar button:focus-visible{outline:2px solid var(--pt-indicator)!important;outline-offset:-2px}
+#app .ov-patient-wrap .nexo-anam-care{padding:17px!important;margin:0 0 18px!important;border:1px solid var(--pt-line)!important;border-radius:13px!important;box-shadow:none!important}
+#app .ov-patient-wrap .nexo-anam-care h2,#app .ov-patient-wrap .nexo-anam-health-title{font-size:18px!important;color:var(--pt-ink)!important;line-height:1.3;margin:0 0 12px}
+#app .ov-patient-wrap .nexo-anam-care label{font-size:13px!important;font-weight:600!important;color:var(--pt-ink)!important;margin:11px 0 5px}
+#app .ov-patient-wrap .nexo-anam-care :is(input,select,textarea){box-sizing:border-box;max-width:100%;border:1px solid var(--pt-line)!important;border-radius:9px!important;min-height:44px;font-size:16px!important}
+#app .ov-patient-wrap .nexo-anam-care .note{font-size:12px!important;color:var(--pt-muted)!important;line-height:1.5;margin:9px 0}
+#app .ov-patient-wrap .nexo-anam-guardian{margin-top:14px;border-top:1px solid var(--pt-line)}
+#app .ov-patient-wrap .nexo-anam-guardian summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 0 0;color:var(--pt-ink)!important;font-size:14px!important;font-weight:650;cursor:pointer}
+#app .ov-patient-wrap .nexo-anam-guardian summary::-webkit-details-marker{display:none}
+#app .ov-patient-wrap .nexo-anam-guardian summary:after{content:"";width:8px;height:8px;border-right:2px solid var(--pt-muted);border-bottom:2px solid var(--pt-muted);transform:rotate(45deg);margin-right:3px;flex-shrink:0}
+#app .ov-patient-wrap .nexo-anam-guardian[open] summary:after{transform:rotate(225deg)}
+#app .ov-patient-wrap .nexo-anam-checks-grid{gap:0 18px;border:1px solid var(--pt-line);border-radius:12px;padding:3px 12px}
+#app .ov-patient-wrap .nexo-anam-checks-grid .chk{margin:0!important;padding:9px 2px!important;border:0!important;border-bottom:1px solid var(--pt-line)!important;border-radius:0!important;background:transparent!important;min-height:44px;font-size:14px!important;font-weight:500!important;gap:10px;color:var(--pt-ink)!important}
+#app .ov-patient-wrap .nexo-anam-checks-grid .chk.on{color:#aa3430!important;font-weight:650!important}
+#app .ov-patient-wrap .nexo-anam-checks-grid .chk input{width:19px!important;height:19px!important;min-height:0!important;flex:none;accent-color:var(--pt-indicator)}
+@media(max-width:640px){
+ #app .ov-patient-wrap .nexo-patient-head{margin-bottom:12px}
+ #app .ov-patient-wrap .nexo-patient-actions{margin-bottom:12px}
+ #app .ov-patient-wrap .nexo-patient-avatar{width:46px;height:46px;flex-basis:46px;font-size:17px}
+ #app .ov-patient-wrap .nexo-patient-tabbar{margin-bottom:14px}
+ #app .ov-patient-wrap .nexo-patient-tabs>button span{padding:8px}
+ #app .ov-patient-wrap .nexo-anam-care{padding:14px!important}
+ #app .ov-patient-wrap .nexo-anam-checks-grid .chk:last-child{border-bottom:0!important}
+}
+html[data-ov-mode="dark"] #app .ov-patient-wrap{--pt-ink:#e5ebf3;--pt-muted:#bec9d9;--pt-line:#43516a;--pt-surface:#202d40;--pt-active:#38465b;--pt-indicator:#a5b5ca}
+html[data-ov-mode="dark"] #app .ov-patient-wrap .nexo-anam-checks-grid .chk.on{color:#ffb1ac!important}
+@media print{#app .ov-patient-wrap .nexo-patient-tabbar,#app .ov-patient-wrap .nexo-patient-actions{display:none!important}}

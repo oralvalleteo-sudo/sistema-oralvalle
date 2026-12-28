@@ -194,9 +194,42 @@ function tabArquivos(p,renderAttachments){
 function patient(){
   const p=cur();if(!p){view.id=null;return home()}
   const t=view.tab;
-  return `<div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><button class="ghost sm" data-act="back">‹ Pacientes</button><button class="sm" data-act="printficha">🖨 Imprimir ficha completa</button></div><h1>${esc(p.nome)}${p.arq?' <span class="badge">arquivado</span>':''}</h1><p class="sub">${esc(pvFmtTel(p.tel)||'Sem telefone')}</p><button type="button" class="save-chip" id="saveStat" data-act="savebtn" title="Toque para salvar agora" aria-live="polite">${saveStatText(p)}</button>`+
-  '<div class="tabs">'+[['dados','Dados'],['anam','Anamnese'],['odo','Evolução'],['orc','Orçamentos'],['pag','Pagamentos'],['agd','Agendamentos'],['arquivos','Radiografias e documentos'],...((window.OralPatientAudit?.allowed())?[['auditoria','Histórico de alterações']]:[])].filter(x=>x[0]==='auditoria'||pmTabOk(x[0])).map(x=>`<button data-act="tab" data-t="${x[0]}" class="${t===x[0]?'on':''}">${x[1]}</button>`).join('')+'</div>'+
+  const initials=String(p.nome||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>Array.from(part)[0]).join('').toLocaleUpperCase('pt-BR')||'P';
+  return `<div class="nexo-patient-head"><div class="nexo-patient-actions"><button type="button" class="ghost sm" data-act="back">‹ Pacientes</button><button type="button" class="ghost sm" data-act="printficha" aria-label="Imprimir ficha completa">🖨 Imprimir ficha</button></div><div class="nexo-patient-profile"><span class="nexo-patient-avatar" aria-hidden="true">${esc(initials)}</span><div class="nexo-patient-identity"><p class="nexo-patient-eyebrow">Ficha do paciente</p><h1>${esc(p.nome)}${p.arq?' <span class="badge">arquivado</span>':''}</h1><p class="sub">${esc(pvFmtTel(p.tel)||'Sem telefone')}</p></div></div></div><button type="button" class="save-chip" id="saveStat" data-act="savebtn" title="Toque para salvar agora" aria-live="polite">${saveStatText(p)}</button>`+
+  '<nav class="nexo-patient-tabbar" aria-label="Seções da ficha do paciente"><button type="button" class="nexo-patient-tab-arrow" data-patient-tabs-scroll="-1" aria-label="Abas anteriores" hidden>‹</button><div class="tabs nexo-patient-tabs" data-patient-tab-scroller data-patient-key="'+esc(p.id)+'">'+[['dados','Dados'],['anam','Anamnese'],['odo','Evolução'],['orc','Orçamentos'],['pag','Pagamentos'],['agd','Agendamentos'],['arquivos','Radiografias e documentos'],...((window.OralPatientAudit?.allowed())?[['auditoria','Histórico de alterações']]:[])].filter(x=>x[0]==='auditoria'||pmTabOk(x[0])).map(x=>`<button data-act="tab" data-t="${x[0]}" class="${t===x[0]?'on':''}"${t===x[0]?' aria-current="page"':''}><span>${x[1]}</span></button>`).join('')+'</div><button type="button" class="nexo-patient-tab-arrow" data-patient-tabs-scroll="1" aria-label="Próximas abas" hidden>›</button></nav>'+
   (t==='auditoria'?window.OralPatientAudit.render(p):t==='dados'?tabDados(p):t==='anam'?tabAnam(p):t==='odo'?tabOdo(p):t==='orc'?tabOrc(p):t==='arquivos'?tabArquivos(p):t==='agd'?tabAgd(p):t==='pag'?tabPag(p):tratHtml(p));
+}
+// Reposiciona somente a faixa horizontal; não interfere na rolagem do prontuário.
+function nexoPatientTabsSync(previous) {
+  const strip=document.querySelector('[data-patient-tab-scroller]');
+  if(!strip)return;
+  const arrows=Array.from(strip.parentElement.querySelectorAll('[data-patient-tabs-scroll]'));
+  const update=()=>{
+    const max=Math.max(0,strip.scrollWidth-strip.clientWidth);
+    for(const button of arrows)button.disabled=Number(button.dataset.patientTabsScroll)<0?strip.scrollLeft<=1:strip.scrollLeft>=max-1;
+  };
+  if(previous&&previous.key===strip.dataset.patientKey)strip.scrollLeft=previous.left;
+  function fit(){
+    for(const button of arrows)button.hidden=true;
+    const overflow=strip.scrollWidth>strip.clientWidth+1;
+    for(const button of arrows)button.hidden=!overflow;
+    const active=strip.querySelector('[aria-current="page"]');
+    if(active){
+      const a=active.getBoundingClientRect(),b=strip.getBoundingClientRect();
+      if(a.left<b.left)strip.scrollLeft+=a.left-b.left;
+      else if(a.right>b.right)strip.scrollLeft+=a.right-b.right;
+    }
+    update();
+  }
+  for(const button of arrows)button.onclick=()=>strip.scrollBy({left:Number(button.dataset.patientTabsScroll)*Math.max(120,strip.clientWidth*.72),behavior:'smooth'});
+  strip.addEventListener('scroll',update,{passive:true});
+  fit();
+  if(typeof ResizeObserver==='function'){
+    if(nexoPatientTabsSync.observer)nexoPatientTabsSync.observer.disconnect();
+    const observer=new ResizeObserver(()=>{if(strip.isConnected)fit();else observer.disconnect();});
+    nexoPatientTabsSync.observer=observer;
+    observer.observe(strip.parentElement);
+  }
 }
 function orcText(p,o){
   const l=['Orçamento – '+p.nome,hojeBR()+(o.val?' · válido até '+fd(o.val):''),''];

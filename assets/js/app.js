@@ -30,6 +30,8 @@ function render() {
 
 	const sidebar = document.querySelector('.ov-sidebar');
 	const content = document.querySelector('.ov-content');
+	const patientTabs = content?.querySelector('[data-patient-tab-scroller]');
+	const previousPatientTabs = patientTabs ? {key:patientTabs.dataset.patientKey,left:patientTabs.scrollLeft} : null;
 	const sidebarScroll = sidebar ? sidebar.scrollTop : 0;
 	const contentScroll = content ? content.scrollTop : 0;
 	const pageScroll = window.scrollY;
@@ -56,6 +58,7 @@ function render() {
 	if (nextContent) nextContent.scrollTop = contentScroll;
 	if (window.scrollY !== pageScroll) window.scrollTo(0, pageScroll);
 	applyRO();
+	if (typeof nexoPatientTabsSync === 'function') nexoPatientTabsSync(previousPatientTabs);
 	ovSaveNavigation();
 }
 
