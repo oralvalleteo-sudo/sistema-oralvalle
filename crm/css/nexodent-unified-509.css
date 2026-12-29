@@ -39,16 +39,7 @@ html body main.crm-main #app :is(.metrics>div,.daily-stats>div,.goals-stats>div,
 html body main.crm-main #app :is(.metrics i,.cx-facts i){background:var(--crm-ui-soft)!important;color:var(--crm-ui-indicator)!important;border-radius:9px}
 html body main.crm-main #app :is(.crm-management-fill,.sales-insight-track>span){background:var(--crm-ui-indicator)!important}
 html body main.crm-main #app :is(.crm-management-track,.sales-insight-track){background:var(--crm-ui-soft)!important}
-/* Abas independentes; mantém a rolagem, setas e foco originais. */
-html body main.crm-main #app .crm-view-tabbar{background:transparent!important;border:0!important;padding:0!important;gap:7px!important}
-html body main.crm-main #app .crm-view-tabbar .crm-view-tabs{gap:7px!important}
-html body main.crm-main #app .crm-view-tabbar .crm-view-tabs>button[role=tab]{
- background:var(--crm-ui-card)!important;border:1px solid var(--crm-ui-line)!important;border-radius:10px!important;padding:5px 4px 8px!important
-}
-html body main.crm-main #app .crm-view-tabbar .crm-view-tabs>button[role=tab][aria-selected=true]{
- background:var(--crm-ui-active)!important;border-color:var(--crm-ui-indicator)!important;color:var(--crm-ui-ink)!important
-}
-html body main.crm-main #app .crm-view-tabbar .crm-view-tabs>button[role=tab][aria-selected=true]>span{background:transparent}
+/* Menu principal: usa exclusivamente o padrão da ficha do paciente em patient-style-tabs.css. */
 /* Controles de uso geral: neutros. Os botões principais e de decisão mantêm sua semântica. */
 html body main.crm-main #app :is(.daily-filters,.daily-work-tools,.daily-row-actions,.recovery-actions,.tasks-actions,.recovery-priority-controls,.sales-period-actions,.goals-actions,.crm-bf73-head,.crm59-card,.ops-heading,.base-leads-actions,.base-leads-triage,.base-row-actions,.crm-funil-nav-266-actions,.crm-marketing-filters) button,
 html body main.crm-main #app :is(.crm-export-csv-57,.crm-clear-filters-56,#crm-analytics-export,.crm-bf73-whatsapp,#daily-export,#ops-export,#crm-marketing-more,#refresh,#goal-edit,.priority-toggle),
