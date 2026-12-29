@@ -1,6 +1,7 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),embedded=new URLSearchParams(location.search).get('embedded')==='1'&&window.parent!==window;
 const compact=embedded&&new URLSearchParams(location.search).get('compact')==='1';
+const validRoom=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);let requestedRoom=new URLSearchParams(location.search).get('room_id');if(!validRoom(requestedRoom))requestedRoom=null;
 let cloud=window.OralCloud;
 if(embedded){document.documentElement.classList.add(compact?'chat-embedded':'chat-in-system');try{if(window.parent.location.origin===location.origin&&window.parent.OralCloud)cloud=window.parent.OralCloud;}catch{}}
 
@@ -62,6 +63,13 @@ async function selectRoom(room){
  catch(error){if(version===state.version)accessError(error);}
 }
 function accessError(error){status(error.message);if(['42501','403'].includes(error.code)||error.status===403){const unavailable=state.active;state.version++;state.active=null;state.rooms=state.rooms.filter(r=>r.id!==unavailable);renderRooms();state.messages.clear();$('messages').replaceChildren();$('composer').hidden=!dirty();$('body').readOnly=true;$('file').disabled=true;$('send').disabled=true;$('manage').hidden=true;$('title').textContent='Conversa indisponível';$('participants').textContent='Seu acesso pode ter sido alterado. Atualize as conversas.';}}
+async function openRequestedRoom(){if(!requestedRoom||!state.clinic||!state.user||state.busy)return false;const id=requestedRoom;requestedRoom=null;const version=state.version;let room=state.rooms.find(r=>r.id===id);
+ try{for(let i=0;!room&&state.roomHasMore&&i<20;i++){await rooms(true);if(version!==state.version)return false;room=state.rooms.find(r=>r.id===id);}
+ if(!room){const detail=await rpc('detail',{p_room:id});if(version!==state.version)return false;if(detail?.room?.id===id){room={id,kind:detail.room.kind,title:detail.room.title||(detail.members||[]).filter(m=>m.user_id!==state.user).map(m=>m.name).join(', ')||'Conversa'};}}
+ if(room){await selectRoom(room);return true;}status('Conversa não disponível para esta conta.');
+ }catch(error){status('Conversa não disponível para esta conta.');}
+ return false;}
+window.addEventListener('message',e=>{if(!embedded||e.source!==window.parent||e.origin!==location.origin||e.data?.type!=='nexodent:chat-open-room'||!validRoom(e.data.room_id))return;requestedRoom=e.data.room_id;openRequestedRoom();});
 async function changeClinic(){
  if(state.busy)return;if(state.clinic&&!confirmDiscard()){$('clinic').value=state.clinic;return;}
  if($('room-dialog').open)$('room-dialog').close();state.version++;const version=state.version;state.clinic=$('clinic').value;document.documentElement.classList.remove('has-chat-room');document.querySelector('header>a').href='../index.html?clinic_id='+encodeURIComponent(state.clinic);state.active=null;state.rooms=[];state.messages.clear();state.roomOffset=0;state.roomHasMore=false;state.lastRead=null;clearComposer();$('messages').replaceChildren();$('composer').hidden=true;$('manage').hidden=true;$('participants').textContent='';$('title').textContent='Escolha uma conversa';$('older').hidden=true;renderRooms();
@@ -69,6 +77,7 @@ async function changeClinic(){
  if(embedded)window.parent.postMessage({type:'nexodent:chat-context',clinic_id:state.clinic,user_id:state.user,clinic_name:$('clinic').selectedOptions[0]?.textContent},location.origin);$('new').disabled=!state.canWrite||state.people.filter(p=>p.id!==state.user).length===0;$('workspace').hidden=false;
  await rooms();
  if(version!==state.version)return;
+ if(requestedRoom&&await openRequestedRoom())return;
  if(!compact&&state.rooms.length){await selectRoom(state.rooms[0]);return;}
  status(state.people.length>1?'Equipe carregada. Conversas e arquivos ficam restritos aos participantes.':'Só você está disponível nesta clínica. Cadastre ou libere o acesso dos colegas para conversar.');}
  catch(error){if(version===state.version){$('workspace').hidden=true;status(/42883|PGRST202/.test(error.code||'')?'A comunicação ainda precisa ser instalada no servidor. Solicite a ativação ao administrador.':error.message)}}

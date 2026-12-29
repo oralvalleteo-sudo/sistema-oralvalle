@@ -8,6 +8,25 @@
     const padded = (base64url + '='.repeat((4 - base64url.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
     return Uint8Array.from(atob(padded), c => c.charCodeAt(0));
   }
+  let chatSynced='',chatSyncPromise=null;
+  async function syncChatPush(subscription,force=false){
+    const cloud=window.OralCloud,session=cloud?.session;
+    if(!session?.access_token||!session.user?.id||!('Notification' in window)||Notification.permission!=='granted')return false;
+    if(!subscription){const registration=await navigator.serviceWorker?.getRegistration(workerURL);subscription=await registration?.pushManager?.getSubscription();}
+    if(!subscription)return false;
+    let sessionId='';try{const p=session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');sessionId=JSON.parse(atob(p.padEnd(Math.ceil(p.length/4)*4,'='))).session_id||'';}catch(_){}
+    const key=session.user.id+':'+sessionId+':'+subscription.endpoint;
+    if(!force&&chatSynced===key)return true;
+    if(chatSyncPromise)return chatSyncPromise;
+    chatSyncPromise=(async()=>{
+      const response=await fetch(cloud.config.url+'/functions/v1/nexodent-chat-push',{method:'POST',headers:{'Content-Type':'application/json',apikey:cloud.config.publishableKey,Authorization:'Bearer '+session.access_token},body:JSON.stringify({mode:'register',subscription:subscription.toJSON()})});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok||!result.success)return false;
+      if(window.OralCloud?.session?.user?.id===session.user.id)chatSynced=key;
+      return true;
+    })().finally(()=>{chatSyncPromise=null;});
+    return chatSyncPromise;
+  }
   async function activatePush() {
     if (!window.isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window)) {
       throw new Error('Este aparelho não oferece suporte a Web Push neste modo.');
@@ -27,6 +46,7 @@
         applicationServerKey: keyBytes(VAPID_PUBLIC_KEY)
       });
     }
+    await syncChatPush(subscription,true).catch(()=>false);
     const response = await fetch(window.OralCloud.config.url + '/functions/v1/oralvalle-push-register', {
       method: 'POST',
       headers: {
@@ -68,7 +88,12 @@
       });
     } finally { checking = false; }
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPushStatus(); });
+  const chatTick=()=>{if(!document.hidden)syncChatPush().catch(()=>{});};
+  document.addEventListener('visibilitychange', () => { if (!document.hidden){refreshPushStatus();chatTick();} });
+  window.addEventListener('nexodent:clinic-data-loaded',chatTick);
+  window.addEventListener('nexodent:signed-out',()=>{chatSynced='';});
+  document.addEventListener('DOMContentLoaded',chatTick);
+  setInterval(chatTick,12000);chatTick();
   document.addEventListener('DOMContentLoaded', refreshPushStatus);
   // O cartão da agenda é recriado ao navegar; verificar periodicamente quando visível.
   setInterval(() => { if (!document.hidden) refreshPushStatus(); }, 12000);
@@ -84,5 +109,5 @@
       alert('Não foi possível ativar Push: ' + error.message);
     } finally { button.disabled = false; refreshPushStatus(); }
   }, true);
-  window.OralVallePush = { activatePush, checkPushStatus, refreshPushStatus };
+  window.OralVallePush = { activatePush, checkPushStatus, refreshPushStatus, syncChatPush };
 })();

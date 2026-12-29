@@ -13,8 +13,14 @@ soundButton.onclick=async event=>{const sound=window.NexoNotificationSound;if(!s
 toolbar.append(title,full,soundButton,closeButton);panel.append(toolbar);
 const probe=document.createElement('div');probe.id='nexodent-chat-safearea';document.body.append(probe,panel,launcher);
 let user='',point={x:0,y:0},frame=null,frameClinic=null,selectedClinic=null,open=false;
-const frames=[];
-const uuid=value=>typeof value==='string'&&/^[0-9a-f-]{36}$/i.test(value)?value:null;
+const frames=[];let pendingTarget=null;
+const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)?value:null;
+const query=new URLSearchParams(location.search);
+function receiveTarget(data){const clinic=uuid(data?.clinic_id),room=uuid(data?.room_id);if(!clinic||!room)return;pendingTarget={clinic,room};if(uid())openPending();}
+function openPending(){if(!pendingTarget||!uid())return;const target=pendingTarget;pendingTarget=null;openPanel(target);}
+if(uuid(query.get('chat_clinic'))&&uuid(query.get('chat_room')))pendingTarget={clinic:query.get('chat_clinic'),room:query.get('chat_room')};
+if(query.has('chat_clinic')||query.has('chat_room')){const clean=new URL(location.href);clean.searchParams.delete('chat_clinic');clean.searchParams.delete('chat_room');history.replaceState(history.state,'',clean.href);}
+navigator.serviceWorker?.addEventListener('message',event=>{if(event.data?.type==='nexodent:open-chat')receiveTarget(event.data);});
 function pageContext(){let picker=document.querySelector('#clinic');if(!picker){try{picker=document.querySelector('iframe[title="CRM"]')?.contentDocument?.querySelector('#clinic');}catch{}}return uuid(picker?.value)||uuid(window.OralCloud?.clinicId)||uuid(window.OralCloud?.config?.clinicId)||uuid(new URLSearchParams(location.search).get('clinic_id'));}
 function context(){return pageContext()||selectedClinic;}
 window.NexoChatContext={get clinicId(){return context()}};
@@ -33,11 +39,12 @@ function placePanel(){if(!open)return;const b=bounds(),width=Math.min(560,b.righ
 function layout(){const b=bounds();point={x:b.maxX,y:b.maxY};launcher.style.left=point.x+'px';launcher.style.top=point.y+'px';placePanel();}
 function visibility(){for(const entry of frames)entry.node.contentWindow?.postMessage({type:'nexodent:chat-visibility',visible:open&&entry.node===frame},location.origin);}
 function centralURL(clinic){const url=new URL('index.html',root);url.searchParams.set('tab','chat');if(clinic)url.searchParams.set('clinic_id',clinic);return url;}
-function frameURL(clinic){const url=new URL(chatURL);url.searchParams.set('embedded','1');url.searchParams.set('compact','1');if(clinic)url.searchParams.set('clinic_id',clinic);return url;}
-function openPanel(){if(!uid())return;const clinic=context();
+function frameURL(clinic,room){const url=new URL(chatURL);url.searchParams.set('embedded','1');url.searchParams.set('compact','1');if(clinic)url.searchParams.set('clinic_id',clinic);if(room)url.searchParams.set('room_id',room);return url;}
+function openPanel(target){if(!uid())return;const clinic=target?.clinic||context();
  // Trocar de clínica oculta a janela anterior; não descarta sua mensagem em edição.
  let entry=frames.find(item=>item.node===frame&&(clinic===null||item.clinic===clinic||item.requested===clinic))||frames.find(item=>item.clinic===clinic||item.requested===clinic);
- if(!entry){const node=document.createElement('iframe');node.title='Comunicação interna da clínica';node.referrerPolicy='no-referrer';node.src=frameURL(clinic).href;node.dataset.nexodentChat='true';node.addEventListener('load',visibility);entry={node,clinic,requested:clinic,title:'Chat da equipe'};frames.push(entry);panel.append(node);}
+ if(!entry){const node=document.createElement('iframe');node.title='Comunicação interna da clínica';node.referrerPolicy='no-referrer';node.src=frameURL(clinic,target?.room).href;node.dataset.nexodentChat='true';node.addEventListener('load',visibility);entry={node,clinic,requested:clinic,title:'Chat da equipe'};frames.push(entry);panel.append(node);}
+ if(target?.room)entry.node.contentWindow?.postMessage({type:'nexodent:chat-open-room',room_id:target.room},location.origin);
  frame=entry.node;frameClinic=entry.clinic;for(const item of frames)item.node.hidden=item.node!==frame;title.textContent=entry.title;
  full.href=centralURL(entry.clinic||clinic).href;open=true;panel.hidden=false;launcher.setAttribute('aria-expanded','true');launcher.setAttribute('aria-label','Fechar chat da equipe');placePanel();visibility();closeButton.focus({preventScroll:true});}
 function closePanel(){open=false;panel.hidden=true;launcher.setAttribute('aria-expanded','false');launcher.setAttribute('aria-label','Abrir chat da equipe');visibility();if(!launcher.hidden)launcher.focus({preventScroll:true});}
@@ -50,11 +57,11 @@ window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const
 });
 function session(){const next=uid();if(next!==user){open=false;panel.hidden=true;
  // Sair ou trocar de conta remove o conteúdo privado da sessão anterior.
- for(const entry of frames)entry.node.remove();frames.length=0;frame=null;frameClinic=null;selectedClinic=null;user=next;window.dispatchEvent(new Event('nexodent:chat-session'));launcher.setAttribute('aria-expanded','false');launcher.setAttribute('aria-label','Abrir chat da equipe');layout();}launcher.hidden=!user;}
+ for(const entry of frames)entry.node.remove();frames.length=0;frame=null;frameClinic=null;selectedClinic=null;user=next;window.dispatchEvent(new Event('nexodent:chat-session'));launcher.setAttribute('aria-expanded','false');launcher.setAttribute('aria-label','Abrir chat da equipe');layout();}launcher.hidden=!user;if(user&&pendingTarget)openPending();}
 window.addEventListener('nexodent:chat-unread',e=>{if(!open&&/^\d+$/.test(String(e.detail?.count)))launcher.setAttribute('aria-label','Abrir chat da equipe, '+e.detail.count+' mensagem(ns) não lida(s)');});
 window.addEventListener('resize',layout);window.visualViewport?.addEventListener('resize',layout);window.visualViewport?.addEventListener('scroll',layout);
 window.addEventListener('nexodent:clinic-data-loaded',session);document.addEventListener('visibilitychange',()=>{if(!document.hidden){session();layout();}});
 setInterval(session,1000);session();layout();
 if(!window.NexoNotificationSound&&!document.querySelector('script[data-nexodent-sound]')){const audioScript=document.createElement('script');audioScript.dataset.nexodentSound='true';audioScript.src=new URL('assets/js/notification-sound.js?build=268',root);document.body.append(audioScript);}
-if(!window.NexoChatBadge&&!document.querySelector('script[data-nexodent-chat-badge]')){const shared=document.createElement('script');shared.dataset.nexodentChatBadge='true';shared.src=new URL('assets/js/chat-badge.js?v=268',root);document.body.append(shared);}
+if(!window.NexoChatBadge&&!document.querySelector('script[data-nexodent-chat-badge]')){const shared=document.createElement('script');shared.dataset.nexodentChatBadge='true';shared.src=new URL('assets/js/chat-badge.js?v=510',root);document.body.append(shared);}
 })();

@@ -10,30 +10,36 @@ function agendaNotification(payload) {
 self.addEventListener('push', (event) => {
   let payload = null;
   try { payload = event.data?.json(); } catch (_) {}
-  const message = agendaNotification(payload);
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const chat=payload?.type==='nexodent-chat'&&uuid.test(payload.room_id)&&uuid.test(payload.clinic_id);
+  const message=chat?{title:'Nova mensagem no chat',body:'Você recebeu uma mensagem da equipe. Toque para abrir a conversa.'}:agendaNotification(payload);
   const options = {
     body: message.body,
-    tag: 'nexodent-agenda',
-    data: { type: 'nexodent:open-agenda' },
+    tag: chat?'nexodent-chat-'+payload.room_id:'nexodent-agenda',
+    data: chat?{type:'nexodent:open-chat',room_id:payload.room_id,clinic_id:payload.clinic_id}:{type:'nexodent:open-agenda'},
     icon: new URL('apple-touch-icon.png',self.registration.scope).href,
     silent: false,
     vibrate: [200,100,200],
   };
-  event.waitUntil((async()=>{await self.registration.showNotification(message.title,options);const windows=await clients.matchAll({type:'window',includeUncontrolled:true});for(const client of windows)if(client.url.startsWith(self.registration.scope))client.postMessage({type:'nexodent:push-received'});})());
+  event.waitUntil((async()=>{await self.registration.showNotification(message.title,options);const windows=await clients.matchAll({type:'window',includeUncontrolled:true});for(const client of windows)if(client.url.startsWith(self.registration.scope))client.postMessage({type:chat?'nexodent:chat-push-received':'nexodent:push-received'});})());
 });
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil((async () => {
     const scope = new URL(self.registration.scope);
     const agenda = new URL(scope.href);
-    agenda.searchParams.set('tab','ag');
+    const data=event.notification.data;
+    const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const chat=data?.type==='nexodent:open-chat'&&uuid.test(data.room_id)&&uuid.test(data.clinic_id);
+    if(chat){agenda.searchParams.set('chat_room',data.room_id);agenda.searchParams.set('chat_clinic',data.clinic_id);}
+    else agenda.searchParams.set('tab','ag');
     const clientsList = await clients.matchAll({ type:'window', includeUncontrolled:true });
     for (const client of clientsList) {
       const url = new URL(client.url);
       if (url.origin === scope.origin && [scope.pathname, scope.pathname+'index.html'].includes(url.pathname)) {
         try {
           await client.focus();
-          client.postMessage({type:'nexodent:open-agenda'});
+          client.postMessage(chat?{type:'nexodent:open-chat',room_id:data.room_id,clinic_id:data.clinic_id}:{type:'nexodent:open-agenda'});
           return;
         } catch (_) {}
       }
@@ -43,8 +49,8 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 // O shell contém apenas arquivos públicos. Respostas clínicas nunca entram no Cache Storage.
-const STATIC_CACHE = 'nexodent-public-static-509';
-const SHELL_CACHE = 'nexodent-public-shell-509';
+const STATIC_CACHE = 'nexodent-public-static-510';
+const SHELL_CACHE = 'nexodent-public-shell-510';
 const publicPath = /^(?:assets\/|legal\/)[a-zA-Z0-9_./-]+\.(?:js|css|woff2?|png|webp|svg|ico|mp3|wav)$|^(?:favicon[^/]*|apple-touch-icon\.png|icon-(?:192|512)\.png|manifest\.webmanifest)$/;
 function shellAsset(value, base) {
   const url = new URL(value, base);
