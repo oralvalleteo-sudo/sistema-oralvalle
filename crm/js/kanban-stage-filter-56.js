@@ -16,7 +16,7 @@ label.append(select);
 const clear=document.createElement('button');
 clear.type='button';clear.className='crm-clear-filters-56';clear.textContent='Limpar filtros';
 bar.append(label,clear);
-const notice=document.createElement('p');notice.className='crm-stage-notice-56';notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');
+const notice=document.createElement('p');notice.className='crm-stage-notice-56';notice.dataset.crmSection='opportunities';notice.hidden=true;notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');
 board.before(notice);
 function apply(){const value=select.value;let visible=0;
  for(const col of board.querySelectorAll('.column')){
