@@ -43,3 +43,17 @@ test('atendimentos respeitam permissão, excluem aluguel e não expõem paciente
 test('troca de clínica bloqueia o painel até carregar o novo contexto',()=>{
  const f=setup();f.html();f.c.OralCloud.clinicId='another';assert.match(f.html(),/temporariamente indisponíveis/);
 });
+
+test('report navigation reuses patient tab hooks and preserves authorized selected category',()=>{
+ const f=setup();let h=f.html();
+ assert.match(h,/class="nexo-patient-tabbar nx-r-tabbar"/);
+ assert.match(h,/class="tabs nexo-patient-tabs" data-patient-tab-scroller data-patient-key="reports"/);
+ assert.equal((h.match(/data-patient-tabs-scroll=/g)||[]).length,2);
+ assert.match(h,/data-nx-report-tab="balanceannual" class="on" aria-current="page"><span>Visão geral/);
+ f.view.reportType='procedures';h=f.html();
+ assert.match(h,/data-nx-report-tab="procedures" class="on" aria-current="page"><span>Tratamentos/);
+ assert.equal((h.match(/aria-current="page"/g)||[]).length,1);
+ const css=fs.readFileSync('assets/css/balance-summary.css','utf8');
+ assert.match(css,/\.nx-r-kpis\s*\{\s*grid-auto-rows:1fr/);
+ assert.match(css,/\.nx-balance-grid\s*\{\s*grid-auto-rows:1fr/);
+});

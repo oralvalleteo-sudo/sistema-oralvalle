@@ -70,6 +70,22 @@ await p.getByRole('button',{name:/Saldo de caixa registrado hoje/}).click();
 const snapshot=p.getByRole('complementary',{name:/Saldo de caixa registrado hoje/});
 assert.match(await snapshot.getByRole('row',{name:/dezembro/}).innerText(),/—/);
 await snapshot.getByRole('button',{name:'Fechar detalhamento'}).click();
+ // Mobile reports share the patient record's real scroll-navigation implementation.
+ const cert=require('node:fs').readFileSync('assets/js/features/certificates.js','utf8');
+ await p.addScriptTag({content:cert.slice(cert.indexOf('function nexoPatientTabsSync('),cert.indexOf('function orcText('))});
+ await p.evaluate(()=>nexoPatientTabsSync());
+ const reportTabs=p.locator('.nx-r-tabbar');
+ assert.equal(await reportTabs.locator('.nexo-patient-tabs button.on').innerText(),'Visão geral');
+ assert.equal(await reportTabs.getByRole('button',{name:'Próximas abas'}).isVisible(),true);
+ assert.equal(await reportTabs.getByRole('button',{name:'Abas anteriores'}).isDisabled(),true);
+ await reportTabs.getByRole('button',{name:'Próximas abas'}).click();
+ await p.waitForFunction(()=>document.querySelector('.nx-r-tabbar [data-patient-tab-scroller]').scrollLeft>10);
+ const cards=await p.locator('.nx-r-kpis .nx-r-kpi').evaluateAll(nodes=>nodes.map(n=>({width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height})));
+ assert.equal(cards.length,4);
+ for(const card of cards){assert.ok(Math.abs(card.width-cards[0].width)<=1);assert.ok(Math.abs(card.height-cards[0].height)<=1);}
+ const details=await p.locator('.nx-balance-groups section').evaluateAll(sections=>sections.map(section=>Array.from(section.querySelectorAll('.nx-balance-tile')).map(n=>({width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height}))));
+ for(const group of details)for(const card of group){assert.ok(Math.abs(card.width-group[0].width)<=1);assert.ok(Math.abs(card.height-group[0].height)<=1);}
+
 
 await p.locator('#nx-r-type').selectOption('balancemonthly');
 assert.equal(await p.locator('.nx-report-table tbody tr').count(),13);
@@ -190,3 +206,4 @@ assert.equal(await annualValue('Recebíveis vencidos hoje'),0);
 await p.evaluate(()=>{db.vd[1].pg[0].valor=200;render();});
 assert.equal(await annualValue('Recebíveis vencidos hoje'),300);
 assert.deepEqual(errors,[]);console.log('Mensal: referência independente do dia pago, vencimento opcional, categoria livre, totais/gráfico, união de categorias, edição/exclusão auditáveis e atualizações automáticas de laboratório/dentistas.');}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
+
