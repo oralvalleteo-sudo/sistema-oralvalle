@@ -1,0 +1,11 @@
+/* NexoDent — botões planos, mantendo cores, bordas, seleção e acessibilidade.
+   A prioridade é intencional: há módulos legados que declaram sombras com !important. */
+html :is(body,#app) :is(button,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],a.btn,a.button,label.ortho-upload,#nexodent-chat-launcher) {
+  box-shadow:none!important;
+  -webkit-box-shadow:none!important;
+}
+/* Foco de teclado continua visível; não depende mais de uma sombra. */
+html body :is(button,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],a.btn,a.button,label.ortho-upload):focus-visible {
+  outline:2px solid #64748b;
+  outline-offset:2px;
+}
