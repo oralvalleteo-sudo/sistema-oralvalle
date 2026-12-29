@@ -1,0 +1,152 @@
+
+/* NexoDent 509 — identidade visual comum do CRM. Somente apresentação.
+   Sem alterações nas permissões, nos cálculos, nos filtros ou no funil. */
+html{
+ --crm-ui-bg:#fff;--crm-ui-card:#fff;--crm-ui-soft:#f5f6f8;--crm-ui-line:#dfe3e8;
+ --crm-ui-ink:#253142;--crm-ui-muted:#566273;--crm-ui-active:#e5e8ed;--crm-ui-indicator:#64748b;
+ --crm-ui-danger:#bd4d53;--crm-ui-warning:#b78a3d;--crm-ui-ok:#39816c;
+}
+html[data-ov-mode="dark"]{
+ --crm-ui-bg:#202a37;--crm-ui-card:#27313e;--crm-ui-soft:#303b49;--crm-ui-line:#43516a;
+ --crm-ui-ink:#edf2f7;--crm-ui-muted:#c3cdd9;--crm-ui-active:#3e4a5c;--crm-ui-indicator:#a5b5ca;
+ --crm-ui-danger:#e78a90;--crm-ui-warning:#e2ba70;--crm-ui-ok:#81c9b3;
+}
+html body main.crm-main{background:var(--crm-ui-bg)!important;color:var(--crm-ui-ink)!important;min-width:0;max-width:100%!important}
+html body main.crm-main #app{min-width:0;max-width:100%}
+html body main.crm-main :is(.intro h1,.board-heading h2,.integration h2,.integration h3,.crm-preview-section-title){color:var(--crm-ui-ink)!important}
+html body main.crm-main :is(.intro p,.integration p,.integration small,.crm-management-footnote,.crm-analytics-footnote,.productivity-footnote,.sales-footnote,.base-leads-footnote){color:var(--crm-ui-muted)}
+html body main.crm-main #app :is(.integration,.crm-insights,.crm-analytics,.crm-marketing,.crm-recovery59,.crm-budget-followup73,.crm-patient-panel-52,.base-action-panel,.sales-insights>section,.crm-management-panel,.crm-analytics-grid>div,.crm-insights-grid>div){
+ background:var(--crm-ui-card)!important;border:1px solid var(--crm-ui-line)!important;border-radius:12px!important;box-shadow:none!important;min-width:0;box-sizing:border-box;
+}
+html body main.crm-main #app :is(.integration,.crm-patient-panel-52){padding:16px!important}
+html body main.crm-main #app :is(.crm-insights,.crm-analytics,.crm-recovery59,.crm-budget-followup73){padding:14px!important}
+html body main.crm-main #app :is(.metrics,.daily-stats,.goals-stats,.followup-summary,.crm-management-cards,.crm-insights-cards,.crm-analytics-summary,.ops-metrics,.crm-marketing-cards,.productivity-grid,.sales-stats,.base-leads-stats,.crm-bf73-stats){
+ min-width:0;max-width:100%;grid-auto-rows:1fr;align-items:stretch;gap:10px!important
+}
+html body main.crm-main #app :is(.metrics>div,.daily-stats>div,.goals-stats>div,.followup-summary>button,.crm-management-card,.crm-insights-card,.crm-analytics-stat,.ops-metrics>div,.crm-marketing-cards>div,.productivity-grid>div,.sales-stats>div,.base-leads-stats>div,.crm-bf73-stat,.recovery-metrics>span){
+ box-sizing:border-box;min-width:0;max-width:100%;min-height:78px;height:100%;padding:12px!important;
+ border:1px solid var(--crm-ui-line)!important;border-radius:12px!important;background:var(--crm-ui-card)!important;
+ box-shadow:none!important;overflow:visible!important;container-type:inline-size
+}
+html body main.crm-main #app :is(.metrics>div,.daily-stats>div,.goals-stats>div,.followup-summary>button,.crm-management-card,.crm-insights-card,.crm-analytics-stat,.ops-metrics>div,.crm-marketing-cards>div,.productivity-grid>div,.sales-stats>div,.base-leads-stats>div,.crm-bf73-stat,.recovery-metrics>span) :is(small,span,dt){
+ color:var(--crm-ui-muted)!important;font-size:12px!important;line-height:1.35;min-width:0;overflow-wrap:anywhere
+}
+html body main.crm-main #app :is(.metrics>div,.daily-stats>div,.goals-stats>div,.followup-summary>button,.crm-management-card,.crm-insights-card,.crm-analytics-stat,.ops-metrics>div,.crm-marketing-cards>div,.productivity-grid>div,.sales-stats>div,.base-leads-stats>div,.crm-bf73-stat,.recovery-metrics>span) :is(strong,b,dd){
+ color:var(--crm-ui-ink)!important;font-size:clamp(15px,11cqi,24px)!important;font-weight:750!important;
+ font-variant-numeric:tabular-nums;line-height:1.2;letter-spacing:-.25px;min-width:0;max-width:100%;
+ margin:4px 0 0!important;white-space:normal!important;overflow-wrap:anywhere
+}
+html body main.crm-main #app :is(.metrics i,.cx-facts i){background:var(--crm-ui-soft)!important;color:var(--crm-ui-indicator)!important;border-radius:9px}
+html body main.crm-main #app :is(.crm-management-fill,.sales-insight-track>span){background:var(--crm-ui-indicator)!important}
+html body main.crm-main #app :is(.crm-management-track,.sales-insight-track){background:var(--crm-ui-soft)!important}
+/* Abas independentes; mantém a rolagem, setas e foco originais. */
+html body main.crm-main #app .crm-view-tabbar{background:transparent!important;border:0!important;padding:0!important;gap:7px!important}
+html body main.crm-main #app .crm-view-tabbar .crm-view-tabs{gap:7px!important}
+html body main.crm-main #app .crm-view-tabbar .crm-view-tabs>button[role=tab]{
+ background:var(--crm-ui-card)!important;border:1px solid var(--crm-ui-line)!important;border-radius:10px!important;padding:5px 4px 8px!important
+}
+html body main.crm-main #app .crm-view-tabbar .crm-view-tabs>button[role=tab][aria-selected=true]{
+ background:var(--crm-ui-active)!important;border-color:var(--crm-ui-indicator)!important;color:var(--crm-ui-ink)!important
+}
+html body main.crm-main #app .crm-view-tabbar .crm-view-tabs>button[role=tab][aria-selected=true]>span{background:transparent}
+/* Controles de uso geral: neutros. Os botões principais e de decisão mantêm sua semântica. */
+html body main.crm-main #app :is(.daily-filters,.daily-work-tools,.daily-row-actions,.recovery-actions,.tasks-actions,.recovery-priority-controls,.sales-period-actions,.goals-actions,.crm-bf73-head,.crm59-card,.ops-heading,.base-leads-actions,.base-leads-triage,.base-row-actions,.crm-funil-nav-266-actions,.crm-marketing-filters) button,
+html body main.crm-main #app :is(.crm-export-csv-57,.crm-clear-filters-56,#crm-analytics-export,.crm-bf73-whatsapp,#daily-export,#ops-export,#crm-marketing-more,#refresh,#goal-edit,.priority-toggle),
+html body main.crm-main .crm-intro-actions .crm-integrations-link{
+ box-sizing:border-box;min-width:0;min-height:42px;border:1px solid var(--crm-ui-line)!important;border-radius:9px!important;
+ color:var(--crm-ui-ink)!important;background:var(--crm-ui-card)!important;box-shadow:none!important;
+ padding:8px 12px!important;font-size:13px!important;font-weight:600!important;text-shadow:none!important;white-space:normal;line-height:1.25
+}
+html body main.crm-main #app :is(.daily-filters,.recovery-priority-controls,.base-leads-triage) button[aria-pressed="true"],
+html body main.crm-main #app .followup-summary>button[aria-pressed="true"],
+html body main.crm-main #app .crm-commandbar button[aria-current="page"],
+html body main.crm-main #app #crm-marketing-receipt-origins button[aria-pressed=true]{
+ background:var(--crm-ui-active)!important;border-color:var(--crm-ui-indicator)!important;color:var(--crm-ui-ink)!important;box-shadow:none!important;font-weight:700!important
+}
+html body main.crm-main #app .base-leads-triage button[aria-pressed=true] [data-count]{color:var(--crm-ui-ink)!important;background:var(--crm-ui-card)!important}
+html body main.crm-main #app :is(.daily-filters,.daily-work-tools,.daily-row-actions,.recovery-actions,.tasks-actions,.recovery-priority-controls,.sales-period-actions,.goals-actions,.crm-bf73-head,.crm59-card,.ops-heading,.base-leads-triage,.base-row-actions) button:not(:disabled):hover{
+ border-color:var(--crm-ui-indicator)!important
+}
+html body main.crm-main #app :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--crm-ui-indicator)!important;outline-offset:2px}
+html body main.crm-main #app :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),select,textarea){
+ box-sizing:border-box;max-width:100%;min-width:0;border:1px solid var(--crm-ui-line)!important;border-radius:10px!important;background:var(--crm-ui-card)!important;
+ color:var(--crm-ui-ink)!important;box-shadow:none!important
+}
+/* Fila de atendimento e recuperação: cartões proporcionais, ações em grade. */
+html body main.crm-main #app :is(.daily-list,.recovery-list,.tasks-list,.crm-bf73-list,.crm59-list){min-width:0;gap:10px}
+html body main.crm-main #app :is(.daily-row,.recovery-item,.tasks-row,.crm-bf73-row,.crm59-card,.priority-item,.sales-row,.followup-item){
+ box-sizing:border-box;min-width:0;max-width:100%;padding:13px!important;border:1px solid var(--crm-ui-line)!important;
+ border-radius:12px!important;background:var(--crm-ui-card)!important;color:var(--crm-ui-ink)!important;box-shadow:none!important
+}
+html body main.crm-main #app :is(.daily-row,.recovery-item,.tasks-row,.crm-bf73-row,.crm59-card) :is(strong,small){overflow-wrap:anywhere;min-width:0}
+html body main.crm-main #app .daily-row>div:first-child{display:flex;flex-direction:column;gap:5px;min-width:0}
+html body main.crm-main #app .daily-row>div:first-child strong{font-size:15px;font-weight:750;color:var(--crm-ui-ink);line-height:1.3}
+html body main.crm-main #app .daily-row>div:first-child small{font-size:12px;color:var(--crm-ui-muted);line-height:1.45}
+html body main.crm-main #app .daily-row[data-daily-category="late"]{border-inline-start:3px solid var(--crm-ui-danger)!important}
+html body main.crm-main #app .daily-row[data-daily-category="today"]{border-inline-start:3px solid var(--crm-ui-warning)!important}
+html body main.crm-main #app .daily-row[data-crm-selected="true"]{background:var(--crm-ui-active)!important;box-shadow:inset 0 0 0 1px var(--crm-ui-indicator)!important}
+html body main.crm-main #app .daily-row-actions button:first-child{background:var(--crm-ui-soft)!important}
+html body main.crm-main #app .daily-extra-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px!important;margin:10px 0 14px;min-width:0}
+html body main.crm-main #app .daily-extra-stats>span{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:0;padding:10px!important;gap:4px;border:1px solid var(--crm-ui-line)!important;border-radius:11px!important;background:var(--crm-ui-card)!important;line-height:1.3}
+html body main.crm-main #app .daily-extra-stats>span small{color:var(--crm-ui-muted);font-size:12px;line-height:1.35}
+html body main.crm-main #app .daily-extra-stats>span strong{font-size:18px;font-variant-numeric:tabular-nums;color:var(--crm-ui-ink);overflow-wrap:anywhere;line-height:1.2}
+html body main.crm-main #app :is(.daily-stats,.daily-extra-stats,.daily-filters){max-width:100%}
+/* Cores clínicas/comerciais existentes são limitadas a sinalizadores de urgência e etapas. */
+html body main.crm-main #app .daily-stats>div:first-child{border-inline-start:3px solid var(--crm-ui-danger)!important}
+html body main.crm-main #app .daily-stats>div:nth-child(2){border-inline-start:3px solid var(--crm-ui-warning)!important}
+html body main.crm-main #app .daily-stats>div:nth-child(3){border-inline-start:3px solid var(--crm-ui-indicator)!important}
+html body main.crm-main #app :is(.priority-urgent,.crm-bf73-row[data-level="priority"],.crm-bf73-stat[data-level="priority"]){border-inline-start:3px solid var(--crm-ui-danger)!important}
+html body main.crm-main #app :is(.priority-high,.priority-attention,.crm-bf73-stat[data-level="pending"],.crm-bf73-stat[data-level="attention"],.crm-bf73-row[data-level="attention"],.crm-bf73-stat[data-level="followup"],.crm-bf73-row[data-level="followup"]){border-inline-start:3px solid var(--crm-ui-warning)!important}
+html body main.crm-main #app .priority-value{border-inline-start:3px solid var(--crm-ui-indicator)!important}
+html body main.crm-main #app #board .column{background:var(--crm-ui-soft)!important;border:1px solid var(--crm-ui-line)!important;border-top:3px solid var(--stage,var(--crm-ui-indicator))!important;border-radius:12px!important;box-shadow:none!important}
+html body main.crm-main #app #board .column>h3{background:var(--crm-ui-soft)!important;color:var(--crm-ui-ink)!important}
+html body main.crm-main #app #board .card{background:var(--crm-ui-card)!important;color:var(--crm-ui-ink)!important;border:1px solid var(--crm-ui-line)!important;border-inline-start:3px solid var(--stage,var(--crm-ui-indicator))!important;border-radius:10px!important;box-shadow:none!important}
+html body main.crm-main #app #board .card small{color:var(--crm-ui-muted)!important}
+html body main.crm-main #app :is(.crm59-stats,.recovery-metrics){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:9px}
+html body main.crm-main #app .crm59-stats>span{background:var(--crm-ui-card)!important;border:1px solid var(--crm-ui-line)!important;border-radius:10px;padding:10px!important;color:var(--crm-ui-ink)}
+/* Tabelas continuam editáveis/roláveis; não ocultar ações nem dados. */
+html body main.crm-main #app :is(.ops-table-wrap,.base-leads-table-wrap){max-width:100%;min-width:0;overflow-x:auto}
+html body main.crm-main #app :is(.ops-table,.base-leads-table,.employee-table) thead th{background:var(--crm-ui-soft)!important;color:var(--crm-ui-muted)!important;border-color:var(--crm-ui-line)!important}
+html body main.crm-main #app :is(.ops-table,.base-leads-table,.employee-table) td{border-color:var(--crm-ui-line)}
+html body main.crm-main #app .base-leads-table tbody tr:hover td{background:var(--crm-ui-soft)}
+/* Mobile: margens únicas, proporções e alvos de toque de 44px. */
+@media screen and (max-width:760px){
+ html.crm-embedded body main.crm-main,html body main.crm-main{padding:12px!important}
+ html body main.crm-main #app :is(.integration,.crm-patient-panel-52){padding:12px!important;margin:12px 0!important}
+ html body main.crm-main #app :is(.crm-insights,.crm-analytics,.crm-recovery59,.crm-budget-followup73){padding:10px!important}
+ html body main.crm-main #app :is(.metrics,.goals-stats,.followup-summary,.crm-management-cards,.crm-insights-cards,.crm-analytics-summary,.ops-metrics,.crm-marketing-cards,.productivity-grid,.sales-stats,.base-leads-stats,.crm-bf73-stats,.recovery-metrics,.crm59-stats){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-rows:1fr;gap:9px!important}
+ html body main.crm-main #app :is(.metrics>div,.daily-stats>div,.goals-stats>div,.followup-summary>button,.crm-management-card,.crm-insights-card,.crm-analytics-stat,.ops-metrics>div,.crm-marketing-cards>div,.productivity-grid>div,.sales-stats>div,.base-leads-stats>div,.crm-bf73-stat,.recovery-metrics>span){min-height:72px;padding:10px!important}
+ html body main.crm-main #app .metrics>div{display:grid!important;grid-template-columns:28px minmax(0,1fr)!important;grid-template-rows:auto auto;gap:5px 7px!important;align-content:center}
+ html body main.crm-main #app .metrics i{width:28px;height:28px;font-size:15px;grid-column:1;grid-row:1;align-self:center}
+ html body main.crm-main #app .metrics small{grid-column:2;grid-row:1;align-self:center;font-size:11px!important}
+ html body main.crm-main #app .metrics strong{grid-column:1/-1;grid-row:2;font-size:clamp(15px,13cqi,23px)!important;margin:0!important}
+ html body main.crm-main #app .daily-stats{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;margin:12px 0!important;gap:7px!important}
+ html body main.crm-main #app .daily-stats>div{min-height:62px;padding:8px!important;gap:4px}
+ html body main.crm-main #app .daily-stats>div small{font-size:11px!important}
+ html body main.crm-main #app .daily-stats>div strong{font-size:22px!important;margin:0!important}
+ html body main.crm-main #app .daily-filters{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px!important;margin:10px 0 12px!important}
+ html body main.crm-main #app .daily-filters button{width:100%;min-height:44px;font-size:12px!important}
+ html body main.crm-main #app :is(.daily-toolbar,.daily-work-tools,.ops-toolbar,.crm-marketing-filters,.base-leads-toolbar){display:grid!important;grid-template-columns:minmax(0,1fr);gap:9px!important;min-width:0}
+ html body main.crm-main #app :is(.daily-toolbar,.daily-work-tools,.ops-toolbar,.crm-marketing-filters,.base-leads-toolbar)>label{min-width:0!important;width:100%!important;max-width:none!important;margin:0!important}
+ html body main.crm-main #app :is(.daily-toolbar,.daily-work-tools,.ops-toolbar,.crm-marketing-filters,.base-leads-toolbar) :is(input:not([type=checkbox]),select){width:100%!important;min-height:44px!important;font-size:16px!important}
+ html body main.crm-main #app .daily-extra-stats{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:8px!important}
+ html body main.crm-main #app .daily-extra-stats>span:last-child{grid-column:1/-1}
+ html body main.crm-main #app .daily-extra-stats>span strong{font-size:19px}
+ html body main.crm-main #app .daily-row{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:10px!important}
+ html body main.crm-main #app .daily-row>.daily-row-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important;width:100%!important;min-width:0}
+ html body main.crm-main #app .daily-row-actions button{grid-column:auto!important;width:100%!important;min-height:44px!important;padding:7px 6px!important;white-space:normal!important;line-height:1.25;font-size:12px!important}
+ html body main.crm-main #app .daily-row-actions button:last-child:nth-child(odd){grid-column:1/-1!important}
+ html body main.crm-main #app :is(.recovery-item,.tasks-row,.crm-bf73-row,.crm59-card){flex-wrap:wrap;align-items:flex-start;gap:9px!important}
+ html body main.crm-main #app :is(.recovery-actions,.tasks-actions){display:flex;flex-wrap:wrap;gap:7px!important;max-width:100%}
+ html body main.crm-main #app :is(.recovery-actions,.tasks-actions)>button{flex:1 1 110px;min-height:44px}
+ html body main.crm-main #app :is(.crm-management-grid,.crm-insights-grid,.crm-analytics-grid,.sales-insights,.base-action-columns){grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+ html body main.crm-main #app :is(.cx-facts){grid-template-columns:1fr!important}
+}
+@media screen and (max-width:360px){
+ html body main.crm-main #app .daily-stats>div{padding:7px 5px!important}
+ html body main.crm-main #app .daily-stats>div small{font-size:10px!important}
+ html body main.crm-main #app .metrics>div{grid-template-columns:24px minmax(0,1fr)!important;gap:4px!important}
+ html body main.crm-main #app .metrics i{width:24px;height:24px}
+}
+/* Não interferir nos estados de visibilidade, inclusive abas dependentes da permissão. */
+html body main.crm-main #app [hidden]{display:none!important}
