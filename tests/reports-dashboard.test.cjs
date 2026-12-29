@@ -65,3 +65,36 @@ test('ano e consultar ficam em duas células iguais, com rótulo separado',()=>{
  const css=fs.readFileSync('assets/css/balance-summary.css','utf8');
  assert.match(css,/\.nx-balance-year \{ display:grid!important; grid-template-columns:repeat\(2,minmax\(0,1fr\)\); grid-template-rows:auto 46px/);
 });
+
+test('pagamentos do laboratório usam data efetiva, não a data do trabalho, e não duplicam vínculo manual',async()=>{
+ const f=setup();
+ f.view.reportType='labpayments';f.view.reportFrom='2026-12-01';f.view.reportTo='2026-12-29';
+ f.c.NexoLabRead={loaded:true,clinicId:'clinic',orders:[{id:'old-order',laboratory:'Lab fictício',received_at:'2026-11-02',laboratory_cost:900}]};
+ let loads=0; f.c.NexoLabLoad=async()=>{loads++;return f.c.NexoLabRead};
+ f.c.OralCloud.request=async path=>path.includes('general_expenses')?[
+  {id:'linked',description:'Parcela vinculada',category:'Laboratório',amount:300,paid_at:'2026-12-10',external_reference:'LABPAY-paid'},
+  {id:'manual',description:'Pagamento manual',category:'Laboratório',amount:80,paid_at:'2026-12-12'},
+  {id:'unpaid',description:'Não pago',category:'Laboratório',amount:500},
+  {id:'outside',description:'Fora do período',category:'Laboratório',amount:700,paid_at:'2026-11-30'}
+ ]:path.includes('lab_payment_events')?[
+  {id:'paid',source_order_id:'old-order',kind:'payment',amount:300,paid_at:'2026-12-10'},
+  {id:'opening',source_order_id:'old-order',kind:'opening',amount:100,paid_at:'2026-12-10'},
+  {id:'outside',source_order_id:'old-order',kind:'payment',amount:200,paid_at:'2026-11-20'}
+ ]:path.includes('lab_settlements')?[{source_order_id:'old-order',paid_amount:100,paid_at:'2026-12-03'}]:[];
+ assert.match(f.html(),/Carregando pagamentos do período/);
+ await new Promise(setImmediate);
+ const h=f.html();
+ assert.equal(loads,1);
+ assert.match(h,/Total pago no período<\/span><strong>R\$\s*480,00/);
+ assert.match(h,/Registros de pagamento<\/span><strong>3/);
+ assert.match(h,/Lab fictício: R\$\s*400,00/);
+ assert.match(h,/Pagamento manual/);
+ assert.doesNotMatch(h,/Parcela vinculada|Não pago|Fora do período/);
+ assert.match(h,/2026-12-10/);
+ assert.match(h,/2026-12-03/);
+ // Consulta não depende da disponibilidade de metadados dos trabalhos.
+ f.c.NexoLabRead={loaded:false,clinicId:'clinic',orders:[]};
+ assert.match(f.html(),/Total pago no período<\/span><strong>R\$\s*480,00/);
+ f.c.OralCloud.clinicId='another';
+ assert.match(f.html(),/temporariamente indisponíveis/);
+});

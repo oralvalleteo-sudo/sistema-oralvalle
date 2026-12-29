@@ -54,9 +54,9 @@
   Promise.all([
    read('expenses','Despesas gerais',fetchAllFinancial('/rest/v1/nexodent_general_expenses?select=id,description,category,amount,reference_month,created_at,due_date,planned_paid_at,paid_at,voided_at,external_reference'+filter,state.clinic)),
    read('lab','Laboratório',Promise.all([
-    fetchAllFinancial('/rest/v1/nexodent_lab_payment_events?select=id,source_order_id,amount,paid_at,kind'+filter,state.clinic),
-    fetchAllFinancial('/rest/v1/nexodent_lab_settlements?select=source_order_id,paid_amount,paid_at&clinic_id=eq.'+encodeURIComponent(state.clinic)+'&order=source_order_id.asc',state.clinic)
-   ]).then(([events,settlements])=>labPaymentsWithLegacy(events,settlements)))
+    fetchAllFinancial('/rest/v1/nexodent_lab_payment_events?select=id,source_order_id,amount,paid_at,payment_method,kind'+filter,state.clinic),
+    fetchAllFinancial('/rest/v1/nexodent_lab_settlements?select=source_order_id,paid_amount,paid_at,payment_method&clinic_id=eq.'+encodeURIComponent(state.clinic)+'&order=source_order_id.asc',state.clinic)
+   ]).then(([events,settlements])=>{state.labEvents=events;state.labSettlements=settlements;return labPaymentsWithLegacy(events,settlements);}))
   ]).then(()=>{
    if(balanceSources!==state)return;
    state.loading=false;state.loadedAt=Date.now();
@@ -294,10 +294,8 @@
    return {heads:['Referência da parcela','Data','Paciente','Laboratório','Trabalho','Forma','Saída efetiva'],items:items.map(x=>[x.source_reference,x.paid_at,patient(x.patient_id),x.laboratory||'',x.work_description||'',x.payment_method||'',cash(x.amount)]),summary:ready?`Pagamentos individuais após implantação do histórico: ${cash(total)} · ${items.length} parcela(s) no período. Cada parcela aparece uma vez pelo seu ID. Saldos antigos (opening) são excluídos para não duplicar pagamentos históricos. Este é um razão auxiliar de saídas laboratoriais; NÃO foi inserido no caixa geral nem reconciliado com despesas manuais.`:'Clique em “Carregar laboratório” para consultar as saídas efetivas por parcela. Nenhum lançamento foi criado no caixa geral.'};
   }
   if(type==='labpayments'){
-   const id=window.OralCloud?.clinicId,mirror=window.NexoLabRead;
-   const ready=mirror?.loaded&&mirror.clinicId===id&&labSettlementClinic===id&&labEventsClinic===id;
-   const orders=ready?(mirror.orders||[]).filter(o=>o.status!=='Cancelado'&&n(o.laboratory_cost)>0&&dateOK(o.received_at||o.due_at,a,b)):[];
-   return {heads:['Referência','Paciente','Laboratório','Trabalho','Custo','Pago','Pendente'],items:orders.map(o=>{const paid=labPaidForOrder(o.id).paid,cost=n(o.laboratory_cost);return ['LAB-'+o.id,patient(o.patient_id),o.laboratory||'',o.work_description||'',cash(cost),cash(paid),cash(Math.max(0,cost-paid))];}),summary:ready?'Pagamentos acumulados nos trabalhos selecionados pela data de referência. Não representam saídas do período.':'Carregue os trabalhos e pagamentos antes de exportar.'};
+   const data=labPeriodData(a,b);
+   return {heads:['Data do pagamento','Laboratório','Descrição','Origem','Valor pago'],items:data.ready?data.payments.map(row=>[row.date,labPaymentName(row),row.description||'Pagamento ao laboratório',row.source,cash(row.cents/100)]):[],summary:data.ready?'Pagamentos efetivos no período: '+cash(data.total/100)+' · '+data.payments.length+' registro(s). Valores conciliados sem duplicar despesas vinculadas.':'Pagamentos indisponíveis: aguarde a consulta financeira.'};
   }
   if(type==='labcash'){
    const id=window.OralCloud?.clinicId;
@@ -695,36 +693,59 @@
   window.dispatchEvent(new Event('nexodent:lab-payments-updated'));
   await loadLabSettlements();await loadLabEvents();if(view.h==='reports')render();
  }
- function labPaymentSummary(a,b){
-  const sources=balanceState(),model=window.NexoCashModel;
-  if(!model||sources.expenses===null||sources.lab===null)
-   return '<p class="note">Total de pagamentos do período: '+(sources.loading?'Carregando…':'Indisponível')+'</p>';
-  const ledger=model.calculate({expenses:sources.expenses,lab:sources.lab,from:a,to:b});
+ function labPeriodData(a,b){
+  const sources=balanceState(),model=window.NexoCashModel,mirror=window.NexoLabRead;
+  if(!model||sources.expenses===null||sources.lab===null)return {ready:false,payments:[],total:0,warnings:[]};
+  const accounts=mirror?.loaded&&mirror.clinicId===sources.clinic?mirror.orders||[]:[];
+  const ledger=model.calculate({expenses:sources.expenses,lab:sources.lab,labAccounts:accounts,from:a,to:b});
   const payments=ledger.rows.filter(model.isLabPayment);
-  const manual=payments.filter(row=>row.source==='Despesa manual');
+  return {ready:true,payments,total:payments.reduce((sum,row)=>sum+row.cents,0),warnings:ledger.warnings};
+ }
+ function labPaymentName(row){return row.laboratory||(row.source==='Despesa manual'?'Despesas manuais de laboratório':'Laboratório não identificado');}
+ function loadLabReportOrders(force=false){
+  const state=balanceState();
+  if(!clinicReady()||!allowed('labpayments')||state.ordersLoading||state.ordersAttempted&&!force)return;
+  state.ordersLoading=true;state.ordersAttempted=true;state.ordersError='';
+  Promise.resolve().then(()=>window.NexoLabLoad(force)).then(snapshot=>{
+   if(!snapshot?.loaded||snapshot.clinicId!==state.clinic)throw Error('Trabalhos não disponíveis nesta clínica.');
+  }).catch(error=>{state.ordersError=error.message||String(error);}).finally(()=>{
+   if(balanceSources!==state)return;
+   state.ordersLoading=false;
+   if(view.h==='reports'&&view.reportType==='labpayments')render();
+  });
+ }
+ function labPaymentSummary(a,b){
+  const data=labPeriodData(a,b);
+  if(!data.ready)return '<p class="note">Total de pagamentos do período: '+(balanceState().loading?'Carregando…':'Indisponível')+'</p>';
+  const manual=data.payments.filter(row=>row.source==='Despesa manual');
   const total=rows=>cash(rows.reduce((sum,row)=>sum+row.cents,0)/100);
-  return `<p>Pagamentos a laboratórios no período: <strong>${total(payments)}</strong></p>
+  return `<p>Pagamentos a laboratórios no período: <strong>${cash(data.total/100)}</strong></p>
    <p class="note">Despesas de laboratório pagas e sem vínculo com parcela: ${total(manual)}. Despesas com vínculo confirmado são contadas junto à parcela uma única vez.</p>
-   ${manual.length?`<details><summary>Ver despesas pagas de laboratório (${manual.length})</summary><ul>${manual.map(row=>`<li>${safe(row.date)} · ${safe(row.description)} · ${cash(row.cents/100)}</li>`).join('')}</ul></details>`:''}
-   ${ledger.warnings.length?`<p role="status">Conferência necessária: ${safe(ledger.warnings.join(' · '))}</p>`:''}`;
+   ${data.warnings.length?`<p role="status">Conferência necessária: ${safe(data.warnings.join(' · '))}</p>`:''}
+   <div style="overflow:auto"><table class="nx-report-table" style="width:100%"><thead><tr><th>Data de pagamento</th><th>Laboratório</th><th>Descrição</th><th>Valor pago</th></tr></thead><tbody>${data.payments.map(row=>`<tr><td>${safe(row.date)}</td><td>${safe(labPaymentName(row))}</td><td>${safe(row.description||'Pagamento ao laboratório')}</td><td>${safe(cash(row.cents/100))}</td></tr>`).join('')||'<tr><td colspan="4">Nenhum pagamento realizado no período.</td></tr>'}</tbody></table></div>`;
  }
  function labPaymentHtml(a,b){
   const id=window.OralCloud?.clinicId;
-  const mirror=window.NexoLabRead;
+  const mirror=window.NexoLabRead, sources=balanceState();
+  if(sources.lab!==null&&Array.isArray(sources.labEvents)&&Array.isArray(sources.labSettlements)){
+   labEvents=sources.labEvents;labEventsClinic=id;
+   labSettlements=Object.fromEntries(sources.labSettlements.map(x=>[String(x.source_order_id),x]));labSettlementClinic=id;
+   labSettlementError='';labEventsError='';
+  }
   const loaded=mirror?.loaded&&mirror.clinicId===id;
   const paidLoaded=labSettlementClinic===id;
   const orders=loaded?(mirror.orders||[]).filter(o=>o.status!=='Cancelado'&&n(o.laboratory_cost)>0&&dateOK(o.received_at||o.due_at,a,b)):[];
   const total=orders.reduce((v,o)=>v+n(o.laboratory_cost),0);
   const eventsLoaded=labEventsClinic===id;
   const paid=paidLoaded?orders.reduce((v,o)=>v+(eventsLoaded?labPaidForOrder(o.id).paid:0),0):0;
-  const ready=loaded&&paidLoaded&&eventsLoaded;
+  const ready=loaded&&paidLoaded&&eventsLoaded&&sources.lab!==null;
   const lines=ready?orders.map(o=>{
    const st=labSettlements[String(o.id)]||{};
    const amount=labPaidForOrder(o.id).paid;const cost=n(o.laboratory_cost);
    const editable=labWritable();
    return `<tr><td>${safe('LAB-'+o.id)}</td><td>${safe(patient(o.patient_id))}</td><td>${safe(o.laboratory||'')}</td><td>${safe(o.work_description||'')}</td><td>${safe(cash(cost))}</td><td>${safe(cash(amount))}</td><td>${safe(cash(Math.max(0,cost-amount)))}</td><td>${editable?`<input style="width:100px" id="nx-lab-new-amount-${safe(o.id)}" type="number" min="0.01" max="${Math.max(0,cost-amount)}" step="0.01" placeholder="Nova parcela"><input id="nx-lab-new-date-${safe(o.id)}" type="date" value="${today()}"><select id="nx-lab-new-method-${safe(o.id)}">${['','Pix','Dinheiro','Transferência','Cartão','Boleto','Outro'].map(m=>`<option value="${m}">${m||'Forma'}</option>`).join('')}</select><button data-nx-lab-add="${safe(o.id)}" ${cost-amount<0.01?'disabled':''}>Registrar parcela</button>`:'Somente consulta'}</td></tr>`;
   }).join(''):'';
-  return `${labPaymentsVisual(orders,ready)}<div class="card"><h2>Controle de pagamentos aos laboratórios</h2>${labPaymentSummary(a,b)}<p class="note">${ready?`Custo previsto: ${cash(total)} · Pago nos trabalhos listados: ${cash(paid)} · Pendente: ${cash(Math.max(0,total-paid))}`:'Carregue os trabalhos e os pagamentos para consultar os valores.'} Cada parcela nova gera um registro individual. Pagamentos anteriores permanecem no controle legado e não são lançados novamente. Nenhum pagamento movimenta automaticamente o caixa. Não cadastre novamente como despesa sem conciliação.</p>${labSettlementError?`<p class="note">Erro: ${safe(labSettlementError)}</p>`:''}<button type="button" id="nx-lab-refresh">Carregar trabalhos e pagamentos</button><div style="overflow:auto"><table style="width:100%"><thead><tr>${['Referência','Paciente','Laboratório','Trabalho','Custo','Pago','Pendente','Pagamento'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${lines||'<tr><td colspan="8">Nenhum registro carregado no período.</td></tr>'}</tbody></table></div></div>`;
+  return `${labPaymentsVisual(a,b)}<div class="card"><h2>Controle de pagamentos aos laboratórios</h2>${labPaymentSummary(a,b)}<h3>Trabalhos por data de referência</h3><p class="note">${ready?`Custo previsto: ${cash(total)} · Pago nos trabalhos listados: ${cash(paid)} · Pendente: ${cash(Math.max(0,total-paid))}`:'Carregue os trabalhos e os pagamentos para consultar os valores.'} Cada parcela nova gera um registro individual. Pagamentos anteriores permanecem no controle legado e não são lançados novamente. Nenhum pagamento movimenta automaticamente o caixa. Não cadastre novamente como despesa sem conciliação.</p>${sources.ordersError?`<p class="note">Trabalhos: ${safe(sources.ordersError)}</p>`:''}<button type="button" id="nx-lab-refresh" ${sources.ordersLoading?'disabled':''}>${sources.ordersLoading?'Carregando trabalhos…':'Atualizar trabalhos e pagamentos'}</button><div style="overflow:auto"><table style="width:100%"><thead><tr>${['Referência','Paciente','Laboratório','Trabalho','Custo','Pago','Pendente','Pagamento'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${lines||'<tr><td colspan="8">Nenhum registro carregado no período.</td></tr>'}</tbody></table></div></div>`;
  }
  function financeDashboard(d){
   if(!d.ready)return '<p class="note" role="status">Painel aguardando carregamento das despesas e parcelas laboratoriais. Os valores abaixo não devem ser usados antes da atualização.</p>';
@@ -957,11 +978,12 @@
   const sum=xs=>reportMoney(reportSum(xs,x=>n(x.amount)));
   return reportTiles([['Despesas cadastradas',reportNumber(list.length),'Todas as despesas carregadas'],['Pagas',sum(paid)],['Pendentes',sum(pending)],['Vencidas',sum(overdue)]])+'<div class="nx-r-charts">'+reportDonut('Despesas pagas por categoria',reportGroups(paid,x=>x.category,x=>n(x.amount)))+reportRank('Contas pendentes por categoria',reportGroups(pending,x=>x.category,x=>n(x.amount)),reportMoney)+'</div>';
  }
- function labPaymentsVisual(orders,ready){
-  if(!ready)return reportCard('Resumo de pagamentos',reportEmpty('Carregue os trabalhos e pagamentos para visualizar os gráficos.'));
-  const list=orders.map(o=>({lab:o.laboratory||'A definir',cost:n(o.laboratory_cost),paid:labPaidForOrder(o.id).paid}));
-  const pending=x=>Math.max(0,x.cost-x.paid);
-  return reportTiles([['Trabalhos listados',reportNumber(list.length)],['Custo cadastrado',reportMoney(reportSum(list,x=>x.cost))],['Pago nos trabalhos',reportMoney(reportSum(list,x=>x.paid))],['Saldo por trabalho',reportMoney(reportSum(list,pending))]])+'<div class="nx-r-charts">'+reportDonut('Pagamentos por laboratório',reportGroups(list,x=>x.lab,x=>x.paid))+reportRank('Valores pendentes por laboratório',reportGroups(list,x=>x.lab,pending),reportMoney)+'</div>';
+ function labPaymentsVisual(a,b){
+  const data=labPeriodData(a,b);
+  if(!data.ready)return reportCard('Resumo de pagamentos',reportEmpty(balanceState().loading?'Carregando pagamentos do período…':'Pagamentos indisponíveis. Use Atualizar dados financeiros para tentar novamente.'));
+  const payments=data.payments;
+  const manual=payments.filter(row=>row.source==='Despesa manual');
+  return reportTiles([['Total pago no período',reportMoney(data.total/100)],['Registros de pagamento',reportNumber(payments.length)],['Pagamentos registrados no laboratório',reportMoney(reportSum(payments.filter(row=>row.source==='Laboratório'),x=>x.cents)/100)],['Despesas manuais de laboratório',reportMoney(reportSum(manual,x=>x.cents)/100)]])+'<div class="nx-r-charts">'+reportDonut('Pagamentos por laboratório',reportGroups(payments,labPaymentName,x=>x.cents/100))+reportRank('Pagamentos por data',reportGroups(payments,x=>x.date,x=>x.cents/100),reportMoney)+'</div>';
  }
  const reportTabGroups=[['Visão geral',['balanceannual','balancemonthly']],['Financeiro',['finance','balancedentists','dentists','cashcomplete','generalexpenses','cashcontrol','cashverified','cashflow']],['Atendimentos',['attendance','patients']],['Tratamentos',['procedures']],['Laboratório',['labpayments','laboratory','labledger','labposting','labmatching','labexpenses','labreconcile','labhistory','labcash']]];
  // Reutiliza o mesmo componente e sincronização horizontal da ficha do paciente.
@@ -1007,6 +1029,7 @@
   const type=current();if(!type)return '<div class="card"><h2>Sem acesso aos relatórios</h2><p>Solicite ao administrador as permissões necessárias.</p></div>';
   view.reportType=type;
   if(usesFinancialSources(type))loadBalance(Date.now()-balanceState().loadedAt>=60000);
+  if(type==='labpayments')loadLabReportOrders();
   const chosenYear=view.balanceYear&&view.balanceYear!=='all'?view.balanceYear:today().slice(0,4);
   const [a,b]=(type==='balanceannual'||type==='balancemonthly')?[chosenYear+'-01-01',chosenYear+'-12-31']:[view.reportFrom||today().slice(0,7)+'-01',view.reportTo||today()];
   const currentYear=Number(today().slice(0,4));
@@ -1055,7 +1078,7 @@
   e.preventDefault();e.stopImmediatePropagation();
   if(!clinicReady()||!allowed('labpayments'))return;
   const btn=refresh||save;btn.disabled=true;
-  try{if(refresh){await window.NexoLabLoad(true);await loadLabSettlements();await loadLabEvents();if(window.view?.h==='reports')window.render();}
+  try{if(refresh){loadBalance(true);loadLabReportOrders(true);if(window.view?.h==='reports')window.render();}
    else await addLabEvent(save.getAttribute('data-nx-lab-add'));
   }catch(err){alert('Laboratório: '+(err.message||err));btn.disabled=false;}
  },true);
@@ -1087,13 +1110,13 @@
   e.preventDefault();e.stopImmediatePropagation();
   if(!clinicReady() || !commercial())return;
   const type=document.getElementById('nx-r-type')?.value;
-  if(load){if(!allowed(type))return;if(usesFinancialSources(type)){loadBalance(true);render();return;}load.disabled=true;Promise.resolve((type==='cashcomplete')?Promise.all([window.NexoGeneralExpenses.load(),loadLabEvents(),loadLabMatches(),loadLabPosted()]):(type==='labposting'||type==='cashverified'||type==='cashcontrol')?Promise.all([loadLabEvents(),loadLabMatches(),loadLabPosted()]):type==='labmatching'?Promise.all([loadLabEvents(),loadLabMatches()]):(type==='labexpenses'||type==='cashflow')?loadLabExpenses():type==='labcash'?loadLabCash():type==='labhistory'?loadLabEvents():window.NexoLabLoad(true)).then(()=>(type==='labpayments'||type==='labreconcile')?Promise.all([loadLabSettlements(),loadLabEvents()]):null).then(()=>render()).catch(err=>{alert('Falha ao carregar laboratório: '+(err.message||err));load.disabled=false});return;}
+  if(load){if(!allowed(type))return;if(usesFinancialSources(type)){loadBalance(true);if(type==='labpayments')loadLabReportOrders(true);render();return;}load.disabled=true;Promise.resolve((type==='cashcomplete')?Promise.all([window.NexoGeneralExpenses.load(),loadLabEvents(),loadLabMatches(),loadLabPosted()]):(type==='labposting'||type==='cashverified'||type==='cashcontrol')?Promise.all([loadLabEvents(),loadLabMatches(),loadLabPosted()]):type==='labmatching'?Promise.all([loadLabEvents(),loadLabMatches()]):(type==='labexpenses'||type==='cashflow')?loadLabExpenses():type==='labcash'?loadLabCash():type==='labhistory'?loadLabEvents():window.NexoLabLoad(true)).then(()=>(type==='labpayments'||type==='labreconcile')?Promise.all([loadLabSettlements(),loadLabEvents()]):null).then(()=>render()).catch(err=>{alert('Falha ao carregar laboratório: '+(err.message||err));load.disabled=false});return;}
   if(!allowed(type))return;
   const year=document.getElementById('nx-r-year')?.value;
   if((type==='balanceannual'||type==='balancemonthly')&&year){if(!/^(19|20)\d{2}$/.test(year))return;view.balanceYear=year;view.reportFrom=year+'-01-01';view.reportTo=year+'-12-31';}
   const [a,b]=isBalance(type)?[view.reportFrom,view.reportTo]:dates();if(!validDate(a)||!validDate(b)||a>b){alert('Informe um período válido, com a data inicial anterior ou igual à final.');return}
   view.reportType=type;view.reportFrom=a;view.reportTo=b;
-  if(apply){if(isBalance(type)&&balanceState().errors.length)loadBalance(true);render();return}
+  if(apply){if(usesFinancialSources(type)&&balanceState().errors.length)loadBalance(true);if(type==='labpayments')loadLabReportOrders();render();return}
   // Revalidar contexto e permissões imediatamente antes de exportar.
   if(!clinicReady() || !allowed(type))return;
   const r=rows(type,a,b);
@@ -1115,6 +1138,6 @@
   balanceSources=null;
   if(view.h==='reports'&&usesFinancialSources(view.reportType))render();
  });
- window.addEventListener('nexodent:lab-payments-updated',()=>{balanceSources=null;if(view.h==='reports'&&usesFinancialSources(view.reportType))render();labEvents=[];labEventsClinic=null;labSettlements={};labSettlementClinic=null;labCashRows=[];labCashClinic=null;labExpenseRows=[];labExpenseClinic=null;});
+ window.addEventListener('nexodent:lab-payments-updated',()=>{balanceSources=null;labEvents=[];labEventsClinic=null;labSettlements={};labSettlementClinic=null;labCashRows=[];labCashClinic=null;labExpenseRows=[];labExpenseClinic=null;if(view.h==='reports'&&usesFinancialSources(view.reportType))render();});
 })();
 
