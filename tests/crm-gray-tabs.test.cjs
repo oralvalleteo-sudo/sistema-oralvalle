@@ -10,7 +10,7 @@ test('CRM retains six accessible tabs and versioned gray menu assets',()=>{
  assert.deepEqual([...nav.matchAll(/data-crm-view="([^"]+)"/g)].map(m=>m[1]),groups);
  assert.equal((nav.match(/role="tab"/g)||[]).length,6);
  assert.equal((html.match(/data-crm-tabs-scroll="/g)||[]).length,2);
- assert.match(html,/css\/patient-style-tabs\.css\?v=498/);
+ assert.match(html,/css\/patient-style-tabs\.css\?v=512/);
  assert.match(html,/js\/layout-tabs\.js\?v=498/);
 });
 test('CRM tab scroll controls, restored selection, keyboard navigation and panel visibility',()=>{
