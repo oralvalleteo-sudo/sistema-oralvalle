@@ -1,0 +1,52 @@
+/* NexoDent — acabamento da tela de comissões e do diálogo Pix. */
+#app .ov-content .commission-dentist-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+#app .ov-content .commission-dentist-header>div{min-width:0;overflow-wrap:anywhere}
+#app .ov-content .commission-dentist-header>button{flex:none;min-height:42px;white-space:normal}
+#app .ov-content .commission-pix-action{margin-top:10px}
+#app .ov-content .commission-pix-action:empty{display:none}
+#app .ov-content .commission-pix-action>.nexo-pix-trigger{width:100%;min-height:44px;margin:0;box-sizing:border-box;text-align:center}
+#app .ov-content .commission-dentist-card .commission-payment-summary{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-auto-rows:1fr;gap:10px!important;margin:12px 0}
+#app .ov-content .commission-dentist-card .commission-payment-summary>.card{display:flex;flex-direction:column;justify-content:center;gap:6px;grid-column:auto!important;min-width:0;min-height:108px;height:auto!important;margin:0!important;padding:12px!important;box-sizing:border-box;border:1px solid var(--nx-ui-line,var(--ln))!important;box-shadow:none!important}
+#app .ov-content .commission-dentist-card .commission-payment-summary>.card>.note{display:block;margin:0!important;line-height:1.35;font-size:12px;overflow-wrap:normal}
+#app .ov-content .commission-dentist-card .commission-payment-summary>.card>.commission-amount{font-size:clamp(16px,2vw,23px)!important;line-height:1.2;font-variant-numeric:tabular-nums}
+#app .ov-content .commission-dentist-card .commission-payment-summary>.commission-due{border-color:var(--ac,#F28C28)!important}
+#app .ov-content .commission-payment-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;margin-top:10px}
+#app .ov-content .commission-payment-fields>div{min-width:0;display:grid;grid-template-rows:auto 48px;gap:6px}
+#app .ov-content .commission-payment-fields label{font-size:13px;line-height:1.3;margin:0!important}
+#app .ov-content .commission-payment-fields input{display:block;box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%!important;height:48px!important;min-height:48px!important;max-height:48px!important;margin:0!important;padding:0 8px!important;font-size:14px!important;line-height:normal!important}
+#app .ov-content .commission-payment-fields input[type="date"]::-webkit-date-and-time-value{text-align:left;white-space:nowrap;min-width:0}
+#app .ov-content .commission-payment-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:10px;margin-top:12px}
+#app .ov-content .commission-payment-actions:empty{display:none}
+#app .ov-content .commission-payment-actions>button{box-sizing:border-box;width:100%;min-width:0;min-height:44px;margin:0!important;padding:8px!important;white-space:normal;line-height:1.3;text-align:center}
+#app .ov-content .commission-payment-actions>button:only-child{grid-column:1/-1}
+#app .ov-content .commission-month-details .pg>span:first-child{min-width:0;overflow-wrap:anywhere}
+#app .ov-content .commission-month-details .pg>span:last-child{flex:0 0 auto;max-width:43%;overflow-wrap:anywhere}
+dialog.nexo-pix-dialog{box-sizing:border-box;width:min(420px,calc(100vw - 32px));max-height:85vh;margin:auto!important;padding:22px!important;border:1px solid var(--ln)!important;border-radius:16px!important;background:var(--sf)!important;color:var(--ink)!important;box-shadow:0 16px 48px #0003!important;overflow:auto}
+dialog.nexo-pix-dialog::backdrop{background:#17212d66}
+dialog.nexo-pix-dialog h2{margin:0 0 6px;font-size:20px}
+dialog.nexo-pix-dialog>p{margin:0 0 15px;color:var(--mut)}
+dialog.nexo-pix-dialog form{display:grid;gap:10px}
+dialog.nexo-pix-dialog form label{margin:0}
+dialog.nexo-pix-dialog form input{box-sizing:border-box;width:100%;min-width:0;font-size:16px;height:48px;margin:0}
+dialog.nexo-pix-dialog form [role="status"]{margin:0;min-height:18px;font-size:13px;line-height:1.4;color:var(--mut)}
+dialog.nexo-pix-dialog button{min-height:44px;white-space:normal;line-height:1.3;margin:0}
+dialog.nexo-pix-dialog .nexo-pix-copy{width:100%;background:var(--ac,#F28C28)!important;color:#17212d!important;border:1px solid var(--ac,#F28C28)!important;font-weight:700}
+dialog.nexo-pix-dialog .nexo-pix-copy:disabled{opacity:.55;cursor:default}
+dialog.nexo-pix-dialog .nexo-pix-dialog-actions{display:flex;gap:8px}
+dialog.nexo-pix-dialog .nexo-pix-dialog-actions>button{flex:1;min-width:0}
+dialog.nexo-pix-dialog [hidden]{display:none!important}
+@media(max-width:760px){
+ #app .ov-content .commission-dentist-header{align-items:stretch;flex-direction:column;gap:8px}
+ #app .ov-content .commission-dentist-header>button{align-self:flex-start}
+ #app .ov-content .commission-dentist-card .commission-payment-summary{grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:1fr}
+ #app .ov-content .commission-dentist-card .commission-payment-summary>.card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;gap:5px 10px;min-height:74px}
+ #app .ov-content .commission-dentist-card .commission-payment-summary>.card>.note:first-child{font-size:13px;font-weight:650}
+ #app .ov-content .commission-dentist-card .commission-payment-summary>.card>.commission-amount{font-size:18px!important;text-align:right;max-width:100%;overflow-wrap:anywhere}
+ #app .ov-content .commission-dentist-card .commission-payment-summary>.card>.note:last-child{grid-column:1/-1}
+ #app .ov-content .commission-payment-actions>button{font-size:13px!important}
+}
+@media(max-width:340px){
+ #app .ov-content .commission-payment-fields{grid-template-columns:minmax(0,1fr)}
+ #app .ov-content .commission-dentist-card .commission-payment-summary>.card{grid-template-columns:minmax(0,1fr)}
+ #app .ov-content .commission-dentist-card .commission-payment-summary>.card>.commission-amount{text-align:left}
+}

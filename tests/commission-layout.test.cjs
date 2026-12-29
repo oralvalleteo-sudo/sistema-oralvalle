@@ -1,0 +1,31 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync('assets/js/features/payee-pix.js','utf8');
+test('Pix: só consulta ao abrir; permite copiar e editar sem exibir chave na lista',async()=>{
+ const el=()=>({listeners:{},addEventListener(k,f){this.listeners[k]=f},value:'',disabled:false,hidden:false});
+ const field=el(),copy=el(),status=el(),submit=el(),close=el(),form=el(),dialog=el();
+ form.querySelector=s=>({'input':field,'[role="status"]':status,'[type="submit"]':submit,'.nexo-pix-copy':copy,'.nexo-pix-dialog-actions [type="button"]':close})[s];
+ dialog.querySelector=()=>form;dialog.setAttribute=()=>{};dialog.style={};dialog.showModal=()=>{dialog.open=true};dialog.close=()=>{dialog.open=false;dialog.listeners.close()};dialog.remove=()=>{};
+ let handler,reads=0,copied='',saved='pix-teste@example.invalid';
+ const document={createElement:()=>dialog,body:{append(){}},addEventListener:(e,f)=>{handler=f}};
+ const window={addEventListener(){},OralCloud:{enabled:true,clinicId:'clinic',request:async(path,options)=>{if(options)saved=options.body.pix_key;else reads++;return [{pix_key:saved}]}}};
+ const ctx=vm.createContext({window,document,URLSearchParams,pmLvl:()=>2,esc:x=>String(x),navigator:{clipboard:{writeText:async x=>{copied=x}}}});
+ vm.runInContext(source,ctx);
+ const html=window.NexoPayeePix.button('dentist','1','Teste');
+ assert.match(html,/Chave Pix/);assert.doesNotMatch(html,/data-dentist-pix|pix-teste/);assert.equal(reads,0);
+ await handler({target:{closest:()=>({dataset:{payeePix:'dentist',payeeId:'1',payeeName:'Teste'}})}});
+ assert.equal(reads,1);assert.equal(field.value,saved);assert.equal(copy.disabled,false);
+ await copy.listeners.click();assert.equal(copied,saved);assert.match(status.textContent,/copiada/);
+ field.value='nova-chave';field.listeners.input();assert.equal(copy.disabled,true);
+ await form.listeners.submit({preventDefault(){}});assert.equal(saved,'nova-chave');assert.equal(copy.disabled,false);
+ await copy.listeners.click();assert.equal(copied,saved);
+ close.listeners.click();assert.equal(dialog.open,false);
+});
+test('comissões: arquivos versionados e campos preservados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),comm=fs.readFileSync('assets/js/features/commissions.js','utf8');
+ const css=fs.readFileSync('assets/css/commission-layout.css','utf8');
+ assert.match(html,/commission-layout\.css\?build=\d+/);
+ for(const s of ['commission-payment-fields','commission-payment-actions','data-cpv','data-cpd','data-cpo','data-act="cpay"','data-act="cpayretro"','data-act="cpayextra"'])assert.ok(comm.includes(s),s);
+ assert.match(css,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(css,/grid-template-columns:minmax\(0,1fr\)!important/);
+ assert.match(css,/height:48px!important/);
+});
