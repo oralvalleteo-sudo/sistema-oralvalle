@@ -91,3 +91,47 @@ body .nexo-agenda-page .ag-flow-content .slot-free:hover{background:#eaf5ff!impo
 #app .ov-content .nexo-agenda-page :is(.ag-date-panel,.ag-new-form,.ag-rental-panel,.ov-agenda-chairs>.card){
   box-shadow:none!important;
 }
+
+/* NexoDent 508 — filtro de dentistas integrado, apenas no celular. */
+.ag-dent-filter :is(.ag-dent-icon,.ag-dent-value,.ag-dent-chevron){display:none}
+@media screen and (max-width:760px){
+ #app .ov-content .nexo-agenda-page .ag-date-panel>.ag-dent-row{
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-items:stretch!important;
+  width:100%!important;max-width:100%!important;min-width:0!important;gap:10px!important;margin:14px 0 0!important
+ }
+ #app .ov-content .nexo-agenda-page .ag-date-panel .ag-dent-filter{
+  --ag-filter-bg:#f5f6f8;--ag-filter-line:#dfe3e8;--ag-filter-ink:#253142;--ag-filter-muted:#566273;--ag-filter-icon:#e9edf2;
+  box-sizing:border-box;position:relative;display:grid!important;grid-template-columns:38px minmax(0,1fr) 16px;
+  grid-template-rows:auto auto;column-gap:10px;row-gap:2px;align-items:center;align-content:center;
+  width:100%!important;min-width:0!important;max-width:100%!important;min-height:58px;
+  background:var(--ag-filter-bg)!important;border:1px solid var(--ag-filter-line)!important;border-radius:12px;padding:9px 12px!important;box-shadow:none!important
+ }
+ html[data-ov-mode="dark"] #app .ov-content .nexo-agenda-page .ag-date-panel .ag-dent-filter{
+  --ag-filter-bg:#27313e;--ag-filter-line:#43516a;--ag-filter-ink:#edf2f7;--ag-filter-muted:#c3cdd9;--ag-filter-icon:#354254
+ }
+ #app .ov-content .nexo-agenda-page .ag-date-panel .ag-dent-icon{
+  grid-column:1;grid-row:1/3;display:grid;place-items:center;width:38px;height:38px;border-radius:9px;
+  background:var(--ag-filter-icon);color:var(--ag-filter-muted);pointer-events:none
+ }
+ #app .ov-content .nexo-agenda-page .ag-date-panel .ag-dent-icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+ #app .ov-content .nexo-agenda-page .ag-date-panel .ag-dent-filter>label{
+  grid-column:2;grid-row:1;display:block!important;min-width:0;margin:0!important;color:var(--ag-filter-muted)!important;
+  font-size:12px!important;font-weight:600!important;line-height:1.2!important
+ }
+ #app .ov-content .nexo-agenda-page .ag-date-panel .ag-dent-value{
+  display:block;grid-column:2;grid-row:2;min-width:0;color:var(--ag-filter-ink);font-size:clamp(14px,4.1vw,17px);
+  font-weight:700;line-height:1.25;text-align:left;overflow-wrap:anywhere;pointer-events:none
+ }
+ #app .ov-content .nexo-agenda-page .ag-date-panel .ag-dent-chevron{
+  display:block;grid-column:3;grid-row:1/3;justify-self:center;width:8px;height:8px;border-right:2px solid var(--ag-filter-muted);
+  border-bottom:2px solid var(--ag-filter-muted);transform:rotate(45deg) translateY(-2px);pointer-events:none
+ }
+ /* O select real cobre todo o cartão: toque em qualquer ponto e navegação por teclado funcionam. */
+ #app .ov-content .nexo-agenda-page .ag-date-panel .ag-dent-filter>#agDent{
+  position:absolute!important;inset:0!important;display:block!important;box-sizing:border-box!important;width:100%!important;
+  height:100%!important;min-width:0!important;min-height:44px!important;max-width:100%!important;margin:0!important;
+  opacity:0!important;z-index:2;cursor:pointer;font-size:16px!important
+ }
+ #app .ov-content .nexo-agenda-page .ag-date-panel .ag-dent-filter:focus-within{outline:2px solid #64748b;outline-offset:2px}
+ #app .ov-content .nexo-agenda-page .ag-date-panel .ag-dent-row>.ag-help{width:100%;min-width:0;font-size:12px!important;line-height:1.45!important;overflow-wrap:anywhere;text-align:left}
+}

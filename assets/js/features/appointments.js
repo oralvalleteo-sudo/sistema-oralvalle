@@ -74,6 +74,12 @@ function agPatient(a){
   const pode=(typeof pmLvl!=='function'||pmLvl('pac')>=1)&&db.p.some(p=>String(p.id)===String(a.pid));
   return pode?`<button type="button" class="ag-patient ag-patient-link" data-act="open" data-id="${a.pid}" title="Abrir prontuário">${nome}</button>`:`<span class="ag-patient">${nome}</span>`;
 }
+// A seleção permanece nativa; a apresentação móvel ocupa toda a largura.
+function agDentFilter(dentists,dent){
+  const active=dentists.find(d=>dent===d.id);
+  const label=active?active.nome:'Todos os dentistas';
+  return `<div class="ag-dent-filter"><span class="ag-dent-icon" aria-hidden="true">${typeof ovIcon==='function'?ovIcon('pac'):''}</span><label for="agDent">Dentista</label><span class="ag-dent-value" aria-hidden="true">${esc(label)}</span><span class="ag-dent-chevron" aria-hidden="true"></span><select id="agDent"><option value="todos">Todos os dentistas</option>${dentists.map(d=>`<option value="${esc(d.id)}"${dent===d.id?' selected':''}>${esc(d.nome)}</option>`).join('')}</select></div>`;
+}
 function agHtml(){
   const today=tdy(),pts=db.p.filter(p=>!p.arq),dts=db.dt.filter(d=>d.ativo!==false);
   const date=view.agDate||today, dent=view.agDent||'todos';
@@ -89,7 +95,7 @@ function agHtml(){
   const summary=`<dl class="ag-day-summary" aria-label="Resumo da agenda do dia">
     ${indicators.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}
   </dl>`;
-  const dateNav=`<div class="card ag-date-panel" style="margin-bottom:12px"><div class="row" style="align-items:center;justify-content:space-between;flex-wrap:wrap"><div><h1 style="margin:0">Agenda do dia</h1><div class="note" style="margin:2px 0 0">${fd(date)}</div></div><div class="row" style="margin:0;align-items:center"><button class="ghost sm" data-act="agdate" data-d="-1">‹</button><input id="agDate" type="date" value="${date}" style="width:auto;min-width:145px"><button class="ghost sm" data-act="agdate" data-d="1">›</button><button class="sm" data-act="agtoday">Hoje</button></div></div>${summary}<div class="row" style="margin-top:12px;align-items:center"><div><label for="agDent">Dentista</label><select id="agDent"><option value="todos">Todos os dentistas</option>${dts.map(d=>`<option value="${esc(d.id)}"${dent===d.id?' selected':''}>${esc(d.nome)}</option>`).join('')}</select></div><div class="note ag-help" style="margin:0">Dois consultórios: cada atendimento ocupa um consultório e o dentista não pode ter dois horários sobrepostos.</div></div></div>`;
+  const dateNav=`<div class="card ag-date-panel" style="margin-bottom:12px"><div class="row" style="align-items:center;justify-content:space-between;flex-wrap:wrap"><div><h1 style="margin:0">Agenda do dia</h1><div class="note" style="margin:2px 0 0">${fd(date)}</div></div><div class="row" style="margin:0;align-items:center"><button class="ghost sm" data-act="agdate" data-d="-1">‹</button><input id="agDate" type="date" value="${date}" style="width:auto;min-width:145px"><button class="ghost sm" data-act="agdate" data-d="1">›</button><button class="sm" data-act="agtoday">Hoje</button></div></div>${summary}<div class="row ag-dent-row" style="margin-top:12px;align-items:center">${agDentFilter(dts,dent)}<div class="note ag-help" style="margin:0">Dois consultórios: cada atendimento ocupa um consultório e o dentista não pode ter dois horários sobrepostos.</div></div></div>`;
   const SLOT0=7*60,SLOT1=20*60,STEP=30;
   const agClosed=a=>['Faltou','Cancelado','Compareceu','Reagendou'].includes(a.st)||Boolean(a.vid);
   const agExpanded=a=>String(view.agExpanded||'')===String(a.id);
