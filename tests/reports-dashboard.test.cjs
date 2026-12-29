@@ -57,3 +57,11 @@ test('report navigation reuses patient tab hooks and preserves authorized select
  assert.match(css,/\.nx-r-kpis\s*\{\s*grid-auto-rows:1fr/);
  assert.match(css,/\.nx-balance-grid\s*\{\s*grid-auto-rows:1fr/);
 });
+
+test('ano e consultar ficam em duas células iguais, com rótulo separado',()=>{
+ const f=setup();const h=f.html();
+ assert.match(h,/<label for="nx-r-year">Ano de referência<\/label><select id="nx-r-year">/);
+ assert.match(h,/<\/select>\s*<button type="button" class="ghost" id="nx-r-apply">Consultar<\/button>/);
+ const css=fs.readFileSync('assets/css/balance-summary.css','utf8');
+ assert.match(css,/\.nx-balance-year \{ display:grid!important; grid-template-columns:repeat\(2,minmax\(0,1fr\)\); grid-template-rows:auto 46px/);
+});

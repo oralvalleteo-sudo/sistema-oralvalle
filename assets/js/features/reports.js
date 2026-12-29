@@ -1027,7 +1027,7 @@
    <label style="display:flex;flex-direction:column;gap:7px;font-weight:650">Tipo de relatório<select id="nx-r-type" >${Object.entries(kinds).filter(([k])=>allowed(k)).map(([k,v])=>`<option value="${k}" ${k===type?'selected':''}>${safe(v)}</option>`).join('')}</select></label>
    ${type==='generalexpenses'?'':isBalance(type)?`
     <div class="nx-balance-year">
-     <label for="nx-r-year">Ano de referência<select id="nx-r-year">${yearOptions.map(y=>`<option value="${y}" ${String(y)===chosenYear?'selected':''}>${y}</option>`).join('')}${!yearOptions.includes(Number(chosenYear))?`<option value="${safe(chosenYear)}" selected>${safe(chosenYear)}</option>`:''}</select></label>
+     <label for="nx-r-year">Ano de referência</label><select id="nx-r-year">${yearOptions.map(y=>`<option value="${y}" ${String(y)===chosenYear?'selected':''}>${y}</option>`).join('')}${!yearOptions.includes(Number(chosenYear))?`<option value="${safe(chosenYear)}" selected>${safe(chosenYear)}</option>`:''}</select>
      <button type="button" class="ghost" id="nx-r-apply">Consultar</button>
     </div>`:`
     <div class="nx-report-period" style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">

@@ -74,6 +74,8 @@ await snapshot.getByRole('button',{name:'Fechar detalhamento'}).click();
  const cert=require('node:fs').readFileSync('assets/js/features/certificates.js','utf8');
  await p.addScriptTag({content:cert.slice(cert.indexOf('function nexoPatientTabsSync('),cert.indexOf('function orcText('))});
  await p.evaluate(()=>nexoPatientTabsSync());
+ const yearBox=await p.locator('#nx-r-year').boundingBox(),consultBox=await p.locator('#nx-r-apply').boundingBox();
+ for(const prop of ['y','width','height'])assert.ok(Math.abs(yearBox[prop]-consultBox[prop])<=1,'Ano e Consultar devem ter o mesmo '+prop);
  const reportTabs=p.locator('.nx-r-tabbar');
  assert.equal(await reportTabs.locator('.nexo-patient-tabs button.on').innerText(),'Visão geral');
  assert.equal(await reportTabs.getByRole('button',{name:'Próximas abas'}).isVisible(),true);
