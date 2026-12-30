@@ -48,3 +48,46 @@ test('anexos de 2 MB e 10 MB, rejeição acima do limite e atualização sem per
  const over=Buffer.alloc(10*1024*1024+1,65);over.write('%PDF-1.4');await assert.rejects(send(db,room,'',{name:'grande.pdf',mime:'application/pdf',base64:over.toString('base64')}),/10 MB/);
  await db.exec(fs.readFileSync('supabase/migrations/202611110009_chat_file_limit_10mb.sql','utf8'));assert.equal(Number((await db.query('select count(*) n from nexodent_chat_files')).rows[0].n),2);
  }finally{await db.close()}});
+
+test('exclusão individual preserva os demais participantes e só mostra mensagens novas',async()=>{
+ const db=await database();
+ try{
+  await db.exec(fs.readFileSync('supabase/migrations/20261230000100_chat_delete_for_me.sql','utf8'));
+  await login(db,users[0]);
+  const room=await create(db,[users[1]]);
+  const remove=()=>db.query('select nexodent_chat_delete_for_me($1,$2)',[C1,room]);
+  const rooms=async()=> (await db.query('select nexodent_chat_rooms_list($1) r',[C1])).rows[0].r.rooms;
+  const history=async()=> (await db.query('select nexodent_chat_messages_page($1,$2) r',[C1,room])).rows[0].r.messages.map(m=>m.body);
+  await send(db,room,'antes');
+  await login(db,users[2]);
+  await assert.rejects(remove(),e=>e.code==='42501');
+  await login(db,users[1]);
+  await remove();
+  assert.deepEqual(await rooms(),[]);
+  assert.deepEqual(await history(),[]);
+  await login(db,users[0]);
+  assert.deepEqual(await history(),['antes']);
+  await send(db,room,'depois');
+  await login(db,users[1]);
+  assert.equal((await rooms()).length,1);
+  assert.deepEqual(await history(),['depois']);
+  await remove();
+  await create(db,[users[0]]);
+  assert.equal((await rooms())[0].last_message,null);
+ }finally{await db.close()}
+});
+
+test('Enter envia uma vez, Shift+Enter e composição preservam a digitação',()=>{
+ const source=fs.readFileSync('comunicacao/chat.js','utf8');
+ let submitted=0,prevented=0;
+ const body={},composer={requestSubmit(){submitted++}};
+ require('node:vm').runInNewContext(source.slice(source.indexOf("$('body').onkeydown="),source.indexOf("$('delete-room').onclick=")),{
+  $:id=>({body,composer})[id],state:{canWrite:true,active:'room'}
+ });
+ const press=props=>body.onkeydown({key:'Enter',preventDefault(){prevented++},...props});
+ press({shiftKey:true});press({isComposing:true});press({key:'a'});
+ assert.equal(prevented,0);
+ press({});press({repeat:true});
+ assert.equal(prevented,2);
+ assert.equal(submitted,1);
+});
