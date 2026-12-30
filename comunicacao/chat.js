@@ -58,11 +58,11 @@ async function messages(mode='new',remaining=5){
 async function selectRoom(room){
  if(state.busy)return status('Aguarde a confirmação do envio.');if(state.active===room.id){document.documentElement.classList.add('has-chat-room');markRead();return;}if(!confirmDiscard())return;
  clearComposer();document.documentElement.classList.add('has-chat-room');state.version++;const version=state.version;state.active=room.id;state.messages.clear();state.lastRead=null;state.older=false;state.detail=null;
- $('title').textContent=room.title;$('messages').replaceChildren();$('participants').textContent='Carregando participantes…';$('new-messages').textContent='';$('manage').hidden=true;$('composer').hidden=!state.canWrite;$('read-only').hidden=state.canWrite;renderRooms();
- try{const detail=await rpc('detail',{p_room:room.id});if(version!==state.version)return;state.detail=detail;$('participants').textContent=(detail.members||[]).map(m=>m.name+(m.active?'':' (inativo)')).join(', ');$('manage').hidden=!(state.canWrite&&room.kind==='group'&&detail.room.created_by===state.user);await messages('initial');status('Conversa aberta. As mensagens são atualizadas automaticamente.');}
+ $('title').textContent=room.title;$('messages').replaceChildren();$('participants').textContent='Carregando participantes…';$('new-messages').textContent='';$('delete-room').hidden=true;$('manage').hidden=true;$('composer').hidden=!state.canWrite;$('read-only').hidden=state.canWrite;renderRooms();
+ try{const detail=await rpc('detail',{p_room:room.id});if(version!==state.version)return;state.detail=detail;$('delete-room').hidden=false;$('participants').textContent=(detail.members||[]).map(m=>m.name+(m.active?'':' (inativo)')).join(', ');$('manage').hidden=!(state.canWrite&&room.kind==='group'&&detail.room.created_by===state.user);await messages('initial');status('Conversa aberta. As mensagens são atualizadas automaticamente.');}
  catch(error){if(version===state.version)accessError(error);}
 }
-function accessError(error){status(error.message);if(['42501','403'].includes(error.code)||error.status===403){const unavailable=state.active;state.version++;state.active=null;state.rooms=state.rooms.filter(r=>r.id!==unavailable);renderRooms();state.messages.clear();$('messages').replaceChildren();$('composer').hidden=!dirty();$('body').readOnly=true;$('file').disabled=true;$('send').disabled=true;$('manage').hidden=true;$('title').textContent='Conversa indisponível';$('participants').textContent='Seu acesso pode ter sido alterado. Atualize as conversas.';}}
+function accessError(error){status(error.message);if(['42501','403'].includes(error.code)||error.status===403){const unavailable=state.active;state.version++;state.active=null;state.rooms=state.rooms.filter(r=>r.id!==unavailable);renderRooms();state.messages.clear();$('messages').replaceChildren();$('composer').hidden=!dirty();$('body').readOnly=true;$('file').disabled=true;$('send').disabled=true;$('delete-room').hidden=true;$('manage').hidden=true;$('title').textContent='Conversa indisponível';$('participants').textContent='Seu acesso pode ter sido alterado. Atualize as conversas.';}}
 async function openRequestedRoom(){if(!requestedRoom||!state.clinic||!state.user||state.busy)return false;const id=requestedRoom;requestedRoom=null;const version=state.version;let room=state.rooms.find(r=>r.id===id);
  try{for(let i=0;!room&&state.roomHasMore&&i<20;i++){await rooms(true);if(version!==state.version)return false;room=state.rooms.find(r=>r.id===id);}
  if(!room){const detail=await rpc('detail',{p_room:id});if(version!==state.version)return false;if(detail?.room?.id===id){room={id,kind:detail.room.kind,title:detail.room.title||(detail.members||[]).filter(m=>m.user_id!==state.user).map(m=>m.name).join(', ')||'Conversa'};}}
@@ -72,7 +72,7 @@ async function openRequestedRoom(){if(!requestedRoom||!state.clinic||!state.user
 window.addEventListener('message',e=>{if(!embedded||e.source!==window.parent||e.origin!==location.origin||e.data?.type!=='nexodent:chat-open-room'||!validRoom(e.data.room_id))return;requestedRoom=e.data.room_id;openRequestedRoom();});
 async function changeClinic(){
  if(state.busy)return;if(state.clinic&&!confirmDiscard()){$('clinic').value=state.clinic;return;}
- if($('room-dialog').open)$('room-dialog').close();state.version++;const version=state.version;state.clinic=$('clinic').value;document.documentElement.classList.remove('has-chat-room');document.querySelector('header>a').href='../index.html?clinic_id='+encodeURIComponent(state.clinic);state.active=null;state.rooms=[];state.messages.clear();state.roomOffset=0;state.roomHasMore=false;state.lastRead=null;clearComposer();$('messages').replaceChildren();$('composer').hidden=true;$('manage').hidden=true;$('participants').textContent='';$('title').textContent='Escolha uma conversa';$('older').hidden=true;renderRooms();
+ if($('room-dialog').open)$('room-dialog').close();state.version++;const version=state.version;state.clinic=$('clinic').value;document.documentElement.classList.remove('has-chat-room');document.querySelector('header>a').href='../index.html?clinic_id='+encodeURIComponent(state.clinic);state.active=null;state.rooms=[];state.messages.clear();state.roomOffset=0;state.roomHasMore=false;state.lastRead=null;clearComposer();$('messages').replaceChildren();$('composer').hidden=true;$('delete-room').hidden=true;$('manage').hidden=true;$('participants').textContent='';$('title').textContent='Escolha uma conversa';$('older').hidden=true;renderRooms();
  try{const result=await rpc('people');if(version!==state.version)return;state.user=result.user_id;state.people=result.people||[];state.canWrite=result.can_write;
  if(embedded)window.parent.postMessage({type:'nexodent:chat-context',clinic_id:state.clinic,user_id:state.user,clinic_name:$('clinic').selectedOptions[0]?.textContent},location.origin);$('new').disabled=!state.canWrite||state.people.filter(p=>p.id!==state.user).length===0;$('workspace').hidden=false;
  await rooms();
@@ -91,7 +91,7 @@ function openDialog(manage=false){
 }
 $('kind').onchange=()=>renderPeople();$('close-dialog').onclick=()=>$('room-dialog').close();$('new').onclick=()=>openDialog();$('manage').onclick=()=>openDialog(true);
 $('room-form').onsubmit=async e=>{e.preventDefault();const version=state.version,clinic=state.clinic,manage=e.currentTarget.dataset.mode==='manage',users=[...$('people').querySelectorAll('input:checked')].map(i=>i.value);$('save-room').disabled=true;
- try{if(manage){await rpc('group_members',{p_room:state.active,p_users:users},clinic);if(version!==state.version)return;const detail=await rpc('detail',{p_room:state.active},clinic);state.detail=detail;$('participants').textContent=detail.members.map(m=>m.name).join(', ');}
+ try{if(manage){await rpc('group_members',{p_room:state.active,p_users:users},clinic);if(version!==state.version)return;const detail=await rpc('detail',{p_room:state.active},clinic);state.detail=detail;$('delete-room').hidden=false;$('participants').textContent=detail.members.map(m=>m.name).join(', ');}
  else{const id=await rpc('create',{p_kind:$('kind').value,p_title:$('group-name').value,p_users:users},clinic);if(version!==state.version)return;await rooms();const room=state.rooms.find(r=>r.id===id);if(room)await selectRoom(room);}
  $('room-dialog').close();status(manage?'Participantes atualizados.':'Conversa criada.');
  }catch(error){$('dialog-status').textContent=error.message}finally{$('save-room').disabled=false;}};
@@ -99,12 +99,42 @@ async function download(id,button){const version=state.version,room=state.active
  try{const file=await rpc('download',{p_room:room,p_message:id},clinic);if(version!==state.version)return;if(!file)throw Error('Arquivo indisponível');const raw=atob(file.base64),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');if(hash!==file.sha256)throw Error('O arquivo não passou na verificação de integridade.');const blob=new Blob([bytes],{type:'application/octet-stream'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=file.name;link.hidden=true;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
  catch(error){status(error.message)}finally{button.disabled=false;}}
 $('file').onchange=()=>{$('clear-file').hidden=!$('file').files.length};$('clear-file').onclick=()=>{$('file').value='';$('clear-file').hidden=true;};
+$('body').onkeydown=e=>{
+ if(e.key!=='Enter'||e.shiftKey||e.isComposing||e.keyCode===229||e.defaultPrevented)return;
+ e.preventDefault();
+ if(!e.repeat&&!state.busy&&state.canWrite&&state.active)$('composer').requestSubmit();
+};
+$('delete-room').onclick=async()=>{
+ if(state.busy||!state.active)return;
+ if(!confirm('Excluir a conversa “'+$('title').textContent+'” para você? O histórico e o rascunho serão removidos da sua conta. Os demais participantes mantêm o histórico. Novas mensagens farão a conversa reaparecer.'))return;
+ const room=state.active;
+ setSending(true);
+ const version=++state.version;
+ try{
+  await rpc('delete_for_me',{p_room:room});
+  if(version!==state.version)return;
+  state.active=null;
+  state.detail=null;
+  state.messages.clear();
+  state.rooms=state.rooms.filter(r=>r.id!==room);
+  state.roomOffset=Math.max(0,state.roomOffset-1);
+  clearComposer();
+  document.documentElement.classList.remove('has-chat-room');
+  $('messages').replaceChildren();
+  $('title').textContent='Escolha uma conversa';
+  $('participants').textContent=$('new-messages').textContent='';
+  for(const id of ['composer','older','manage','delete-room','read-only'])$(id).hidden=true;
+  renderRooms();
+  status('Conversa excluída para você.');
+ }catch(error){status('Não foi possível excluir a conversa. '+error.message)}
+ finally{setSending(false)}
+};
 $('composer').onsubmit=async e=>{e.preventDefault();if(state.busy||!state.active||!state.canWrite)return;const body=$('body').value,file=$('file').files[0],room=state.active,clinic=state.clinic,version=state.version;
  if(!body.trim()&&!file)return status('Escreva uma mensagem ou selecione um arquivo.');if(file&&file.size>10485760)return status('O arquivo pode ter até 10 MB.');
  const fingerprint=JSON.stringify([room,body,file?.name,file?.size,file?.lastModified]);if(state.draft?.fingerprint!==fingerprint)state.draft={fingerprint,nonce:crypto.randomUUID()};setSending(true);status('Enviando…');
  try{let attachment=null;if(file){const bytes=new Uint8Array(await file.arrayBuffer());let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));attachment={name:file.name,mime:({pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',txt:'text/plain'})[file.name.split('.').at(-1).toLowerCase()]||'',base64:btoa(text)};}
- await rpc('send',{p_room:room,p_nonce:state.draft.nonce,p_body:body,p_file:attachment},clinic);if(version!==state.version)return;clearComposer();await messages('new');await rooms();status('Mensagem enviada.');$('body').focus();
- }catch(error){status('Não foi possível confirmar o envio: '+error.message+'. Seu rascunho foi mantido.');}finally{setSending(false);}};
+ await rpc('send',{p_room:room,p_nonce:state.draft.nonce,p_body:body,p_file:attachment},clinic);if(version!==state.version)return;clearComposer();await messages('new');await rooms();status('Mensagem enviada.');
+ }catch(error){status('Não foi possível confirmar o envio: '+error.message+'. Seu rascunho foi mantido.');}finally{setSending(false);if(version===state.version)$('body').focus();}};
 $('more-rooms').onclick=()=>rooms(true).catch(e=>status(e.message));$('older').onclick=async()=>{$('older').disabled=true;try{await messages('older')}catch(e){status(e.message)}finally{$('older').disabled=false}};
 $('back-rooms').onclick=()=>{document.documentElement.classList.remove('has-chat-room');$('rooms').querySelector('[aria-pressed="true"]')?.focus();};
 $('messages').onscroll=()=>{markRead()};$('clinic').onchange=changeClinic;
