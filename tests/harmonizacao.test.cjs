@@ -25,7 +25,7 @@ test('interface real não contém paciente fictício e publicação inclui o mó
  const html=read('harmonizacao/index.html');new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
  assert.doesNotMatch(html,/Mariana Silva|2026-12-27|dados fictícios/);
  assert.match(html,/data-pick-patient/);assert.match(html,/data-pick-session/);assert.match(html,/max-width: 560px/);
- assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=503/);
+ assert.match(read('scripts/package_pages.py'),/'harmonizacao'/);assert.match(read('index.html'),/features\/harmonizacao\.js\?build=524/);
 });
 test('RPC mantém isolamento, revisão otimista e bloqueia sessão finalizada',{skip:process.env.HOF_SKIP_DB==='1'},async()=>{
  const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite();
@@ -71,7 +71,7 @@ test('falha de RPC mantém paciente para nova tentativa; lista vazia abre ficha 
  let busy=false,patient=null,listReady=false,sessionId=null,revision=0,baseline='',locked=true,sessionList=[],opened=0,attempt=0;
  const ctx={level:2,patients:[{id:'p1',name:'Paciente'}]},picker={value:''},sessionPicker={value:''},msg={textContent:''};
  const workspace={hidden:true,scrollIntoView(){}},newButton={disabled:true};
- const q=s=>s==='[data-workspace]'?workspace:newButton;
+ const q=s=>s==='[data-workspace]'?workspace:s==='[data-report-content]'?{replaceChildren(){}}:newButton;
  const allowLeave=()=>true,renderSessions=()=>{},fillPatients=()=>{},applyLocks=()=>{};
  const applySnapshot=()=>{opened++;workspace.hidden=false;};
  const fetchList=async()=>{if(++attempt===1)throw Error('Could not find the function in the schema cache');};
