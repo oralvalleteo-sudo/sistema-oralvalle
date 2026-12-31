@@ -41,7 +41,7 @@ jobs:
             age1*) ;;
             *) echo "BACKUP_AGE_RECIPIENT ausente ou inválido"; exit 1 ;;
           esac
-          python scripts/backup_connection.py --check
+          python scripts/backup_connection.py --check-auth
 
       - name: Instalar ferramentas
         run: |

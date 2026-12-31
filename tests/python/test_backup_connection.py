@@ -1,7 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from types import SimpleNamespace
 
 spec = importlib.util.spec_from_file_location('backup_connection', Path(__file__).parents[2] / 'scripts/backup_connection.py')
@@ -21,6 +21,26 @@ class BackupTests(unittest.TestCase):
         for uri in [BASE.format(''), BASE.format('fake@value'), BASE.format('fake%value'), BASE.format('x').replace('5432', '6543'), BASE.format('x').replace('/postgres', '/wrong'), BASE.format('x').replace('postgres.ldfhcaztdnoqjxtflmud:', 'postgres:')]:
             with self.assertRaises(m.ConnectionError):
                 m.connection_env(uri)
+
+    def test_authentication_preflight_uses_safe_options_and_no_queries(self):
+        password = 'synthetic-secret@/#%'
+        conn = MagicMock()
+        driver = SimpleNamespace(connect=MagicMock(return_value=conn))
+        with patch.dict(m.sys.modules, {'psycopg': driver}), patch.dict(m.os.environ, {'DATABASE_URL': BASE.format('[YOUR-PASSWORD]'), 'DATABASE_PASSWORD': password}), patch.object(m.sys, 'argv', ['backup_connection.py', '--check-auth']), patch('builtins.print') as output:
+            self.assertEqual(m.main(), 0)
+        self.assertEqual(driver.connect.call_args.kwargs['password'], password)
+        self.assertEqual(driver.connect.call_args.kwargs['sslmode'], 'require')
+        conn.__enter__.return_value.execute.assert_not_called()
+        conn.__exit__.assert_called_once()
+        self.assertNotIn(password, str(output.call_args_list))
+
+    def test_authentication_failure_is_redacted_and_nonzero(self):
+        password = 'synthetic-secret@/#%'
+        driver = SimpleNamespace(connect=MagicMock(side_effect=RuntimeError('password authentication failed ' + password)))
+        with patch.dict(m.sys.modules, {'psycopg': driver}), patch.dict(m.os.environ, {'DATABASE_URL': BASE.format('[YOUR-PASSWORD]'), 'DATABASE_PASSWORD': password}), patch.object(m.sys, 'argv', ['backup_connection.py', '--check-auth']), patch('builtins.print') as output:
+            self.assertEqual(m.main(), 1)
+        self.assertIn('recusou a autenticação', str(output.call_args_list))
+        self.assertNotIn(password, str(output.call_args_list))
 
     def test_password_never_in_command_or_output(self):
         password = 'synthetic-secret@/#%'
