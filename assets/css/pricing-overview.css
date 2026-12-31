@@ -47,3 +47,17 @@
 #app .pricing-page .pricing-sort{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch;min-width:0}
 #app .pricing-page .pricing-sort>button{display:flex!important;align-items:center;justify-content:center;width:100%!important;min-width:0!important;min-height:44px;height:100%;margin:0!important;padding:8px 6px!important;text-align:center;white-space:normal!important;line-height:1.2;box-shadow:none!important}
 @media(max-width:760px){#app .pricing-page .pricing-ranking-head{display:block}#app .pricing-page .pricing-sort{width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}#app .pricing-page .pricing-sort>button{font-size:clamp(11px,3.35vw,14px)!important}}
+
+/* Composição por hora: separar as parcelas sem duplicar as linhas do celular. */
+@media screen and (min-width: 761px) {
+  .pricing-composition .pricing-legend > .pricing-legend-row {
+    padding-block: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  .pricing-composition .pricing-legend-row + .pricing-legend-row {
+    border-top: 1px solid #d5dfeb;
+  }
+  html[data-ov-mode="dark"] .pricing-composition .pricing-legend-row + .pricing-legend-row {
+    border-top-color: #43516a;
+  }
+}
