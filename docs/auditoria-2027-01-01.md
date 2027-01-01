@@ -1,0 +1,11 @@
+# Auditoria técnica — 01/01/2027
+
+- Correções de CRM/financeiro da PR #121: validação e publicação GitHub Pages concluídas.
+- Consulta de catálogo em produção: banco 488.117.939 bytes; 85 tabelas públicas, todas com RLS; 9 privadas; 4 views públicas com security_invoker. Maior tabela patient_files: 289.636.352 bytes. 13 conexões observadas de um max_connections de 60 (não é limite de usuários).
+- Identidade fictícia sem vínculo: zero pacientes, itens de orçamento, leads e chaves PIX visíveis. A consulta anônima à view de CRM foi negada por falta de acesso à tabela subjacente. Não é prova exaustiva de isolamento.
+- Função interna CRM: retirada execução de PUBLIC/anon/authenticated, preservando proprietário e service_role. Catálogo pós-correção confirmou permissões. Script reproduzível em supabase/diagnostics/crm_internal_rpc_permissions.sql (não é migração automática).
+- Sete nomes de RPC ausentes em produção; catálogo de documentos legais ausente. Três RPC de privacidade e uma de lembretes ainda referenciadas no frontend. Ver issue #122; validar dependências e esquema isolado antes de aplicar.
+- Advisories após correção: cinco funções SECURITY DEFINER executáveis por anon (quatro triggers e formulário de trial), 93 por authenticated (validar autorização individual; acesso por RPC pode ser intencional); proteção contra senhas vazadas desativada. Outros avisos não equivalem automaticamente a vulnerabilidades.
+- Performance: 33 FKs sem índice de cobertura; quatro políticas com reavaliação de autenticação, três conjuntos de políticas permissivas, 35 índices sem uso observado, duas tabelas privadas sem PK. Não remover índices nem criar todos indiscriminadamente.
+- Backups agendados de 01/01 concluídos, arquivos criptografados disponíveis. Para verificar restauração dos arquivos REAIS é necessária a chave privada age mantida pelo responsável, em máquina/ambiente seguro, nunca no repositório nem no chat.
+- O workflow de capacidade executa apenas migrations base de leitura no PostgreSQL CI descartável, sem segredos nem dados reais. Mede sessões simultâneas 1/10/25/50 e verifica isolamento. O ensaio de recuperação usa dump fictício, chave temporária e novo banco local; não certifica o backup real, Supabase completo, carga clínica de escrita, iPhone real nem limite de produção.
