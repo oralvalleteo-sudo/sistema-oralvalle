@@ -34,9 +34,11 @@ const { chromium } = require('playwright');
     assert.equal(await page.evaluate(() => document.dispatchEvent(new Event('gesturestart', { cancelable: true }))), false);
     const pageBounds = await frame.locator('.crm-main').evaluate(main => ({
       padding: getComputedStyle(main).paddingInlineStart,
+      paddingEnd: getComputedStyle(main).paddingInlineEnd,
       fontSize: getComputedStyle(main.querySelector('#search')).fontSize,
     }));
     assert.equal(pageBounds.padding, '0px');
+    assert.equal(pageBounds.paddingEnd, '0px');
     assert.ok(parseFloat(pageBounds.fontSize) >= 16);
 
     await frame.locator('#editor').evaluate(editor => {

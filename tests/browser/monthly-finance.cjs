@@ -155,9 +155,20 @@ assert.equal(await monthlyValue('TOTAL','Dentistas pagos'),'255.00');
 await p.evaluate(()=>{window.NexoLabLoad=async()=>{};view.reportFrom='2026-10-01';view.reportTo='2026-10-31';view.reportType='labpayments';render();});
 await p.getByText('Pagamentos a laboratórios no período:',{exact:false}).waitFor();
 assert.match(await p.getByText('Pagamentos a laboratórios no período:',{exact:false}).innerText(),/200\.00/);
-await p.getByText('Ver despesas pagas de laboratório (2)',{exact:true}).click();
-assert.equal(await p.getByText(/Prótese anterior/).isVisible(),true);
-assert.equal(await p.getByText(/Laboratório a pagar/).count(),0);
+// O relatório atual exibe os pagamentos diretamente na tabela, sem botão expansível.
+const paidLabTable=p.locator('table.nx-report-table').filter({has:p.getByRole('columnheader',{name:'Data de pagamento',exact:true})});
+await paidLabTable.waitFor();
+const paidLabRows=paidLabTable.locator('tbody tr');
+assert.equal(await paidLabRows.count(),2);
+for(const [description,date,amount] of [['Prótese anterior','2026-10-12','80.00'],['Laboratório retroativo','2026-10-10','120.00']]){
+ const row=paidLabRows.filter({hasText:description});
+ assert.equal(await row.count(),1);
+ assert.equal(await row.isVisible(),true);
+ assert.equal(await row.locator('td').first().innerText(),date);
+ assert.equal(await row.locator('td').last().innerText(),amount);
+}
+assert.equal(await paidLabRows.filter({hasText:'Laboratório a pagar'}).count(),0);
+assert.equal(await paidLabRows.filter({hasText:'Coroa conciliada'}).count(),0);
 await p.evaluate(()=>{
  const request=OralCloud.request;
  OralCloud.request=async(path,options)=>{
