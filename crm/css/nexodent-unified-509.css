@@ -102,7 +102,9 @@ html body main.crm-main #app :is(.ops-table,.base-leads-table,.employee-table) t
 html body main.crm-main #app .base-leads-table tbody tr:hover td{background:var(--crm-ui-soft)}
 /* Mobile: margens únicas, proporções e alvos de toque de 44px. */
 @media screen and (max-width:760px){
- html.crm-embedded body main.crm-main,html body main.crm-main{padding:12px!important}
+ html body main.crm-main{padding:12px!important}
+ /* O contêiner do NexoDent já fornece a margem lateral. */
+ html.crm-embedded body main.crm-main{padding-inline:0!important}
  html body main.crm-main #app :is(.integration,.crm-patient-panel-52){padding:12px!important;margin:12px 0!important}
  html body main.crm-main #app :is(.crm-insights,.crm-analytics,.crm-recovery59,.crm-budget-followup73){padding:10px!important}
  html body main.crm-main #app :is(.metrics,.goals-stats,.followup-summary,.crm-management-cards,.crm-insights-cards,.crm-analytics-summary,.ops-metrics,.crm-marketing-cards,.productivity-grid,.sales-stats,.base-leads-stats,.crm-bf73-stats,.recovery-metrics,.crm59-stats){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-rows:1fr;gap:9px!important}
