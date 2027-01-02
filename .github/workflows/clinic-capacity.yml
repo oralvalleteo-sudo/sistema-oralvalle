@@ -1,0 +1,77 @@
+name: Capacidade por clínica (relatório criptografado)
+on:
+  schedule:
+    - cron: '43 9 * * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/clinic_capacity_report.*'
+      - 'tests/python/test_clinic_capacity.py'
+      - '.github/workflows/clinic-capacity.yml'
+permissions:
+  contents: read
+jobs:
+  test-capacity:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: capacity_fixture
+          POSTGRES_PASSWORD: synthetic-capacity-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d capacity_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python3 -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+          python3 -m unittest discover -s tests/python -p test_clinic_capacity.py -v
+        env:
+          RUN_CAPACITY_SQL_FIXTURE: '1'
+  report:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: test-capacity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: clinic-capacity-report
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python3 -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+      - name: Consultar e criptografar sem logs de dados
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          DATABASE_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+          DB_PAYLOAD_ADVISORY_BYTES: ${{ vars.DB_PAYLOAD_ADVISORY_BYTES }}
+          STORAGE_ADVISORY_BYTES: ${{ vars.STORAGE_ADVISORY_BYTES }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/capacity-report"
+          python3 scripts/clinic_capacity_report.py "$RUNNER_TEMP/capacity-report/clinic-capacity.json.age"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clinic-capacity-${{ github.run_id }}
+          path: ${{ runner.temp }}/capacity-report/clinic-capacity.json.age
+          if-no-files-found: error
+          retention-days: 30
