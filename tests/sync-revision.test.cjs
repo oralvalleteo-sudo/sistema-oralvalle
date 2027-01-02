@@ -33,7 +33,7 @@ test('RPC de revisão corresponde à leitura completa, sem dados clínicos e sem
  try{
   await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text);create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid';");
   for(const name of ['202610140001_relational_clinics.sql','202610200002_bounded_clinic_reads.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+name,'utf8'));
-  await db.exec(fs.readFileSync('supabase/diagnostics/optimize_sync_revision.sql','utf8'));
+  await db.exec(fs.readFileSync('supabase/migrations/20270102021704_nexodent_lightweight_sync_revision.sql','utf8'));
   const a='11111111-1111-1111-1111-111111111111',b='22222222-2222-2222-2222-222222222222',u='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',v='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
   await db.query("insert into clinics(id,nome,revision) values($1,'Sintética A',42),($2,'Sintética B',99)",[a,b]);
   await db.query("insert into auth.users values($1,'user@example.invalid'),($2,'other@example.invalid')",[u,v]);
