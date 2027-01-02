@@ -67,6 +67,7 @@ def seed():
         for name in MIGRATIONS:
             conn.execute((ROOT / "supabase/migrations" / name).read_text())
         conn.execute((ROOT / "tests/fixtures/db/mixed-production-functions.sql").read_text())
+        conn.execute((ROOT / "supabase/migrations/20270102024322_nexodent_concurrent_append_positions.sql").read_text())
         with conn.transaction():
             for i in range(CLINICS):
                 conn.execute("insert into public.clinics(id,nome) values(%s,%s)", (clinic(i), "Synthetic "+str(i)))
@@ -95,11 +96,14 @@ def expected_new(changes):
     return {x["table"]+":"+x["id"]:None for x in changes}
 
 
-def apply(conn,i,c,rev,changes,expected=None,operation=None):
+def apply(conn,i,c,rev,changes,expected=None,operation=None,append_keys=None):
     with conn.transaction():
         login(conn,i)
         if operation is not None:
             return conn.execute("select public.clinic_apply_offline(%s,%s,%s,%s)",(c,rev,Jsonb(changes),operation)).fetchone()[0]
+        if append_keys is not None:
+            return conn.execute("select public.clinic_apply_concurrent_append(%s,%s,%s,%s,%s)",
+                (c,rev,Jsonb(changes),Jsonb(expected if expected is not None else expected_new(changes)),Jsonb(append_keys))).fetchone()[0]
         return conn.execute("select public.clinic_apply_concurrent(%s,%s,%s,%s)",
                             (c,rev,Jsonb(changes),Jsonb(expected if expected is not None else expected_new(changes)))).fetchone()[0]
 
@@ -114,14 +118,13 @@ def read(conn,i,c):
     return rev
 
 
-def package(tier,i):
+def package(tier,i,root_positions):
     stem=f"mix-{tier}-{i}"
-    pos=1000+tier*1000+i
     p,a,s,r,e=(stem+"-"+x for x in ("p","a","s","r","e"))
     return [
-        change("patients",p,pos,{"id":p,"nome":f"Synthetic C{i%CLINICS} {stem}"}),
-        change("appointments",a,pos,{"id":a,"pid":p,"data":"2027-01-01","hora":"10:00"}),
-        change("sales",s,pos,{"id":s,"pid":p,"valor":123.45,"data":"2027-01-01"}),
+        change("patients",p,root_positions["patients"],{"id":p,"nome":f"Synthetic C{i%CLINICS} {stem}"}),
+        change("appointments",a,root_positions["appointments"],{"id":a,"pid":p,"data":"2027-01-01","hora":"10:00"}),
+        change("sales",s,root_positions["sales"],{"id":s,"pid":p,"valor":123.45,"data":"2027-01-01"}),
         change("receipts",r,0,{"id":r,"valor":123.45,"data":"2027-01-01"},s),
         change("patient_evolutions",e,0,{"id":e,"ag":a,"vid":s,"texto":"Synthetic draft"},p),
     ]
@@ -134,6 +137,8 @@ def p95(values):
 def burst(tier,n):
     with connect() as conn:
         baselines=[revision(conn,clinic(i)) for i in range(CLINICS)]
+        # Every user in a clinic starts with the same snapshot and same next root position.
+        root_positions=[{table:conn.execute(sql.SQL("select coalesce(max(position),-1)+1 from public.{} where clinic_id=%s and parent_id is null").format(sql.Identifier(table)),(clinic(i),)).fetchone()[0] for table in ("patients","appointments","sales")} for i in range(CLINICS)]
     jobs=queue.Queue()
     for i in range(n):
         jobs.put(i)
@@ -154,7 +159,9 @@ def burst(tier,n):
                 try:
                     read(conn,i,c)
                     t=time.perf_counter()
-                    res=apply(conn,i,c,baselines[i%CLINICS],package(tier,i))
+                    changes=package(tier,i,root_positions[i%CLINICS])
+                    res=apply(conn,i,c,baselines[i%CLINICS],changes,append_keys=list(expected_new(changes)))
+                    item["adjustments"]=len(res.get("positions",[]))
                     item["write_ms"]=(time.perf_counter()-t)*1000
                     item["rebased"]=res.get("rebased",False)
                     read(conn,i,c)
@@ -167,7 +174,7 @@ def burst(tier,n):
         data=[x for f in [pool.submit(worker) for _ in range(min(n,POOL))] for x in f.result(timeout=480)]
     ok=[x for x in data if x["error"] is None]
     result={"users":n,"sessions":min(n,POOL),"successful":len(ok),"reads":len(ok)*2,
-            "writes":len(ok),"rows_expected":n*5,"rebased":sum(x["rebased"] for x in ok),
+            "writes":len(ok),"rows_expected":n*5,"rebased":sum(x["rebased"] for x in ok),"adjustments":sum(x["adjustments"] for x in ok),
             "write_p95_ms":p95([x["write_ms"] for x in ok]),"completion_p95_ms":p95([x["done_ms"] for x in ok]),
             "journey_p95_ms":p95([x["journey_ms"] for x in ok]),"wall_seconds":round(time.perf_counter()-start[0],2),
             "errors":len(data)-len(ok),"error_codes":sorted({x["error"] for x in data if x["error"]})}
@@ -194,11 +201,11 @@ def burst(tier,n):
     return result
 
 
-def attempt(i,c,rev,changes,expected=None,operation=None,barrier=None):
+def attempt(i,c,rev,changes,expected=None,operation=None,append_keys=None,barrier=None):
     with connect() as conn:
         if barrier is not None: barrier.wait(timeout=20)
         try:
-            return {"ok":True,"result":apply(conn,i,c,rev,changes,expected,operation)}
+            return {"ok":True,"result":apply(conn,i,c,rev,changes,expected,operation,append_keys)}
         except psycopg.Error as exc:
             return {"ok":False,"code":exc.sqlstate}
 
@@ -248,8 +255,29 @@ def risk_tests():
         assert attempt(4 if winners[0]==0 else 0,c,newrev,[retry])["ok"]
         collisions.append({"table":table,"attempts":2,"initial_success":1,"unique_position_conflicts":1,"manual_rebase_success":1})
         print("POSITION_COLLISION "+json.dumps(collisions[-1]),flush=True)
+    corrected=[]
+    for table in TABLES:
+        parent=parents.get(table)
+        with connect() as conn:
+            rev=revision(conn,c)
+            q=sql.SQL("select coalesce(max(position),-1)+1 from public.{} where clinic_id=%s and parent_id is not distinct from %s").format(sql.Identifier(table))
+            pos=conn.execute(q,(c,parent)).fetchone()[0]
+        changes=[change(table,f"corrected-{table}-{j}",pos,{"id":f"corrected-{table}-{j}","nome":"Synthetic C0 collision","valor":1},parent) for j in range(2)]
+        got=parallel([(0,c,rev,[changes[0]],None,None,list(expected_new([changes[0]]))),
+                      (4,c,rev,[changes[1]],None,None,list(expected_new([changes[1]])))])
+        assert all(r["ok"] for r in got), (table,got)
+        assert sum(len(r["result"]["positions"]) for r in got)==1
+        with connect() as conn:
+            actual=conn.execute(sql.SQL("select position from public.{} where clinic_id=%s and id in (%s,%s) order by position").format(sql.Identifier(table)),
+                (c,changes[0]["id"],changes[1]["id"])).fetchall()
+        assert [x[0] for x in actual]==[pos,pos+1]
+        corrected.append({"table":table,"attempts":2,"success":2,"adjusted":1})
+        print("CORRECTED_COLLISION "+json.dumps(corrected[-1]),flush=True)
+    # A declaration must never allow editing an existing record or bypassing stale baselines.
     with connect() as conn:
         rev=revision(conn,c)
+    forged=attempt(0,c,rev-1,[change("patients","base-0",0,base["dados"])],{"patients:base-0":base},None,["patients:base-0"])
+    assert forged=={"ok":False,"code":"22023"},forged
     op=uid("offline-replay")
     item=change("patients","offline-replay",999999,{"id":"offline-replay","nome":"Synthetic C0 offline"})
     replies=parallel([(0,c,rev,[item],None,op) for _ in range(10)])
@@ -265,8 +293,10 @@ def risk_tests():
         rev=revision(conn,c)
     assert attempt(1,c,rev,[denied])=={"ok":False,"code":"42501"}
     assert attempt(USERS,c,rev,[denied])=={"ok":False,"code":"42501"}
+    assert attempt(1,c,rev-1,[denied],None,None,list(expected_new([denied])))=={"ok":False,"code":"42501"}
+    assert attempt(USERS,c,rev-1,[denied],None,None,list(expected_new([denied])))=={"ok":False,"code":"42501"}
     result={"same_row_attempts":8,"same_row_success":1,"same_row_conflicts":7,"atomic_rollback_verified":True,
-            "position_collisions":collisions,"offline_replays":10,"offline_actual_writes":1,"offline_changed_payload_denied":True,
+            "legacy_position_collisions":collisions,"corrected_position_collisions":corrected,"forged_existing_denied":True,"offline_replays":10,"offline_actual_writes":1,"offline_changed_payload_denied":True,
             "cross_clinic_denied":True,"read_only_denied":True}
     print("RISKS "+json.dumps(result),flush=True)
     return result
