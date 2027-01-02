@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - 'scripts/attachment_storage_http_local.py'
+      - 'scripts/attachment_storage_tus_local.py'
+      - 'scripts/audit_attachment_storage_tus.py'
+      - 'assets/js/offline/attachment-queue.js'
+      - 'tests/attachment-queue.test.cjs'
       - 'scripts/audit_attachment_storage_http.py'
       - 'scripts/attachment_storage_stage.py'
       - 'scripts/attachment_storage_plan.py'
@@ -44,6 +48,13 @@ jobs:
       - run: python -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
       - name: Exercitar API real e permissões com dados fictícios
         run: python scripts/audit_attachment_storage_http.py "$RUNNER_TEMP/storage-local.json"
+      - name: Retomar envio TUS após perder resposta do primeiro bloco
+        run: python scripts/audit_attachment_storage_tus.py "$RUNNER_TEMP/storage-local.json"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Testar fila de anexos e cofre criptografado experimental
+        run: node --test tests/attachment-queue.test.cjs
       - name: Descartar instância e configuração local
         if: always()
         run: |
