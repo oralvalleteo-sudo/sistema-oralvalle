@@ -9,10 +9,12 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 from clinic_inventory import inventory
+from backup_clinic_external import check_registry, create_companion, validate_pair_metadata
 from backup_connection import connection_env, failure_message, ConnectionError
 
 import psycopg
@@ -71,6 +73,34 @@ def dump_table(conn, schema: str, table: str, clinic_id: str) -> list[dict]:
         return [row[0] for row in cur.fetchall()]
 
 
+def encrypt_json(payload, path: Path, recipient: str) -> None:
+    """Stream JSON directly into age and publish only the finished ciphertext."""
+    if path.exists() or path.is_symlink():
+        raise ValueError("Arquivo de backup já existe.")
+    fd, partial = tempfile.mkstemp(prefix=".clinic-json-", suffix=".partial", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            proc = subprocess.Popen(
+                ["age", "-r", recipient], stdin=subprocess.PIPE, stdout=output,
+                stderr=subprocess.DEVNULL, env={"PATH": os.environ["PATH"]},
+                text=True, encoding="utf-8"
+            )
+            try:
+                with proc.stdin as handle:
+                    json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"), default=str)
+                if proc.wait() != 0:
+                    raise RuntimeError("A criptografia individual falhou.")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+        if not Path(partial).stat().st_size:
+            raise RuntimeError("Arquivo criptografado vazio.")
+        os.link(partial, path)
+    finally:
+        Path(partial).unlink(missing_ok=True)
+
+
 def main() -> int:
     require_environment()
 
@@ -116,6 +146,8 @@ def main() -> int:
                 """)
 
                 scoped_tables = cur.fetchall()
+
+            external_registry = check_registry(conn, scoped_tables)
 
             if not clinics:
                 raise SystemExit(
@@ -181,51 +213,29 @@ def main() -> int:
                         clinic_id
                     )
 
-                payload["row_counts"] = inventory(payload)
                 safe_id = "".join(
                     ch for ch in clinic_id
                     if ch.isalnum() or ch in "-_"
                 )
 
-                plain_path = OUT_DIR / f"clinic-{safe_id}.json"
                 encrypted_path = OUT_DIR / f"clinic-{safe_id}.json.age"
 
+                companion = None
                 try:
-                    descriptor = os.open(plain_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                        json.dump(
-                            payload,
-                            handle,
-                            ensure_ascii=False,
-                            separators=(",", ":"),
-                            default=str
-                        )
-
-                    subprocess.run(
-                        [
-                            "age",
-                            "-r",
-                            AGE_RECIPIENT,
-                            "-o",
-                            str(encrypted_path),
-                            str(plain_path)
-                        ],
-                        check=True,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.PIPE
-                    )
-
-                    if (
-                        not encrypted_path.is_file()
-                        or encrypted_path.stat().st_size == 0
-                    ):
-                        raise RuntimeError(
-                            f"Arquivo criptografado vazio para a clínica {clinic_id}."
-                        )
-
-                finally:
-                    if plain_path.exists():
-                        plain_path.unlink()
+                    if external_registry:
+                        companion = create_companion(conn,payload,OUT_DIR / f"clinic-{safe_id}.attachments.age",
+                                                     AGE_RECIPIENT,options)
+                        if companion:
+                            payload["scope"]["included"] += " Anexos externos referenciados em arquivo companheiro criptografado."
+                            payload["scope"]["excluded"][1] = "Demais binários do Supabase Storage sem referência de anexo externo."
+                    validate_pair_metadata(payload)
+                    payload["row_counts"] = inventory(payload)
+                    encrypt_json(payload, encrypted_path, AGE_RECIPIENT)
+                except BaseException:
+                    # This pair is not complete; preserve other clinics' successful pairs.
+                    if companion is not None:
+                        companion.unlink(missing_ok=True)
+                    raise
 
                 counts = (
                     sum(len(rows) for rows in payload["tables"].values())
@@ -273,3 +283,4 @@ def run() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(run())
+

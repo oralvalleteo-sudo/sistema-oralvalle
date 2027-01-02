@@ -55,6 +55,7 @@ jobs:
           DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
           DATABASE_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+          STORAGE_BACKUP_KEY: ${{ secrets.SUPABASE_STORAGE_BACKUP_KEY }}
           BACKUP_OUTPUT_DIR: ${{ runner.temp }}/nexodent-clinic-backups
         run: |
           set -euo pipefail
@@ -65,6 +66,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nexodent-backups-individuais-${{ github.run_id }}
-          path: ${{ runner.temp }}/nexodent-clinic-backups/*.json.age
+          path: |
+            ${{ runner.temp }}/nexodent-clinic-backups/*.json.age
+            ${{ runner.temp }}/nexodent-clinic-backups/*.attachments.age
           retention-days: 30
           if-no-files-found: error
+
