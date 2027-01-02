@@ -5,6 +5,7 @@ No real users, patient records, credentials or Supabase network access.
 import argparse
 import concurrent.futures
 import json
+import queue
 from pathlib import Path
 import statistics
 import threading
@@ -24,9 +25,11 @@ DB = "nexodent_audit"
 RECOVERY = "nexodent_restore_audit"
 CLINICS = 4
 PATIENTS = 1000
-USERS = 100
+USERS = 1000
 ROUNDS = 3
 LEVELS = (1, 10, 25, 50)
+BURST_LEVELS = (100, 250, 500, 1000)
+MAX_POOL = 50
 
 
 def uid(label):
@@ -141,6 +144,74 @@ def worker(index, barrier):
         return durations
 
 
+def percentile95(samples):
+    ordered = sorted(samples)
+    if not ordered:
+        return None
+    return round(ordered[(95 * len(ordered) + 99) // 100 - 1], 2)
+
+
+def pooled_burst(clients):
+    """All virtual clients arrive at once; only MAX_POOL database sessions exist.
+    Each client has its own authenticated identity and performs ROUNDS transactions.
+    Wall-clock measures include connection-pool queue wait, not real HTTP/network latency.
+    """
+    sessions = min(clients, MAX_POOL)
+    waiting = queue.Queue()
+    for index in range(clients):
+        waiting.put(index)
+    start = [0.0]
+
+    def release():
+        start[0] = time.perf_counter()
+
+    barrier = threading.Barrier(sessions, action=release, timeout=45)
+
+    def pooled_worker():
+        latencies, queue_waits, completions, errors = [], [], [], []
+        with connect() as conn:
+            barrier.wait()
+            while True:
+                try:
+                    index = waiting.get_nowait()
+                except queue.Empty:
+                    break
+                queue_waits.append((time.perf_counter() - start[0]) * 1000)
+                try:
+                    for _ in range(ROUNDS):
+                        before = time.perf_counter()
+                        one_round(conn, index)
+                        latencies.append((time.perf_counter() - before) * 1000)
+                    completions.append((time.perf_counter() - start[0]) * 1000)
+                except Exception as exc:
+                    errors.append(type(exc).__name__)
+                finally:
+                    waiting.task_done()
+        return latencies, queue_waits, completions, errors
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=sessions) as pool:
+        futures = [pool.submit(pooled_worker) for _ in range(sessions)]
+        outputs = [f.result(timeout=360) for f in futures]
+    elapsed = time.perf_counter() - start[0]
+    latencies, waits, completions, errors = [
+        [item for output in outputs for item in output[i]] for i in range(4)
+    ]
+    return {
+        "virtual_users_arriving_together": clients,
+        "max_concurrent_db_sessions": sessions,
+        "successful_users": len(completions),
+        "successful_transactions": len(latencies),
+        "db_transaction_p95_ms": percentile95(latencies),
+        "pool_queue_wait_p95_ms": percentile95(waits),
+        "user_completion_p95_ms": percentile95(completions),
+        "user_completion_max_ms": round(max(completions), 2) if completions else None,
+        "burst_seconds": round(elapsed, 2),
+        "transactions_per_second": round(len(latencies) / elapsed, 2),
+        "errors": len(errors),
+        "error_classes": sorted(set(errors)),
+    }
+
+
 def benchmark():
     results = []
     for clients in LEVELS:
@@ -159,11 +230,27 @@ def benchmark():
         }
         results.append(result)
         print(json.dumps(result), flush=True)
+    bursts = []
+    for clients in BURST_LEVELS:
+        result = pooled_burst(clients)
+        bursts.append(result)
+        print("POOLED_BURST " + json.dumps(result), flush=True)
+        # Save each completed tier even if a later tier fails.
+        write_results(results, bursts)
+        assert result["errors"] == 0, "Pooled burst failed"
+        assert result["successful_users"] == clients, "Incomplete user workload"
+        assert result["successful_transactions"] == clients * ROUNDS, "Incomplete transaction workload"
+
+
+def write_results(results, bursts):
     Path("audit-capacity-results.json").write_text(json.dumps({
         "environment": "ephemeral PostgreSQL CI (not Supabase production)",
         "clinics": CLINICS, "synthetic_users": USERS, "patients_per_clinic": PATIENTS,
         "rounds_per_client": ROUNDS, "workload": "clinic_load_start + clinic_query_page patients (50)",
         "results": results,
+        "pooled_bursts": bursts,
+        "pool_model": "simultaneous virtual arrival; at most 50 reusable database sessions; no HTTP/API, no production traffic",
+        "user_completion_definition": "from common burst start through all three successful read transactions, including queue wait",
     }, indent=2) + "\n")
 
 
