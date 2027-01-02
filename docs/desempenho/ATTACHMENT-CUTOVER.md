@@ -29,11 +29,12 @@ Recebe linhas, referências completas e inventário obtidos de uma mesma
 transação consistente; não consulta o projeto, não publica arquivos e não
 altera dados. Verifica caminho, versão, tamanho, integridade SHA-256 e
 identidade do arquivo; recusa documentos protegidos e objetos inválidos.
-O mapa em memória é limitado a 64 MiB e recusa volumes maiores.
+O mapa em memória é limitado a 64 MiB e recusa volumes maiores. O novo formato experimental v2 em fluxo mantém somente um objeto limitado de cada vez, testa uma clínica sintética acima de 64 MiB e valida escopo, contagem, hash de todo o fluxo e cada URI contra o inventário independente. A criptografia age escreve diretamente a um arquivo temporário cifrado e só publica após revalidar o snapshot; não cria arquivo completo em claro.
 
-Antes de ativar anexos externos, integrar ao backup individual com formato
-versionado e geração por fluxo (inclusive acima de 64 MiB), verificar
+Antes de ativar anexos externos, integrar o formato v2 em fluxo ao backup individual agendado, verificar
 completude e consistência contra o inventário final, criptografar e testar
 restauração em instância isolada. Não tratar o candidato ou o JSON v1 como
 backup individual completo do Storage. Não introduzir credenciais de
 produção no ensaio nem aplicar os arquivos diagnósticos como migrations.
+
+O ensaio de fluxo não altera o JSON v1 atual nem é restauração completa do projeto. A leitura verificadora não grava registros clínicos; o operador deve usar o inventário independente e autenticar a saída do age até o EOF.
