@@ -67,7 +67,7 @@ def seed():
         for name in MIGRATIONS:
             conn.execute((ROOT / "supabase/migrations" / name).read_text())
         conn.execute((ROOT / "tests/fixtures/db/mixed-production-functions.sql").read_text())
-        conn.execute((ROOT / "supabase/diagnostics/append_concurrent_positions.sql").read_text())
+        conn.execute((ROOT / "supabase/migrations/20270102024322_nexodent_concurrent_append_positions.sql").read_text())
         with conn.transaction():
             for i in range(CLINICS):
                 conn.execute("insert into public.clinics(id,nome) values(%s,%s)", (clinic(i), "Synthetic "+str(i)))

@@ -8,7 +8,6 @@ on:
       - 'tests/fixtures/db/mixed-production-functions.sql'
       - '.github/workflows/audit-mixed-writes.yml'
       - 'supabase/migrations/**'
-      - 'supabase/diagnostics/append_concurrent_positions.sql'
 permissions:
   contents: read
 jobs:
