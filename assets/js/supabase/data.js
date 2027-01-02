@@ -324,18 +324,49 @@
     });
   }
 
+  // Only explicit appends to these five collections can use the new RPC.
+  const appendTables = new Set(['patients','appointments','sales','receipts','patient_evolutions']);
+  const collectionKey = (table,row) => JSON.stringify([table,row.parent_id,row.slot]);
+  function independentAppendKeys(changes,baseline,current) {
+    const groups=new Map(), max=new Map();
+    baseline.forEach(v=>{
+      if(!appendTables.has(v.table))return;
+      const group=collectionKey(v.table,v.row);
+      max.set(group,Math.max(max.get(group)??-1,v.row.position));
+    });
+    for(const change of changes){
+      if(!appendTables.has(change.table))continue;
+      const key=change.table+':'+change.id;
+      const row=(current.get(key)||baseline.get(key))?.row;
+      if(!row)continue;
+      const group=collectionKey(change.table,row);
+      if(!groups.has(group))groups.set(group,[]);
+      groups.get(group).push({key,row,change});
+    }
+    const result=[];
+    for(const [group,list] of groups){
+      if(list.some(v=>baseline.has(v.key)||v.change.delete||
+        !(v.row.kind==='object'&&own(v.row.dados,'id') || v.row.kind==='array'&&v.row.position===-1)))continue;
+      const objects=list.filter(v=>v.row.kind==='object').sort((a,b)=>a.row.position-b.row.position);
+      const start=(max.get(group)??-1)+1;
+      if(objects.every((v,i)=>v.row.position===start+i))result.push(...objects.map(v=>v.key));
+    }
+    return result;
+  }
   async function save(snapshot, operationId) {
     // Capture synchronously: subsequent edits to the caller's db must not alter this save.
     const captured = global.OralCloudData.snapshot(snapshot);
-    const clinic = cloud().clinicId;
+    const clinic = cloud().clinicId, user = cloud().session?.user?.id, epoch = fileListEpoch;
     return enqueue(async () => {
       const c = cloud();
-      if (!state || state.clinic !== clinic || c.clinicId !== clinic)
+      if (!state || state.clinic !== clinic || c.clinicId !== clinic || c.session?.user?.id!==user || epoch!==fileListEpoch)
         throw fail('LOAD_REQUIRED', 'Carregue esta clínica antes de salvar.');
       const current = flatten(captured), changes = [], expectedRows = {};
       const currentRows = [...current.values()];
       const ownerOf = rowOwners(currentRows, state);
       const reminderBaseline = new Map();
+      const positionOverrides = {...(state.positionOverrides||{})};
+      const affectedGroups=new Set(Object.keys(positionOverrides).map(key=>state.baseline.get(key)).filter(Boolean).map(v=>collectionKey(v.table,v.row)));
       function changed(value, deletion, before) {
         const access = state.access[value.table];
         // No hidden baseline rows exist here. Server also checks per-slot permissions.
@@ -349,10 +380,15 @@
           (value.row.kind === 'object' || !deletion && value.row.kind === 'array')) {
           reminderBaseline.set(value.id, before?.row.dados ?? null);
         }
-        changes.push(deletion ? { table: value.table, id: value.id, delete: true } : value);
+        const token=value.table+':'+value.id, override=positionOverrides[token];
+        if(before&&!deletion&&before.row.position!==value.row.position&&affectedGroups.has(collectionKey(value.table,before.row)))
+          throw fail('40001','CLOUD_CONFLICT: Sincronize a lista antes de reordenar registros.');
+        const outgoing=Number.isInteger(override)&&!deletion
+          ? {...value,row:{...value.row,position:override}}:value;
+        changes.push(deletion ? { table: value.table, id: value.id, delete: true } : outgoing);
         // O servidor compara somente as linhas que esta gravação pretende alterar.
         // Assim, mudanças em outros pacientes/registros não bloqueiam este salvamento.
-        expectedRows[value.table + ':' + value.id] = before ? before.row : null;
+        expectedRows[token] = before ? (Number.isInteger(override)?{...before.row,position:override}:before.row) : null;
       }
       current.forEach((value, key) => {
         if (!deferredRowAllowed(value, ownerOf, state)) return;
@@ -367,6 +403,7 @@
       // Keep a rebased session on its old revision until normal sync reloads remote data.
       if (!changes.length && state.awaitingRemoteSync) return state.revision;
       const writeBody = { p_clinic: clinic, p_revision: state.revision, p_changes: changes };
+      const appendKeys=operationId?[]:independentAppendKeys(changes,state.baseline,current);
       let result;
       try {
         if (operationId) {
@@ -377,7 +414,14 @@
           result = await rpc('clinic_apply', writeBody);
         } else {
           try {
-            result = await rpc('clinic_apply_concurrent', { ...writeBody, p_expected: expectedRows });
+            if(appendKeys.length){
+              try{
+                result=await rpc('clinic_apply_concurrent_append',{...writeBody,p_expected:expectedRows,p_append_keys:appendKeys});
+              }catch(error){
+                if(error.code!=='PGRST202')throw error;
+              }
+            }
+            if(!result)result = await rpc('clinic_apply_concurrent', { ...writeBody, p_expected: expectedRows });
           } catch (error) {
             // Compatibilidade durante a implantação: sem a migration nova, mantém o
             // salvamento antigo (com conflito global seguro, sem sobrescrita).
@@ -398,7 +442,20 @@
         }
       }
       if (!result || typeof result.revision !== 'string') throw fail('INVALID_RESPONSE', 'Revisão inválida.');
-      if (cloud().clinicId !== clinic) { state = null; throw fail('CLINIC_CHANGED', 'A clínica mudou durante a gravação.'); }
+      if (cloud().clinicId !== clinic || cloud().session?.user?.id!==user || epoch!==fileListEpoch)
+        throw fail('CLINIC_CHANGED','A clínica ou conta mudou durante a gravação.');
+      if(result.positions!==undefined){
+        if(!Array.isArray(result.positions))throw fail('INVALID_RESPONSE','Posições da gravação inválidas.');
+        const allowed=new Set(appendKeys),seen=new Set();
+        for(const v of result.positions){
+          const key=v?.table+':'+v?.id, local=current.get(key)?.row;
+          if(!allowed.has(key)||seen.has(key)||!local||!Number.isInteger(v.position)||v.position<0||v.position>2147483647)
+            throw fail('INVALID_RESPONSE','Posição da gravação inválida.');
+          seen.add(key);
+          if(v.position===local.position)delete positionOverrides[key];else positionOverrides[key]=v.position;
+        }
+      }
+      for(const key of Object.keys(positionOverrides))if(!current.has(key)&&!deferredPatientTables.has(state.baseline.get(key)?.table))delete positionOverrides[key];
       // Mantém o baseline parcial: registros clínicos de pacientes ainda não abertos não são apagados.
       const baseline = new Map(state.baseline);
       const baselineOwnerOf = rowOwners([...state.baseline.values()], state);
@@ -408,7 +465,8 @@
       });
       current.forEach((value, key) => { if (deferredRowAllowed(value, ownerOf, state) || !deferredPatientTables.has(value.table)) baseline.set(key, value); });
       const awaitingRemoteSync = result.rebased === true;
-      state = { ...state, revision: awaitingRemoteSync ? state.revision : result.revision, baseline, awaitingRemoteSync };
+      for(const key of Object.keys(positionOverrides))if(!baseline.has(key))delete positionOverrides[key];
+      state = { ...state, revision: awaitingRemoteSync ? state.revision : result.revision, baseline, awaitingRemoteSync, positionOverrides };
       state.patients = new Map([...current.values()].filter(value => value.table === 'patients' && value.row.kind === 'object')
         .map(value => [JSON.stringify(value.row.dados.id), state.patients.get(JSON.stringify(value.row.dados.id)) || value.id]));
       return state.revision;
