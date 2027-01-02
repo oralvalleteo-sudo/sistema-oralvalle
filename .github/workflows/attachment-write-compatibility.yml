@@ -1,0 +1,38 @@
+name: Ensaio de gravações com anexos externos
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/audit_attachment_write_compatibility.py'
+      - 'scripts/audit_mixed_writes.py'
+      - 'supabase/diagnostics/attachment_storage*.sql'
+      - 'supabase/migrations/**'
+      - 'tests/fixtures/db/*production*.sql'
+      - '.github/workflows/attachment-write-compatibility.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: nexodent_mixed_audit
+          POSTGRES_PASSWORD: synthetic-mixed-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nexodent_mixed_audit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
+      - run: python scripts/audit_attachment_write_compatibility.py
