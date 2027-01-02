@@ -4,7 +4,8 @@ on:
     branches: [main]
     paths:
       - 'scripts/backup_storage.py'
-      - 'tests/python/test_backup_storage.py'
+      - 'scripts/attachment_storage_*.py'
+      - 'tests/python/**'
       - '.github/workflows/backup-supabase.yml'
       - '.github/workflows/storage-backup-validation.yml'
   workflow_dispatch:
@@ -24,4 +25,5 @@ jobs:
           sudo apt-get install -y -qq age
           command -v age
           command -v age-keygen
-          python3 -m unittest discover -s tests/python -p test_backup_storage.py -v
+          python3 -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
+          python3 -m unittest discover -s tests/python -v
