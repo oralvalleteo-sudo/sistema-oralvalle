@@ -46,9 +46,9 @@ begin
        or (row_data->>'position') !~ '^[0-9]+$'
        or (row_data->>'position')::bigint>2147483647
        or not coalesce(row_data->'dados' ? 'id',false)
-       or row_data->>'slot' is distinct from case item.ch->>'table'
+       or row_data->>'slot' is distinct from (case item.ch->>'table'
          when 'patients' then 'p' when 'appointments' then 'ag' when 'sales' then 'vd'
-         when 'receipts' then 'pg' when 'patient_evolutions' then 'evol' end then
+         when 'receipts' then 'pg' when 'patient_evolutions' then 'evol' end) then
       raise exception using errcode='22023',message='INVALID_APPEND: only new array objects may be adjusted';
     end if;
     if private.table_level(p_clinic,item.ch->>'table',row_data->>'slot',true)<2 then
