@@ -8,6 +8,7 @@ on:
     paths:
       - 'scripts/clinic_capacity_report.*'
       - 'tests/python/test_clinic_capacity.py'
+      - 'supabase/diagnostics/sync_rpc_metrics.sql'
       - '.github/workflows/clinic-capacity.yml'
 permissions:
   contents: read
@@ -59,12 +60,16 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq age
       - name: Consultar e criptografar sem logs de dados
+        id: measure
         env:
           DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
           DATABASE_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
           DB_PAYLOAD_ADVISORY_BYTES: ${{ vars.DB_PAYLOAD_ADVISORY_BYTES }}
           STORAGE_ADVISORY_BYTES: ${{ vars.STORAGE_ADVISORY_BYTES }}
+          PROJECT_DB_REFERENCE_BYTES: ${{ vars.PROJECT_DB_REFERENCE_BYTES }}
+          PROJECT_STORAGE_REFERENCE_BYTES: ${{ vars.PROJECT_STORAGE_REFERENCE_BYTES }}
+          RPC_MEAN_WARNING_MS: ${{ vars.RPC_MEAN_WARNING_MS }}
         run: |
           umask 077
           mkdir -p "$RUNNER_TEMP/capacity-report"
@@ -75,3 +80,8 @@ jobs:
           path: ${{ runner.temp }}/capacity-report/clinic-capacity.json.age
           if-no-files-found: error
           retention-days: 30
+      - name: Sinalizar capacidade crítica após guardar relatório
+        if: steps.measure.outputs.advisory == 'critical'
+        run: |
+          echo "::error::Capacidade crítica. Consulte o relatório criptografado; nenhuma operação foi bloqueada."
+          exit 1

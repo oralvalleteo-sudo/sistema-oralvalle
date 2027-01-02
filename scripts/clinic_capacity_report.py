@@ -53,6 +53,43 @@ def enrich(snapshot, db_limit, storage_limit):
             "snapshot": snapshot}
 
 
+def project_health(report, telemetry, db_reference, storage_reference, rpc_warning_ms):
+    """Project-level advisory, not a billing quota or a load test."""
+    data = report["snapshot"]
+    clinics = data["clinics"]
+    storage_bytes = data["storage_unattributed_known_bytes"] + sum(
+        c["attributed_storage_known_bytes"] for c in clinics)
+    unknown = data["storage_unattributed_unknown_sizes"] + sum(
+        c["attributed_storage_unknown_sizes"] for c in clinics)
+    storage_band = band(storage_bytes, storage_reference)
+    if unknown and storage_band == "below_advisory":
+        storage_band = "incomplete"
+    connections = telemetry.get("connections")
+    connections_band = (band(connections["observed"], connections["maximum"])
+                        if connections else "incomplete")
+    rpc = telemetry.get("rpc")
+    slow = [r["operation"] for r in (rpc or [])
+            if r["calls"] >= 20 and r["avg_ms"] >= rpc_warning_ms]
+    states = {
+        "database": band(data["database_physical_bytes"], db_reference),
+        "storage": storage_band,
+        "connections": connections_band,
+        "historical_rpc_mean": ("incomplete" if not rpc else
+                                "warning_advisory" if slow else "below_advisory"),
+    }
+    per_clinic = [c[key] for c in clinics
+                  for key in ("db_payload_advisory", "storage_advisory")]
+    all_states = list(states.values()) + per_clinic
+    level = ("critical" if "critical_advisory" in all_states else
+             "warning" if "warning_advisory" in all_states or "incomplete" in all_states
+             else "ok")
+    return {"level": level, "states": states, "database_reference_bytes": db_reference,
+            "storage_reference_bytes": storage_reference, "storage_known_bytes": storage_bytes,
+            "storage_unknown_sizes": unknown, "connections": connections,
+            "rpc_historical_metrics": rpc, "rpc_mean_warning_ms": rpc_warning_ms,
+            "rpc_minimum_calls": 20, "slow_rpc_operations": slow}
+
+
 def snapshot():
     import psycopg
     e = connection_env(os.environ.get("DATABASE_URL", ""), os.environ.get("DATABASE_PASSWORD", ""))
@@ -61,7 +98,28 @@ def snapshot():
                          sslmode=e["PGSSLMODE"], connect_timeout=20) as conn:
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         conn.execute("SET LOCAL statement_timeout='60s'")
-        return conn.execute(SQL.read_text()).fetchone()[0]
+        data = conn.execute(SQL.read_text()).fetchone()[0]
+        telemetry = {}
+        # Savepoints isolate optional telemetry failures from the encrypted report.
+        try:
+            with conn.transaction():
+                count, maximum = conn.execute("""
+                    SELECT count(*) FILTER (WHERE backend_type = 'client backend'),
+                           current_setting('max_connections')::int
+                    FROM pg_stat_activity
+                """).fetchone()
+            telemetry["connections"] = {"observed": count, "maximum": maximum}
+        except psycopg.Error:
+            pass
+        try:
+            with conn.transaction():
+                rows = conn.execute((SQL.parent.parent / "supabase/diagnostics/sync_rpc_metrics.sql").read_text()).fetchall()
+            telemetry["rpc"] = [{"operation": op, "calls": int(calls),
+                                 "avg_ms": float(avg)} for op, calls, _, avg in rows
+                                if avg is not None]
+        except psycopg.Error:
+            pass
+        return data, telemetry
 
 
 def encrypt_report(report, recipient, destination):
@@ -96,7 +154,21 @@ def main():
         recipient = os.environ.get("AGE_RECIPIENT", "")
         if not re.fullmatch(r"age1[0-9a-z]{30,100}", recipient):
             raise ValueError("invalid recipient")
-        encrypt_report(enrich(snapshot(), db_limit, storage_limit), recipient, sys.argv[1])
+        data, telemetry = snapshot()
+        report = enrich(data, db_limit, storage_limit)
+        health = project_health(
+            report, telemetry,
+            limit_from_env("PROJECT_DB_REFERENCE_BYTES") or 500_000_000,
+            limit_from_env("PROJECT_STORAGE_REFERENCE_BYTES") or 1_000_000_000,
+            limit_from_env("RPC_MEAN_WARNING_MS") or 500)
+        report["project_health"] = health
+        encrypt_report(report, recipient, sys.argv[1])
+        level = health["level"]
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                output.write(f"advisory={level}\n")
+        if level == "warning":
+            print("::warning::Alerta preventivo de capacidade ou cobertura. Consulte o relatório criptografado.")
         print("Relatório de capacidade criptografado. Nenhum dado clínico em logs.")
         return 0
     except Exception:

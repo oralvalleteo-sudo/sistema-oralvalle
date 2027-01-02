@@ -9,9 +9,35 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "scripts"))
-from clinic_capacity_report import SQL, band, enrich, encrypt_report
+from clinic_capacity_report import SQL, band, enrich, encrypt_report, project_health
 
 class CapacityTests(unittest.TestCase):
+    def health(self, db=79, storage=0, unknown=0, telemetry=None):
+        src = {"database_physical_bytes": db,
+               "storage_unattributed_objects": 0, "storage_unattributed_known_bytes": storage,
+               "storage_unattributed_unknown_sizes": unknown, "clinics": []}
+        if telemetry is None:
+            telemetry = {"connections": {"observed": 1, "maximum": 60},
+                         "rpc": [{"operation": "clinic_load", "calls": 20, "avg_ms": 10}]}
+        return project_health(enrich(src, None, None), telemetry, 100, 100, 500)
+
+    def test_project_thresholds(self):
+        self.assertEqual(self.health()["level"], "ok")
+        self.assertEqual(self.health(db=80)["level"], "warning")
+        self.assertEqual(self.health(db=95)["level"], "critical")
+
+    def test_storage_lower_bound_and_unknown(self):
+        self.assertEqual(self.health(storage=95, unknown=1)["level"], "critical")
+        self.assertEqual(self.health(storage=2, unknown=1)["states"]["storage"], "incomplete")
+
+    def test_missing_telemetry_and_slow_rpc(self):
+        self.assertEqual(self.health(telemetry={})["level"], "warning")
+        telemetry = {"connections": {"observed": 1, "maximum": 60},
+                     "rpc": [{"operation": "clinic_load", "calls": 20, "avg_ms": 500},
+                             {"operation": "clinic_apply", "calls": 1, "avg_ms": 5000}]}
+        self.assertEqual(self.health(telemetry=telemetry)["slow_rpc_operations"], ["clinic_load"])
+        self.assertEqual(self.health(telemetry=telemetry)["level"], "warning")
+
     def test_thresholds(self):
         self.assertEqual(band(79, 100), "below_advisory")
         self.assertEqual(band(80, 100), "warning_advisory")
