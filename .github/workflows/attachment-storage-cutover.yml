@@ -8,6 +8,10 @@ on:
       - 'scripts/attachment_storage_plan.py'
       - 'scripts/attachment_storage_stage.py'
       - 'supabase/diagnostics/attachment_storage_cutover_candidate.sql'
+      - 'supabase/diagnostics/attachment_storage_read_protocol_candidate.sql'
+      - 'supabase/migrations/202610140001_relational_clinics.sql'
+      - 'supabase/migrations/202610200002_bounded_clinic_reads.sql'
+      - 'tests/fixtures/db/query-performance-permissions.sql'
       - 'supabase/diagnostics/attachment_storage_rls_candidate.sql'
       - '.github/workflows/attachment-storage-cutover.yml'
 permissions:
