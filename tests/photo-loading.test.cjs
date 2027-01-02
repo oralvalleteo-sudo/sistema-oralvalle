@@ -51,7 +51,7 @@ test('listas de anexos simultâneas são agrupadas, sem reusar depois de gravaç
 test('blocos maiores de anexos reduzem chamadas sem alterar bytes nem acesso',async()=>{
  const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite();try{
  await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text);create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid';");
- for(const n of ['202610140001_relational_clinics.sql','202610200002_bounded_clinic_reads.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+n,'utf8'));
+ for(const n of ['202610140001_relational_clinics.sql','202610200002_bounded_clinic_reads.sql','202611110010_signed_file_protection.sql','202611120012_photo_thumbnails.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+n,'utf8'));
  const c='11111111-1111-1111-1111-111111111111',u='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',other='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
  await db.query('insert into clinics(id,nome)values($1,$2)',[c,'Synthetic']);await db.query('insert into auth.users values($1,$2),($3,$4)',[u,'synthetic@example.invalid',other,'other@example.invalid']);
  await db.query('insert into clinic_members(clinic_id,user_id,admin)values($1,$2,true)',[c,u]);
@@ -61,6 +61,15 @@ test('blocos maiores de anexos reduzem chamadas sem alterar bytes nem acesso',as
  const read=async()=>{let offset=0,calls=0,parts=[];while(offset!==null){const page=(await db.query("select public.clinic_row_chunk($1,0,'patient_files','file',$2) result",[c,offset])).rows[0].result;assert.equal(page.revision,'0');parts.push(page.text);offset=page.next;calls++;}return {calls,text:parts.join('')};};
  const before=await read();await db.exec(fs.readFileSync('supabase/diagnostics/optimize_file_chunks.sql','utf8'));const after=await read();
  assert.equal(after.text,before.text);assert.equal(JSON.parse(after.text).dados.data.length,2097152);
+ const hash='a'.repeat(64);
+ const metadata=async dados=>(await db.query("select private.read_row($1,'patient_files',$2,true) result",[c,JSON.stringify({slot:'arquivos',kind:'object',dados})])).rows[0].result.dados;
+ assert.equal((await metadata({tipo:'image/jpeg',photoSha256:hash,data:'private'})).photoSha256,hash);
+ assert.equal((await metadata({tipo:'application/pdf',photoSha256:hash})).photoSha256,null);
+ assert.equal((await metadata({tipo:'image/jpeg',photoSha256:'invalid'})).photoSha256,null);
+ assert.equal((await metadata({tipo:'image/jpeg',photoSha256:hash,data:'private'})).data,undefined);
+ await db.query("insert into patient_files(clinic_id,id,parent_id,slot,position,kind,dados)values($1,'photo','p','arquivos',1,'object',jsonb_build_object('tipo','image/jpeg','photoSha256',$2::text))",[c,hash]);
+ // The separate deduplication field must NOT turn a photo into an immutable signed document.
+ await db.query("delete from patient_files where clinic_id=$1 and id='photo'",[c]);
  assert.equal(before.calls,33);assert.equal(after.calls,9);console.log('Synthetic 2 Mi characters: '+before.calls+' -> '+after.calls+' chunks');
  assert.equal((await db.query("select has_function_privilege('anon','public.clinic_row_chunk(uuid,bigint,text,text,integer)','EXECUTE') as allowed")).rows[0].allowed,false);
  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[other]);

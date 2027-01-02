@@ -342,7 +342,7 @@ async function preparePhoto(file){
 // sem hash continuam intactos; nunca é necessário baixar todas as fotos antigas.
 function fingerprints(f){
  const keys=[];
- if(typeof f.sha256==='string'&&/^[0-9a-f]{64}$/i.test(f.sha256))keys.push('sha256:'+f.sha256.toLowerCase());
+ if(typeof f.photoSha256==='string'&&/^[0-9a-f]{64}$/i.test(f.photoSha256))keys.push('sha256:'+f.photoSha256.toLowerCase());
  if(typeof f.data==='string'&&f.data)keys.push(f.data);
  return keys;
 }
@@ -383,7 +383,7 @@ async function upload(input){
    try{
     const photo=await preparePhoto(files[i]);
     const hash=await photoHash(photo.data);
-    if(hash)photo.sha256=hash;
+    if(hash)photo.photoSha256=hash;
     const fp=fingerprints(photo);
     if(fp.some(key=>existing.has(key))){skipped++;continue;}
 
@@ -395,7 +395,7 @@ async function upload(input){
      categoria:category(scope),
      data:photo.data,
      thumb,
-     ...(hash?{sha256:hash}:{}),
+     ...(hash?{photoSha256:hash}:{}),
      dataEnvio:hojeBR()
     };
 

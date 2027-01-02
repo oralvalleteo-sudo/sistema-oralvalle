@@ -29,7 +29,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright'),fs=require
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
  await page.locator('input[data-ortho-photos]').setInputFiles({name:'first.png',mimeType:'image/png',buffer:png});
  await page.waitForFunction(()=>savedPhotos.length===1&&messages.some(s=>s.includes('1 foto(s) adicionada(s)')));
- assert.match(await page.evaluate(()=>savedPhotos[0].sha256),/^[a-f0-9]{64}$/);
+ assert.match(await page.evaluate(()=>savedPhotos[0].photoSha256),/^[a-f0-9]{64}$/);
  await page.locator('input[data-ortho-photos]').setInputFiles({name:'duplicate.png',mimeType:'image/png',buffer:png});
  await page.waitForFunction(()=>messages.some(s=>s.includes('1 repetida(s) ignorada(s)')));
  assert.equal(await page.evaluate(()=>savedPhotos.length),1);
