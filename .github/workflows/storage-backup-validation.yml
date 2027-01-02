@@ -25,4 +25,5 @@ jobs:
           sudo apt-get install -y -qq age
           command -v age
           command -v age-keygen
+          python3 -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
           python3 -m unittest discover -s tests/python -v
