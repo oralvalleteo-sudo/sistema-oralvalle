@@ -1,7 +1,7 @@
 name: Monitor de saúde dos backups
 on:
   schedule:
-    - cron: '27 */6 * * *'
+    - cron: '27 */3 * * *'
   workflow_run:
     workflows: ['Backup criptografado do Supabase', 'Backup individual criptografado por clínica']
     branches: [main]

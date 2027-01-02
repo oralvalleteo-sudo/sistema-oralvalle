@@ -6,6 +6,9 @@ import subprocess
 import sys
 
 MAX_AGE = timedelta(hours=36)
+# UTC fixed schedules: 02:00 and 02:30 Brasília; common grace until 05:00 BRT.
+DAILY_DEADLINE_HOUR_UTC = 8
+SCHEDULE_HOURS = {"backup-supabase.yml": (5, 0), "backup-clinicas.yml": (5, 30)}
 TITLE = "[NexoDent] Alerta automático: backup incompleto"
 MARKER = "<!-- nexodent-backup-monitor -->"
 WORKFLOWS = {
@@ -42,6 +45,26 @@ def evaluate(runs, prefixes, artifacts_for, now):
     return None
 
 
+def daily_schedule_problem(runs, now, planned_hour, planned_minute):
+    """Flag missed/late scheduled backup even when a manual or delayed run is valid.
+    GitHub run.updated_at is an approximation of its completion, not a scheduler SLA.
+    """
+    deadline = now.replace(hour=DAILY_DEADLINE_HOUR_UTC, minute=0, second=0, microsecond=0)
+    if now < deadline:
+        deadline -= timedelta(days=1)
+    planned = deadline.replace(hour=planned_hour, minute=planned_minute)
+    next_planned = planned + timedelta(days=1)
+    scheduled = [r for r in runs if r.get("head_branch") == "main" and
+                 r.get("event") == "schedule" and r.get("status") == "completed" and
+                 r.get("conclusion") == "success" and
+                 planned <= timestamp(r["created_at"]) < next_planned]
+    if not scheduled:
+        return "Backup agendado do período não foi concluído até 05h00 (Brasília)."
+    if not any(r.get("updated_at") and timestamp(r["updated_at"]) <= deadline for r in scheduled):
+        return "Backup agendado do período terminou após 05h00 (Brasília) ou sem horário de conclusão verificável."
+    return None
+
+
 def gh(method, endpoint, fields=None, paginate=False):
     args = ["gh", "api", "--method", method, endpoint]
     if paginate:
@@ -69,6 +92,9 @@ def monitor():
         problem = evaluate(runs, prefixes, artifacts, now)
         if problem:
             problems.append(f"{workflow}: {problem}")
+        schedule_problem = daily_schedule_problem(runs, now, *SCHEDULE_HOURS[workflow])
+        if schedule_problem:
+            problems.append(f"{workflow}: {schedule_problem}")
     issue_pages = gh("GET", f"repos/{repo}/issues",
                      {"state": "open", "per_page": "100"}, paginate=True)
     existing = [i for page in issue_pages for i in page
