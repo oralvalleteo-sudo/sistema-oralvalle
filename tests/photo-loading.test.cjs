@@ -76,3 +76,42 @@ test('blocos maiores de anexos reduzem chamadas sem alterar bytes nem acesso',as
  await assert.rejects(db.query("select public.clinic_row_chunk($1,0,'patient_files','file',0)",[c]),e=>e.code==='42501');
  }finally{await db.close();}
 });
+
+test('download simultâneo do mesmo arquivo compartilha blocos, mas não o objeto nem cache persistente',async()=>{
+ const parent=JSON.stringify([null,'p',['id','p1']]);let reads=0,revision='0',hold=null;
+ const cloud={enabled:true,clinicId:'c',session:{user:{id:'u'}},request:async(url,{body})=>{
+  if(url.endsWith('clinic_load_start'))return {protocol:2,revision,access:{patients:{read:true,admin:true,write:{p:true}}}};
+  if(url.endsWith('clinic_load_page'))return {revision,next:null,rows:[{id:JSON.stringify([null,'p']),parent_id:null,slot:'p',position:-1,kind:'array',dados:null},{id:parent,parent_id:null,slot:'p',position:0,kind:'object',dados:{id:'p1',nome:'Synthetic'}}]};
+  if(url.endsWith('clinic_row_chunk')){
+   reads++;if(hold)await new Promise(resolve=>{hold=resolve;});else await new Promise(resolve=>setTimeout(resolve,5));
+   return {revision,next:null,text:JSON.stringify({id:body.p_id,parent_id:parent,dados:{data:'synthetic',details:{value:1}}})};
+  }
+  if(url.endsWith('clinic_file_apply')){revision=String(Number(revision)+1);return {revision};}
+  throw Error(url);
+ }};
+ const window={OralCloud:cloud};vm.runInNewContext(fs.readFileSync('assets/js/supabase/data.js','utf8'),{window,console,Map,Set,Promise,JSON});
+ const d=window.OralCloudData;await d.load();
+ const result=await Promise.all(Array.from({length:8},()=>d.file('p1','file')));
+ assert.equal(reads,1);result[0].dados.details.value=9;assert.equal(result[1].dados.details.value,1);
+ await d.file('p1','file');assert.equal(reads,2);
+ const before=d.file('p1','file'),write=d.changeFile('p1','append',{file:{id:'new'}}),after=d.file('p1','file');
+ const outcomes=await Promise.allSettled([before,write,after]);assert.equal(outcomes[1].status,'fulfilled');assert.equal(outcomes[2].status,'fulfilled');assert.equal(reads,4);
+ hold=true;const stale=d.file('p1','file');const rejection=assert.rejects(stale,/mudou/);
+ while(typeof hold!=='function')await new Promise(resolve=>setTimeout(resolve,1));
+ d.reset();await d.load();hold();await rejection;hold=null;
+ assert.equal((await d.file('p1','file')).dados.data,'synthetic');
+});
+test('envio de documento mantém bytes originais e só acrescenta miniatura segura de imagem',async()=>{
+ const source=fs.readFileSync('assets/js/features/cloud-files.js','utf8');
+ const code=source.slice(source.indexOf('  async function upload('),source.indexOf('  async function ensureSignature('));
+ const png='data:image/png;base64,YQ==',pdf='data:application/pdf;base64,Yg==',jpeg='data:image/jpeg;base64,Yw==';
+ const received=[],calls=[];let thumbnail=async value=>{calls.push(value);return jpeg;};
+ class Reader{readAsDataURL(file){this.result=file.data;this.onload();}}
+ const ctx={generation:0,OralCloud:{clinicId:'c',session:{user:{id:'u'}}},window:{NexoOrthoPhotos:{thumbnail:data=>thumbnail(data)}},FileReader:Reader,append:async(_patient,file)=>received.push(file),uid:()=>String(received.length),hojeBR:()=>'',toast:()=>{}};
+ vm.createContext(ctx);vm.runInContext(code,ctx);
+ await ctx.upload({id:'p'},[{name:'x.png',type:'image/png',data:png},{name:'x.pdf',type:'application/pdf',data:pdf}],'Imagem clínica');
+ assert.equal(received[0].data,png);assert.equal(received[0].thumb,jpeg);assert.equal(received[1].data,pdf);assert.equal(received[1].thumb,undefined);assert.deepEqual(calls,[png]);
+ thumbnail=async()=>{throw Error('unsupported');};await ctx.upload({id:'p'},[{name:'y.png',type:'image/png',data:png}],'Imagem clínica');
+ assert.equal(received[2].data,png);assert.equal(received[2].thumb,undefined);
+ thumbnail=async()=>{ctx.generation++;return jpeg;};await assert.rejects(ctx.upload({id:'p'},[{name:'z.png',type:'image/png',data:png}],'Imagem clínica'),/mudou/);assert.equal(received.length,3);
+});

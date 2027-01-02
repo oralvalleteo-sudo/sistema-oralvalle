@@ -155,13 +155,15 @@
   async function rpc(name, body) {
     return cloud().request('/rest/v1/rpc/' + name, { method: 'POST', body });
   }
-  async function rowChunks(clinic, revision, table, id) {
+  async function rowChunks(clinic, revision, table, id, checkContext = () => {}) {
     let offset = 0;
     let bytes = 0;
     const parts = [];
     do {
+      checkContext();
       const part = await rpc('clinic_row_chunk', { p_clinic: clinic, p_revision: revision,
         p_table: table, p_id: id, p_offset: offset });
+      checkContext();
       if (part.revision !== revision || typeof part.text !== 'string' ||
         (part.next !== null && (!Number.isInteger(part.next) || part.next <= offset)))
         throw fail('INVALID_RESPONSE', 'Bloco de dados inválido.');
@@ -460,24 +462,49 @@
   }
   let activeFileReads = 0;
   const waitingFileReads = [];
+  // Agrupa somente downloads simultâneos do mesmo paciente/arquivo na mesma
+  // sessão e fila de gravação. Não mantém uma cópia persistente do original.
+  const fileDownloads = new Map();
   async function file(patientId, rowId) {
-    const clinic = cloud().clinicId, user = cloud().session?.user?.id;
-    if (activeFileReads >= 3) await new Promise(resolve => waitingFileReads.push(resolve));
-    else activeFileReads++;
+    const clinic = cloud().clinicId, user = cloud().session?.user?.id, epoch = fileListEpoch;
+    const barrier = pending, key = JSON.stringify([clinic, user, patientId, rowId]);
+    const checkContext = () => {
+      if (epoch !== fileListEpoch || cloud().clinicId !== clinic || cloud().session?.user?.id !== user)
+        throw fail('CLINIC_CHANGED', 'A clínica ou conta mudou durante a leitura.');
+    };
+    let entry = fileDownloads.get(key);
+    if (!entry || entry.barrier !== barrier) {
+      const task = (async () => {
+        if (activeFileReads >= 3) await new Promise(resolve => waitingFileReads.push(resolve));
+        else activeFileReads++;
+        try {
+          await pending;
+          checkContext();
+          const current = loaded(clinic), revision = current.revision;
+          const parent = current.patients.get(JSON.stringify(patientId));
+          if (!parent) throw fail('INVALID_PATIENT', 'Salve o paciente antes de acessar os arquivos.');
+          const row = await rowChunks(clinic, revision, 'patient_files', rowId, checkContext);
+          checkContext();
+          if (loaded(clinic) !== current || current.revision !== revision)
+            throw fail('40001', 'Os dados mudaram durante a leitura. Abra a fotografia novamente.');
+          if (row.parent_id !== parent)
+            throw fail('INVALID_RESPONSE', 'Arquivo não pertence ao paciente.');
+          return row;
+        } finally {
+          const next = waitingFileReads.shift();
+          if (next) next(); else activeFileReads--;
+        }
+      })();
+      entry = { task, barrier };
+      fileDownloads.set(key, entry);
+    }
     try {
-      // Wait for writes already queued; independent files may then read concurrently.
-      await pending;
-      const current = loaded(clinic), revision = current.revision;
-      if (cloud().session?.user?.id !== user) throw fail('CLINIC_CHANGED', 'A conta mudou durante a leitura.');
-      const row = await rowChunks(clinic, revision, 'patient_files', rowId);
-      if (loaded(clinic) !== current || current.revision !== revision || cloud().session?.user?.id !== user)
-        throw fail('40001', 'Os dados mudaram durante a leitura. Abra a fotografia novamente.');
-      if (row.parent_id !== current.patients.get(JSON.stringify(patientId)))
-        throw fail('INVALID_RESPONSE', 'Arquivo não pertence ao paciente.');
-      return row;
+      const row = await entry.task;
+      checkContext();
+      // Cópias independentes evitam que um consumidor altere os dados de outro.
+      return typeof global.structuredClone === 'function' ? global.structuredClone(row) : copy(row);
     } finally {
-      const next = waitingFileReads.shift();
-      if (next) next(); else activeFileReads--;
+      if (fileDownloads.get(key) === entry) fileDownloads.delete(key);
     }
   }
   async function changeFile(patientId, operation, data) {
@@ -662,7 +689,7 @@
       loadedPatientRoots: new Set(value.loadedPatientRoots) };
   }
 
-  function reset() { state = null; fileListEpoch++; fileLists.clear(); }
+  function reset() { state = null; fileListEpoch++; fileLists.clear(); fileDownloads.clear(); }
   async function members() {
     const c = cloud(), clinic = c.clinicId;
     const result = await c.request('/rest/v1/rpc/clinic_members_list', { method: 'POST', body: { p_clinic: clinic } });
