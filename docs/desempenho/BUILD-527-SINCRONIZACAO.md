@@ -1,0 +1,7 @@
+# Build 527 — revisão leve de sincronização
+
+Diagnóstico agregado de pg_stat_statements (01/01/2027, horário de Brasília): clinic_load_start 217.313 chamadas, 5.897.579,2 ms de execução acumulada e média de 27,14 ms. clinic_load_page 99.931 chamadas, clinic_files_page 5.760, clinic_apply 19.621. São contadores históricos da extensão, não taxas diárias nem medição isolada do polling. Não foram consultados textos de consultas, prontuários ou identificadores de pacientes.
+
+O monitoramento de sincronização solicita apenas a revisão, mas usava clinic_load_start, que monta a matriz de acesso completa. O RPC clinic_revision_status devolve somente a revisão em texto e usa a mesma função privada read_revision, que exige associação ativa e mantém o lock compartilhado. Login, recarga efetiva, consultas e gravações mantêm as rotinas atuais e permissões. Não muda a frequência de sincronização, não armazena dados em cache e não altera tabelas. Se o endpoint estiver ausente do cache da API (PGRST202), a sessão usa clinic_load_start; nenhuma outra falha tem fallback.
+
+SQL versionado para validação: supabase/diagnostics/optimize_sync_revision.sql. Requer aplicação ao projeto correto para o benefício; o frontend é compatível com a versão anterior do banco. Testes sintéticos verificam igualdade de revisão, resposta menor, revisão atualizada, anon, usuário sem associação, outra clínica, membro revogado, fallback restrito e reset de sessão. A redução de payload não é medição de economia total da produção.

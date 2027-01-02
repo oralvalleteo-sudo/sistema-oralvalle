@@ -391,9 +391,7 @@
     const session = syncSession;
     try {
       if (vault) await verifyVaultSession();
-      const meta = await OralCloud.request('/rest/v1/rpc/clinic_load_start', {
-        method: 'POST', body: { p_clinic: clinicId }
-      });
+      const meta = await OralCloudData.revisionStatus();
       if (session !== syncSession || clinicId !== OralCloud.clinicId || LOCKED || disposed || typeof meta?.revision !== 'string') return;
       // A gravação feita neste aparelho também atualiza a revisão local.
       // Evita recarregar todos os módulos sem necessidade após cada salvamento.

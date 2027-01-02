@@ -86,6 +86,7 @@ async function main() {
       '202610270001_audit_history.sql',
       '202611270027_offline_write_receipts.sql',
     ]) await db.exec(await fs.readFile(path.join(root, 'supabase/migrations', migration), 'utf8'));
+    await db.exec(await fs.readFile(path.join(root, 'supabase/diagnostics/optimize_sync_revision.sql'), 'utf8'));
     await db.query('insert into auth.users values($1,$2)', [user.id, user.email]);
     await db.query("insert into clinics(id,nome) values($1,'Clínica de teste'),($2,'Outra clínica')", [clinic, foreignClinic]);
     await db.query("insert into clinic_members(clinic_id,user_id,nome,admin) values($1,$2,'Equipe teste',true)", [clinic, user.id]);
