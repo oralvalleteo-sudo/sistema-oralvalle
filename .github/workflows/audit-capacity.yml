@@ -71,3 +71,39 @@ jobs:
           path: audit-capacity-results.json
           if-no-files-found: warn
           retention-days: 7
+
+  pool-budget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: nexodent_audit
+          POSTGRES_PASSWORD: synthetic-audit-only
+        ports:
+          - 5432:5432
+        options: >-
+          --cpus 1
+          --memory 512m
+          --memory-swap 512m
+          --health-cmd "pg_isready -U postgres -d nexodent_audit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
+      - name: Medir 100 a 1000 chegadas virtuais com 5, 15 e 30 sessões
+        run: python scripts/audit_capacity.py --pool-sweep
+      - name: Guardar métricas sintéticas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-pool-results
+          path: audit-pool-results.json
+          if-no-files-found: warn
+          retention-days: 7
