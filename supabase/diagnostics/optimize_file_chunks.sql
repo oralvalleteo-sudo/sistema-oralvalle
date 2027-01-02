@@ -49,19 +49,10 @@ begin
         'sha256',contents->'sha256','assinaturaTipo',contents->'assinaturaTipo',
         'assinadoEm',contents->'assinadoEm','dentistaNome',contents->'dentistaNome','dentistaCro',contents->'dentistaCro',
         'photoSha256',case when coalesce(contents->>'tipo','') in ('image/jpeg','image/png','image/webp')
-          and (contents->>'photoSha256') ~ '^[a-f0-9]{64} when coalesce(contents->>'tipo','') like 'image/%'
-          and length(coalesce(contents->>'thumb','')) between 1 and 32768
-          and (contents->>'thumb') ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+
-          then contents->'thumb' else null end);
-    else contents:='null'::jsonb;
-    end if;
-  end if;
-  return jsonb_set(p_row,'{dados}',contents);
-end $function$
- then contents->'photoSha256' else null end,
+          and (contents->>'photoSha256') ~ '^[a-f0-9]{64}$' then contents->'photoSha256' else null end,
         'thumb',case when coalesce(contents->>'tipo','') like 'image/%'
           and length(coalesce(contents->>'thumb','')) between 1 and 32768
-          and (contents->>'thumb') ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+
+          and (contents->>'thumb') ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'
           then contents->'thumb' else null end);
     else contents:='null'::jsonb;
     end if;
