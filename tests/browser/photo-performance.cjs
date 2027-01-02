@@ -1,10 +1,10 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
 (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{
  const page=await browser.newPage({viewport:{width:500,height:500}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.setContent('<style>.ortho-thumb{width:100px;height:100px}.ortho-thumb img{width:100px;height:100px}.ortho-photo-item{height:130px}</style><div id="gallery"></div>');
+ await page.route('https://photo.test/**',route=>route.fulfill({contentType:'text/html',body:'<style>.ortho-thumb{width:100px;height:100px}.ortho-thumb img{width:100px;height:100px}.ortho-photo-item{height:130px}</style><div id="gallery"></div>'}));await page.goto('https://photo.test/');
  await page.evaluate(()=>{
   window.db={p:[{id:'synthetic'}]};window.photoReads=[];window.OralCloud={enabled:true,clinicId:'clinic-test',session:{user:{id:'user-test'}}};
-  window.toast=()=>{};window.OralCloudData={files:async()=>Array.from({length:60},(_,i)=>({id:'photo-'+i,slot:'arquivos',position:i,dados:{id:'photo-'+i,tipo:'image/png',categoria:'Imagem clínica'}})),file:async(_,id)=>{photoReads.push(id);return {dados:{data:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='}};}};
+  window.messages=[];window.savedPhotos=[];window.toast=(message)=>messages.push(message);window.uid=()=>String(savedPhotos.length+1);window.hojeBR=()=> '01/01/2027';window.OralCloudSync={fileOperation:async(_patient,_op,{file})=>savedPhotos.push(file)};window.OralCloudData={files:async()=>Array.from({length:60},(_,i)=>({id:'photo-'+i,slot:'arquivos',position:i,dados:{id:'photo-'+i,tipo:'image/png',categoria:'Imagem clínica'}})),file:async(_,id)=>{photoReads.push(id);return {dados:{data:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='}};}};
  });
  await page.addScriptTag({content:fs.readFileSync('assets/js/features/ortho-photos.js','utf8')});
  await page.evaluate(()=>document.getElementById('gallery').innerHTML=NexoOrthoPhotos.gallery(db.p[0],'patient'));
@@ -23,6 +23,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright'),fs=require
  await fullImage.waitFor();
  await page.waitForFunction(()=>document.querySelector('.nz-stage img')?.src.startsWith('data:image/png'));
  assert.equal(await page.evaluate(()=>photoReads.filter(id=>id==='photo-55').length),readsAfterFirstOpen);
+ assert.deepEqual(errors,[]);
+ await page.keyboard.press('Escape');
+ await page.evaluate(()=>{const old=OralCloudData.files;OralCloudData.files=async()=>[...await old(),...savedPhotos.map((f,i)=>({id:'saved-'+i,slot:'arquivos',position:60+i,dados:{...f,data:undefined}}))];});
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
+ await page.locator('input[data-ortho-photos]').setInputFiles({name:'first.png',mimeType:'image/png',buffer:png});
+ await page.waitForFunction(()=>savedPhotos.length===1&&messages.some(s=>s.includes('1 foto(s) adicionada(s)')));
+ assert.match(await page.evaluate(()=>savedPhotos[0].photoSha256),/^[a-f0-9]{64}$/);
+ await page.locator('input[data-ortho-photos]').setInputFiles({name:'duplicate.png',mimeType:'image/png',buffer:png});
+ await page.waitForFunction(()=>messages.some(s=>s.includes('1 repetida(s) ignorada(s)')));
+ assert.equal(await page.evaluate(()=>savedPhotos.length),1);
  assert.deepEqual(errors,[]);
  console.log(`Galeria com 60 fotos antigas: ${initial} originais solicitados na abertura, ${total} após rolar até a foto 56; demais fotos aguardam a aproximação da tela.`);
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});

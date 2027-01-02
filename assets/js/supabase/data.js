@@ -421,17 +421,42 @@
       if (!editable) state.baseline.set(key, value);
     });
   }
+  // Galerias e Documentos podem solicitar a mesma lista simultaneamente.
+  // Compartilha somente a leitura em curso, nunca cache persistente ou leitura
+  // anterior a uma gravação enfileirada. Cada consumidor recebe sua própria cópia.
+  const fileLists = new Map();
+  let fileListEpoch = 0;
   async function files(patientId) {
-    const clinic = cloud().clinicId;
-    return enqueue(async () => {
-      const current = loaded(clinic);
-      const parent = current.patients.get(JSON.stringify(patientId));
-      if (!parent) throw fail('INVALID_PATIENT', 'Salve o paciente antes de acessar os arquivos.');
-      const rows = await pages('clinic_files_page', { p_clinic: clinic, p_revision: current.revision,
-        p_patient: parent }, current.revision, 'patient_files');
-      loaded(clinic);
-      return rows;
-    });
+    const c = cloud(), clinic = c.clinicId, user = c.session?.user?.id;
+    const epoch = fileListEpoch, key = JSON.stringify([clinic, user, patientId]);
+    const checkContext = () => {
+      if (epoch !== fileListEpoch || cloud().clinicId !== clinic || cloud().session?.user?.id !== user)
+        throw fail('CLINIC_CHANGED', 'A clínica ou conta mudou durante a leitura dos arquivos.');
+    };
+    let entry = fileLists.get(key);
+    if (!entry || entry.barrier !== pending) {
+      const task = enqueue(async () => {
+        checkContext();
+        const current = loaded(clinic), revision = current.revision;
+        const parent = current.patients.get(JSON.stringify(patientId));
+        if (!parent) throw fail('INVALID_PATIENT', 'Salve o paciente antes de acessar os arquivos.');
+        const rows = await pages('clinic_files_page', { p_clinic: clinic, p_revision: revision,
+          p_patient: parent }, revision, 'patient_files');
+        checkContext();
+        if (loaded(clinic) !== current || current.revision !== revision)
+          throw fail('40001', 'Os dados mudaram durante a leitura dos arquivos.');
+        return rows;
+      });
+      entry = { task, barrier: pending };
+      fileLists.set(key, entry);
+    }
+    try {
+      const rows = await entry.task;
+      checkContext();
+      return copy(rows);
+    } finally {
+      if (fileLists.get(key) === entry) fileLists.delete(key);
+    }
   }
   let activeFileReads = 0;
   const waitingFileReads = [];
@@ -637,7 +662,7 @@
       loadedPatientRoots: new Set(value.loadedPatientRoots) };
   }
 
-  function reset() { state = null; }
+  function reset() { state = null; fileListEpoch++; fileLists.clear(); }
   async function members() {
     const c = cloud(), clinic = c.clinicId;
     const result = await c.request('/rest/v1/rpc/clinic_members_list', { method: 'POST', body: { p_clinic: clinic } });
