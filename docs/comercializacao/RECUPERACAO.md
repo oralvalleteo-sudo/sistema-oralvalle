@@ -40,3 +40,11 @@ O exportador seleciona tabelas com coluna `clinic_id`; dependências indiretas s
 Registrar em controle privado: execução/artefato, horário do snapshot, horário da falha simulada, início/fim da recuperação, destino, operador, tabelas/arquivos esperados e recuperados, erros, exceções e aprovações. Medir perda de dados observada e tempo até validação para propor RPO/RTO sustentáveis. Frequência do agendamento não comprova esses objetivos.
 
 Ao encerrar, confirmar descarte seguro dos arquivos legíveis, credenciais temporárias e ambiente descartável conforme política aprovada. Preservar apenas evidências mínimas, protegidas e sem cópia desnecessária de prontuários.
+
+## Controle automático de integridade do dump
+
+A rotina completa executa `scripts/verify_backup_dump.sh` antes da criptografia: verifica o inventário obrigatório (clínicas, pacientes, anexos, membros e contas Auth) e faz a leitura integral para `/dev/null` com PostgreSQL 17, sem executar SQL e sem acesso à rede. Nenhum conteúdo clínico é registrado. O ensaio sintético da CI verifica arquivo truncado, criptografia, decriptação e restauração em banco descartável. A verificação integral não substitui a restauração do backup real. A chave privada age permanece com o responsável, fora do GitHub; não é necessário nem apropriado enviá-la pelo chat.
+
+O pg_dump atual usa `--no-owner --no-acl`: proprietários e concessões de privilégios não devem ser presumidos recuperados; conferir e reaplicar o modelo de autorização no destino isolado antes de habilitar acesso. Os bytes de objetos do Storage continuam fora do dump.
+
+Em 01/01/2027, as execuções automáticas 53143968074 (banco, 211.142.533 bytes) e 53147800028 (clínicas, 308.362.698 bytes) publicaram artefatos criptografados, com retenção de 30 dias. A existência, tamanho e digest de upload foram verificados por metadados; não houve decriptação ou restauração desses arquivos, nem comprovação do conteúdo legível.

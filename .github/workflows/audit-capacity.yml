@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'scripts/audit_capacity.py'
+      - 'scripts/verify_backup_dump.sh'
+      - '.github/workflows/backup-supabase.yml'
       - '.github/workflows/audit-capacity.yml'
       - 'supabase/migrations/**'
 permissions:
@@ -45,10 +47,19 @@ jobs:
           temp=$(mktemp -d)
           trap 'rm -rf "$temp"' EXIT
           docker exec "$POSTGRES_CONTAINER" pg_dump -U postgres -Fc -d nexodent_audit > "$temp/fixture.dump"
+          bash scripts/verify_backup_dump.sh "$temp/fixture.dump"
+          # A valid header alone must not pass. Cut the archive in half.
+          head -c "$(( $(stat -c %s "$temp/fixture.dump") / 2 ))" "$temp/fixture.dump" > "$temp/truncated.dump"
+          if bash scripts/verify_backup_dump.sh "$temp/truncated.dump"; then
+            echo 'ERRO: arquivo truncado incorretamente aprovado.'
+            exit 1
+          fi
+          rm "$temp/truncated.dump"
           age-keygen -o "$temp/identity.txt"
           age -r "$(age-keygen -y "$temp/identity.txt")" -o "$temp/fixture.dump.age" "$temp/fixture.dump"
           rm "$temp/fixture.dump"
           age -d -i "$temp/identity.txt" -o "$temp/recovered.dump" "$temp/fixture.dump.age"
+          bash scripts/verify_backup_dump.sh "$temp/recovered.dump"
           docker exec "$POSTGRES_CONTAINER" createdb -U postgres nexodent_restore_audit
           docker exec -i "$POSTGRES_CONTAINER" pg_restore -U postgres --exit-on-error -d nexodent_restore_audit < "$temp/recovered.dump"
           python scripts/audit_capacity.py --verify-recovery

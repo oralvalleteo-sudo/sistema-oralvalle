@@ -91,7 +91,9 @@ jobs:
 
           test -s "$DUMP"
 
-          echo "Exportacao concluida."
+          bash scripts/verify_backup_dump.sh "$DUMP"
+
+          echo "Exportacao e verificacao do dump concluidas."
           echo "Criptografando backup..."
 
           age \
