@@ -140,7 +140,7 @@ def write_archive(output, snapshot, fetch):
     return len(manifest["objects"]), total
 
 
-def inspect_archive(source, restore_dir=None):
+def inspect_archive(source, restore_dir=None, *, inventory_validator=None):
     """Verify every file. Optional recovery is an empty LOCAL directory only."""
     seen = []
     manifest = None
@@ -189,6 +189,8 @@ def inspect_archive(source, restore_dir=None):
             raise BackupError("integrity mismatch")
         if len(snapshot["objects"]) != len(seen) or any(declared_size(obj) != entry["bytes"] for obj, entry in zip(snapshot["objects"], seen)):
             raise BackupError("inventory mismatch")
+        if inventory_validator is not None:
+            inventory_validator(snapshot)
         if root is not None:
             with (root / "manifest.json").open("xb") as out:
                 out.write(canonical(manifest))

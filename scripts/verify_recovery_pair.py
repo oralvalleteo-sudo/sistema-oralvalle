@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from backup_storage import inspect_archive
+from recovery_storage_pair import parse_copy, require_match
 
 DB_CHECK = r'''
 umask 077
@@ -20,6 +21,7 @@ for entry in 'public clinics' 'public patients' 'public patient_files' 'public c
     grep -Fq " TABLE DATA $entry " /tmp/inventory
 done
 pg_restore --exit-on-error --file=/dev/null /tmp/input.dump
+pg_restore --exit-on-error --data-only --schema=storage --table=buckets --table=objects --file=- /tmp/input.dump
 '''
 
 DOCKER = ["docker", "run", "--rm", "--pull=never", "--network", "none",
@@ -46,10 +48,11 @@ def decrypt_verify(identity, archive, consumer):
 
 def database(stream):
     # Docker only sees the stream, not the age identity or production credentials.
-    result = subprocess.run(DOCKER, stdin=stream, stdout=subprocess.DEVNULL,
+    result = subprocess.run(DOCKER, stdin=stream, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL)
     if result.returncode:
         raise ValueError("database archive validation failed")
+    return parse_copy(result.stdout)
 
 
 def main():
@@ -62,14 +65,16 @@ def main():
         for path in (args.identity, args.database, args.storage):
             if not path.is_file() or not path.stat().st_size:
                 raise ValueError("missing or empty input")
-        decrypt_verify(args.identity, args.database, database)
-        count, size = decrypt_verify(args.identity, args.storage, inspect_archive)
+        dump_inventory = decrypt_verify(args.identity, args.database, database)
+        count, size = decrypt_verify(args.identity, args.storage, lambda stream: inspect_archive(
+            stream, inventory_validator=lambda inventory: require_match(dump_inventory, inventory)))
     except Exception:
         print("FALHA: verificação incompleta. Confira a identidade age, os dois arquivos, Docker Linux e a imagem postgres:17. Nenhum resultado foi aprovado.", file=sys.stderr)
         return 1
     print("APROVADO: autenticação age, inventário obrigatório e leitura integral do dump.")
     print(f"APROVADO: integridade do Storage ({count} objetos, {size} bytes).")
-    print("Não equivale à restauração integral do Supabase nem comprova associação entre os dois arquivos.")
+    print("APROVADO: identidades, versões, visibilidade e metadados dos objetos coincidem nos dois arquivos.")
+    print("Não equivale à restauração integral do Supabase nem verifica todas as políticas e configurações do bucket.")
     return 0
 
 

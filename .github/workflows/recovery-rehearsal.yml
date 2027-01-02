@@ -5,6 +5,8 @@ on:
     paths:
       - 'scripts/verify_recovery_pair.py'
       - 'scripts/backup_storage.py'
+      - 'scripts/recovery_storage_pair.py'
+      - 'tests/python/test_recovery_storage_pair.py'
       - '.github/workflows/recovery-rehearsal.yml'
   workflow_dispatch:
 permissions:
@@ -38,6 +40,13 @@ jobs:
           done
           docker exec -i recovery-source psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
           CREATE SCHEMA auth;
+          CREATE SCHEMA storage;
+          CREATE TABLE storage.buckets (id text PRIMARY KEY, public boolean);
+          CREATE TABLE storage.objects (id text PRIMARY KEY, bucket_id text, name text, version text, metadata jsonb, user_metadata jsonb);
+          INSERT INTO storage.buckets VALUES ('nexodent-signed-documents',false),('nexodent-patient-files',false);
+          INSERT INTO storage.objects VALUES
+            ('synthetic-0','nexodent-signed-documents','clinic synthetic/synthetic file 0','fixture',jsonb_build_object('size',3000,'eTag','"synthetic-etag"','mimetype','application/octet-stream'),null),
+            ('synthetic-1','nexodent-patient-files','clinic synthetic/synthetic file 1','fixture',jsonb_build_object('size',1572864,'eTag','"synthetic-etag"','mimetype','application/octet-stream'),null);
           CREATE TABLE auth.users (id int PRIMARY KEY);
           CREATE TABLE public.clinics (id int PRIMARY KEY);
           CREATE TABLE public.patients (id int PRIMARY KEY, clinic_id int REFERENCES clinics);
@@ -64,7 +73,10 @@ jobs:
           fixture = StorageBackupTests()
           fixture.setUp()
           encrypt_snapshot(Path(os.environ["TMP_FIXTURE"]) / "storage.tar.age", os.environ["TEST_RECIPIENT"], fixture.snapshot, fixture.fetch, lambda: True)
+          fixture.snapshot["objects"][0]["name"] += "-other"
+          encrypt_snapshot(Path(os.environ["TMP_FIXTURE"]) / "unmatched.tar.age", os.environ["TEST_RECIPIENT"], fixture.snapshot, fixture.fetch, lambda: True)
           PY
+          python -m unittest discover -s tests/python -p test_recovery_storage_pair.py -v
           python scripts/verify_recovery_pair.py --identity "$tmp/test.key" --database "$tmp/database.dump.age" --storage "$tmp/storage.tar.age"
           age -d -i "$tmp/test.key" "$tmp/database.dump.age" | docker exec -i recovery-target pg_restore -U postgres --no-owner --no-acl --exit-on-error --single-transaction -d postgres
           result=$(docker exec recovery-target psql -U postgres -Atc "select string_agg(c.id::text || ':' || f.payload, ',' order by c.id) from clinics c join patients p on p.clinic_id=c.id join patient_files f on f.patient_id=p.id")
@@ -77,3 +89,8 @@ jobs:
             exit 1
           fi
           echo 'Arquivo truncado corretamente rejeitado.'
+          if python scripts/verify_recovery_pair.py --identity "$tmp/test.key" --database "$tmp/database.dump.age" --storage "$tmp/unmatched.tar.age"; then
+            echo 'ERRO: par divergente foi aceito.'
+            exit 1
+          fi
+          echo 'Par criptografado válido, mas divergente, corretamente rejeitado.'
