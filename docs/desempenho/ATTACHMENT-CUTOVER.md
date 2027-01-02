@@ -38,3 +38,26 @@ backup individual completo do Storage. Não introduzir credenciais de
 produção no ensaio nem aplicar os arquivos diagnósticos como migrations.
 
 O ensaio de fluxo não altera o JSON v1 atual nem é restauração completa do projeto. A leitura verificadora não grava registros clínicos; o operador deve usar o inventário independente e autenticar a saída do age até o EOF.
+
+## Contrato de integração com a rotina individual (antes da ativação)
+
+O registro futuro de produção é explicitamente `private.attachment_externalization`,
+com as mesmas colunas do candidato isolado. A rotina individual detecta esse
+registro somente quando existir, exige que esteja no inventário por clínica e
+recusa a presença de um registro sintético. Com referências externas, gera um
+companheiro `clinic-<id>.attachments.age` autenticado por age, mantendo o
+JSON v1 compatível, com declaração de formato, nome, contagem e hash das
+referências. Reconsulta o registro e as versões/metadados do Storage em
+transação somente leitura antes de publicar o companheiro. O JSON passa a ser
+serializado diretamente para age, sem arquivo JSON em claro no disco.
+A rotina não cria a tabela nem move dados. Sem registro externo, gera os
+mesmos backups individuais de banco. A chave do Storage só é usada quando há
+referências, e não é transmitida ao processo age.
+
+A verificação local do par individual usa
+`python scripts/verify_clinic_attachment_pair.py --identity <arquivo-local> --database <json.age> --attachments <attachments.age>`.
+Nunca envie a identidade ao GitHub ou ao chat. Esta verificação não executa
+restauração clínica. Outras categorias de Storage continuam cobertas pelo
+backup global. A transição de produção permanece condicionada a uma
+restauração real aprovada e a procedimentos de edição/exclusão e reversão
+segura; nenhum procedimento sintético é migration.
