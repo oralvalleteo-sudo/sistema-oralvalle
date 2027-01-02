@@ -23,3 +23,47 @@ test('listagem retorna miniatura limitada e preserva sigilo do documento assinad
  const signed=await read({tipo:'application/pdf',data:'private-pdf',assinaturaRegistro:{secret:'secret'},sha256:'a'.repeat(64),thumb});assert.equal(signed.thumb,null);assert.equal(signed.assinaturaRegistro,undefined);assert.equal(signed.sha256,'a'.repeat(64));
  }finally{await db.close();}
 });
+
+test('listas de anexos simultâneas são agrupadas, sem reusar depois de gravação ou troca de conta',async()=>{
+ const parent=JSON.stringify([null,'p',['id','p1']]);let reads=0,revision='0',failNext=false,release;
+ const cloud={enabled:true,clinicId:'c',session:{user:{id:'u'}},request:async(url,{body})=>{
+  if(url.endsWith('clinic_load_start'))return {protocol:2,revision,access:{patients:{read:true,admin:true,write:{p:true}}}};
+  if(url.endsWith('clinic_load_page'))return {revision,next:null,rows:[{id:JSON.stringify([null,'p']),parent_id:null,slot:'p',position:-1,kind:'array',dados:null},{id:parent,parent_id:null,slot:'p',position:0,kind:'object',dados:{id:'p1',nome:'Synthetic'}}]};
+  if(url.endsWith('clinic_file_apply')){revision=String(Number(revision)+1);return {revision};}
+  if(url.endsWith('clinic_files_page')){
+   reads++;assert.equal(body.p_revision,revision);if(failNext){failNext=false;throw Error('connection');}
+   if(release)await new Promise(r=>{release=r;});else await new Promise(r=>setTimeout(r,5));
+   return {revision,next:null,rows:[{id:'row',parent_id:parent,slot:'arquivos',position:0,dados:{nome:'Synthetic'}}]};
+  }
+  throw Error(url);
+ }};
+ const window={OralCloud:cloud};vm.runInNewContext(fs.readFileSync('assets/js/supabase/data.js','utf8'),{window,console,Map,Set,Promise,JSON});
+ const d=window.OralCloudData;await d.load();
+ const rows=await Promise.all(Array.from({length:4},()=>d.files('p1')));
+ assert.equal(reads,1);rows[0][0].dados.nome='changed';assert.equal(rows[1][0].dados.nome,'Synthetic');
+ const old=d.files('p1');const write=d.changeFile('p1','append',{file:{id:'new'}});const after=d.files('p1');
+ await Promise.all([old,write,after]);assert.equal(reads,3);
+ failNext=true;await assert.rejects(d.files('p1'),/connection/);await d.files('p1');assert.equal(reads,5);
+ release=true;const stale=d.files('p1');const rejected=assert.rejects(stale,/mudou/);
+ while(typeof release!=='function')await new Promise(r=>setTimeout(r,1));
+ cloud.session.user.id='other';d.reset();release();await rejected;
+});
+test('blocos maiores de anexos reduzem chamadas sem alterar bytes nem acesso',async()=>{
+ const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite();try{
+ await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text);create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid';");
+ for(const n of ['202610140001_relational_clinics.sql','202610200002_bounded_clinic_reads.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+n,'utf8'));
+ const c='11111111-1111-1111-1111-111111111111',u='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',other='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+ await db.query('insert into clinics(id,nome)values($1,$2)',[c,'Synthetic']);await db.query('insert into auth.users values($1,$2),($3,$4)',[u,'synthetic@example.invalid',other,'other@example.invalid']);
+ await db.query('insert into clinic_members(clinic_id,user_id,admin)values($1,$2,true)',[c,u]);
+ await db.query("insert into patients(clinic_id,id,slot,position,kind,dados)values($1,'p','p',0,'object','{}'::jsonb)",[c]);
+ await db.query("insert into patient_files(clinic_id,id,parent_id,slot,position,kind,dados)values($1,'file','p','arquivos',0,'object',jsonb_build_object('data',repeat('x',2097152),'nome','Fictício'))",[c]);
+ await db.query("select set_config('request.jwt.claim.sub',$1,false)",[u]);
+ const read=async()=>{let offset=0,calls=0,parts=[];while(offset!==null){const page=(await db.query("select public.clinic_row_chunk($1,0,'patient_files','file',$2) result",[c,offset])).rows[0].result;assert.equal(page.revision,'0');parts.push(page.text);offset=page.next;calls++;}return {calls,text:parts.join('')};};
+ const before=await read();await db.exec(fs.readFileSync('supabase/diagnostics/optimize_file_chunks.sql','utf8'));const after=await read();
+ assert.equal(after.text,before.text);assert.equal(JSON.parse(after.text).dados.data.length,2097152);
+ assert.equal(before.calls,33);assert.equal(after.calls,9);console.log('Synthetic 2 Mi characters: '+before.calls+' -> '+after.calls+' chunks');
+ assert.equal((await db.query("select has_function_privilege('anon','public.clinic_row_chunk(uuid,bigint,text,text,integer)','EXECUTE') as allowed")).rows[0].allowed,false);
+ await db.query("select set_config('request.jwt.claim.sub',$1,false)",[other]);
+ await assert.rejects(db.query("select public.clinic_row_chunk($1,0,'patient_files','file',0)",[c]),e=>e.code==='42501');
+ }finally{await db.close();}
+});

@@ -252,12 +252,12 @@ function gallery(p,scope='ortho'){
 
 async function load(p,scope='ortho'){
  const k=key(p,scope);
- if(cache.has(k))return;
+ if(cache.has(k))return cache.get(k).task;
 
  const state={photos:[],loading:true,error:'',status:''};
  cache.set(k,state);
 
- try{
+ state.task=(async()=>{try{
   const rows=await OralCloudData.files(p.id);
   const matches=rows.filter(r=>
    r.slot==='arquivos'&&r.position>=0&&isPhoto(r.dados||{},scope)
@@ -282,7 +282,8 @@ async function load(p,scope='ortho'){
   state.loading=false;
   refresh(p.id,scope);
   setTimeout(()=>scheduleLegacyPreviews(p.id,scope),0);
- }
+ }})();
+ return state.task;
 }
 
 function refresh(id,scope='ortho'){
@@ -337,8 +338,22 @@ async function preparePhoto(file){
  }
 }
 
-function fingerprint(f){
- return [f.nome,f.data?.length,f.data?.slice(-120)].join(':');
+// Compara somente conteúdo exato dentro da mesma categoria. Registros antigos
+// sem hash continuam intactos; nunca é necessário baixar todas as fotos antigas.
+function fingerprints(f){
+ const keys=[];
+ if(typeof f.sha256==='string'&&/^[0-9a-f]{64}$/i.test(f.sha256))keys.push('sha256:'+f.sha256.toLowerCase());
+ if(typeof f.data==='string'&&f.data)keys.push(f.data);
+ return keys;
+}
+async function photoHash(data){
+ if(!globalThis.crypto?.subtle)return '';
+ try{
+  const binary=atob(data.slice(data.indexOf(',')+1));
+  const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+ }catch(_){return '';}
 }
 
 async function upload(input){
@@ -355,9 +370,9 @@ async function upload(input){
  const errors=[];
 
  try{
-  if(window.OralCloud?.enabled&&!cache.has(k))await load(p,scope);
+  if(window.OralCloud?.enabled)await load(p,scope);
   const existing=new Set(
-   getPhotos(p,scope).map(fingerprint)
+   getPhotos(p,scope).filter(f=>isOwnPhoto(f,scope)).flatMap(fingerprints)
   );
 
   for(let i=0;i<files.length;i++){
@@ -367,8 +382,10 @@ async function upload(input){
 
    try{
     const photo=await preparePhoto(files[i]);
-    const fp=fingerprint(photo);
-    if(existing.has(fp)){skipped++;continue;}
+    const hash=await photoHash(photo.data);
+    if(hash)photo.sha256=hash;
+    const fp=fingerprints(photo);
+    if(fp.some(key=>existing.has(key))){skipped++;continue;}
 
     const thumb=await mini(photo.data);
     const record={
@@ -378,10 +395,12 @@ async function upload(input){
      categoria:category(scope),
      data:photo.data,
      thumb,
+     ...(hash?{sha256:hash}:{}),
      dataEnvio:hojeBR()
     };
 
     if(window.OralCloud?.enabled){
+     if(key(p,scope)!==k)throw Error('A clínica ou conta mudou durante o envio.');
      await OralCloudSync.fileOperation(p.id,'append',{file:record});
      uploadedThumbs.set(k+':'+record.id,thumb);
     }
@@ -389,7 +408,7 @@ async function upload(input){
      (p.arquivos=p.arquivos||[]).push(record);
      save();
     }
-    existing.add(fp);
+    fp.forEach(key=>existing.add(key));
     added++;
    }catch(e){
     errors.push(files[i].name+': '+(e.message||e));
