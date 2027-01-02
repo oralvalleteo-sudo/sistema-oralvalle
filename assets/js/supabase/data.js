@@ -176,15 +176,17 @@
     if (row.id !== id) throw fail('INVALID_RESPONSE', 'Identidade do registro inválida.');
     return row;
   }
-  async function pages(name, body, revision, table) {
+  async function pages(name, body, revision, table, checkContext = () => {}) {
     const rows = [];
     let cursor = null;
     do {
+      checkContext();
       const page = await rpc(name, { ...body, p_after: cursor });
+      checkContext();
       if (page.revision !== revision || !Array.isArray(page.rows) ||
         (page.next !== null && (typeof page.next !== 'string' || page.next === cursor)))
         throw fail('INVALID_RESPONSE', 'Página de dados inválida.');
-      for (const row of page.rows) rows.push(row.chunked ? await rowChunks(body.p_clinic, revision, table, row.id) : row);
+      for (const row of page.rows) rows.push(row.chunked ? await rowChunks(body.p_clinic, revision, table, row.id, checkContext) : row);
       cursor = page.next;
     } while (cursor !== null);
     return rows;
@@ -205,13 +207,20 @@
     return results;
   }
 
+  function captureReadContext() {
+    const c = cloud(), clinic = c.clinicId, user = c.session?.user?.id, epoch = fileListEpoch;
+    return { clinic, check() {
+      if (epoch !== fileListEpoch || cloud().clinicId !== clinic || cloud().session?.user?.id !== user)
+        throw fail('CLINIC_CHANGED', 'A clínica ou conta mudou durante a leitura.');
+    } };
+  }
   async function load({ full = false } = {}) {
-    const clinic = cloud().clinicId;
+    const { clinic, check } = captureReadContext();
     return enqueue(async () => {
-      const c = cloud();
-      if (c.clinicId !== clinic) throw fail('CLINIC_CHANGED', 'A clínica mudou antes da leitura.');
+      check();
       if (!full) state = null;
       const payload = await rpc('clinic_load_start', { p_clinic: clinic });
+      check();
       if (payload?.protocol !== 2 || !object(payload.access) || typeof payload.revision !== 'string')
         throw fail('INVALID_RESPONSE', 'Protocolo de leitura indisponível. Aplique a migration de leitura paginada.');
       payload.tables = {};
@@ -219,11 +228,13 @@
       await mapWithConcurrency(readableTables, 4, async table => {
         const rows = payload.access[table]?.read
           ? await pages('clinic_load_page', { p_clinic: clinic,
-              p_revision: payload.revision, p_table: table }, payload.revision, table)
+              p_revision: payload.revision, p_table: table }, payload.revision, table, check)
           : [];
         payload.tables[table] = rows;
       });
+      check();
       const final = await rpc('clinic_load_start', { p_clinic: clinic });
+      check();
       if (final.revision !== payload.revision) throw fail('40001', 'A clínica mudou durante a leitura. Tente carregar novamente.');
       if (cloud().clinicId !== clinic) throw fail('CLINIC_CHANGED', 'A clínica mudou durante a leitura.');
       if (!payload || !object(payload.tables) || !object(payload.access) || typeof payload.revision !== 'string')
@@ -283,29 +294,51 @@
     return Array.isArray(p) ? (p[0] || null) : (object(p) ? p : null);
   }
 
+  // Index references to existing baseline rows, not a duplicate clinical cache.
+  // Weak keys avoid retaining old clinics and checkpoints. Every in-place baseline
+  // mutation must invalidate the index; replacement Maps naturally start fresh.
+  const patientBaselineIndexes = new WeakMap();
+  function indexedPatientRows(current, rootId) {
+    let index = patientBaselineIndexes.get(current.baseline);
+    if (!index) {
+      index = new Map();
+      const ownerOf = rowOwners([...current.baseline.values()], current);
+      current.baseline.forEach(value => {
+        if (!deferredPatientTables.has(value.table) && !eagerPatientTables.has(value.table)) return;
+        const owner = ownerOf(value);
+        if (!owner) return;
+        if (!index.has(owner)) index.set(owner, []);
+        index.get(owner).push(value);
+      });
+      patientBaselineIndexes.set(current.baseline, index);
+    }
+    return index.get(rootId) || [];
+  }
   async function loadPatient(patientId) {
-    const clinic = cloud().clinicId;
+    const { clinic, check } = captureReadContext();
     return enqueue(async () => {
+      check();
       const current = loaded(clinic);
       const rootId = current.patients.get(JSON.stringify(patientId));
       if (!rootId) throw fail('INVALID_PATIENT', 'Salve o paciente antes de abrir o prontuário completo.');
       if (current.loadedPatientRoots.has(rootId)) {
         const payload = { tables: Object.fromEntries(tables.map(table => [table, []])) };
-        const baselineRows = [...current.baseline.values()];
-        const ownerOf = rowOwners(baselineRows, current);
-        current.baseline.forEach(value => {
-          if (value.table === 'patients' && value.id === rootId || (deferredPatientTables.has(value.table) || eagerPatientTables.has(value.table)) && ownerOf(value) === rootId) {
-            (payload.tables[value.table] ||= []).push({ id: value.id, ...value.row });
-          }
-        });
+        const root = current.baseline.get('patients:' + rootId);
+        if (!root) throw fail('INVALID_PATIENT', 'O cadastro do paciente não está disponível.');
+        payload.tables.patients.push({ id: root.id, ...root.row });
+        for (const value of indexedPatientRows(current, rootId)) {
+          payload.tables[value.table].push({ id: value.id, ...value.row });
+        }
+        check();
         return firstPatient(inflate(payload));
       }
       const response = await rpc('clinic_patient_details', { p_clinic: clinic, p_revision: current.revision, p_patient: rootId });
-      loaded(clinic);
+      check();
+      if (loaded(clinic) !== current) throw fail('40001', 'Os dados mudaram durante a leitura do prontuário.');
       if (!response || response.revision !== current.revision || !object(response.tables))
         throw fail('INVALID_RESPONSE', 'Resposta do prontuário inválida.');
       const payload = { tables: Object.fromEntries(tables.map(table => [table, []])) };
-      const root = [...current.baseline.values()].find(value => value.table === 'patients' && value.id === rootId);
+      const root = current.baseline.get('patients:' + rootId);
       if (!root) throw fail('INVALID_PATIENT', 'O cadastro do paciente não está disponível.');
       payload.tables.patients.push({ id: root.id, ...root.row });
       Object.entries(response.tables).forEach(([table, list]) => {
@@ -316,6 +349,7 @@
       if (!patient) throw fail('INVALID_RESPONSE', 'Não foi possível reconstruir o prontuário.');
       // Registra o baseline apenas para este paciente. Outros prontuários continuam fora da memória.
       const patientRows = flatten(snapshot({ p: [patient] }));
+      patientBaselineIndexes.delete(current.baseline);
       patientRows.forEach((value, key) => {
         if (value.table !== 'patients' && deferredPatientTables.has(value.table)) current.baseline.set(key, value);
       });
@@ -478,7 +512,10 @@
     flatten(global.OralCloudData.snapshot(snapshot)).forEach((value, key) => {
       const access = state.access[value.table];
       const editable = access && (access.admin || access.write?.[value.row.slot]);
-      if (!editable) state.baseline.set(key, value);
+      if (!editable) {
+        patientBaselineIndexes.delete(state.baseline);
+        state.baseline.set(key, value);
+      }
     });
   }
   // Galerias e Documentos podem solicitar a mesma lista simultaneamente.
