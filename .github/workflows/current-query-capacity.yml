@@ -1,0 +1,59 @@
+name: Carga da pesquisa otimizada (isolado)
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/audit_current_capacity.py'
+      - 'scripts/audit_capacity.py'
+      - 'tests/fixtures/db/query-performance-permissions.sql'
+      - 'supabase/diagnostics/optimize_query_page.sql'
+      - '.github/workflows/current-query-capacity.yml'
+permissions:
+  contents: read
+jobs:
+  current-query-load:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: nexodent_audit
+          POSTGRES_PASSWORD: synthetic-audit-only
+        ports:
+          - 5432:5432
+        options: >-
+          --cpus 1
+          --memory 512m
+          --memory-swap 512m
+          --health-cmd "pg_isready -U postgres -d nexodent_audit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
+      - name: Medir carga com 15 sessões e 40 mil pacientes fictícios
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          python scripts/audit_current_capacity.py
+          docker exec "$POSTGRES_CONTAINER" cat /sys/fs/cgroup/cpu.stat > audit-current-resources.txt
+          docker exec "$POSTGRES_CONTAINER" cat /sys/fs/cgroup/memory.peak >> audit-current-resources.txt
+          cat audit-current-resources.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: current-query-capacity
+          path: |
+            audit-current-capacity.json
+            audit-current-resources.txt
+          if-no-files-found: warn
+          retention-days: 7
