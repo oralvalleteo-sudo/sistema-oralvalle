@@ -86,6 +86,59 @@
     return send(path, options, session.access_token);
   }
 
+  // Private binary read used only for a verified server-side patient-file reference.
+  // Fixed bucket/path grammar, bounded stream, no redirect or browser cache.
+  async function downloadPatientAttachment(clinic, path, size) {
+    const invalid = () => Object.assign(new Error('Não foi possível verificar o anexo privado.'), { code: 'ATTACHMENT_INVALID' });
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    if (typeof clinic !== 'string' || clinic.length !== 36 || !uuid.test(clinic) ||
+        typeof path !== 'string' || path.length !== 166 ||
+        !/^[0-9a-f-]{36}\/[0-9a-f]{64}\/[0-9a-f]{64}$/.test(path) ||
+        !path.startsWith(clinic + '/') || !Number.isInteger(size) || size < 1 || size > 10485760 ||
+        !session?.user?.id || cloud.clinicId !== clinic) throw invalid();
+    const actor = session.user.id;
+    if (!session.expires_at || session.expires_at * 1000 < Date.now() + 60000) await refresh();
+    if (session?.user?.id !== actor || cloud.clinicId !== clinic ||
+        (requiredActor && requiredActor !== actor)) throw invalid();
+    const epoch = sessionEpoch;
+    const check = () => {
+      if (sessionEpoch !== epoch || session?.user?.id !== actor || cloud.clinicId !== clinic ||
+          (requiredActor && requiredActor !== actor)) throw invalid();
+    };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 60000);
+    let reader;
+    try {
+      const response = await fetch(config.url + '/storage/v1/object/authenticated/nexodent-patient-files/' + path, {
+        method: 'GET', headers: { apikey: config.publishableKey, Authorization: 'Bearer ' + session.access_token },
+        cache: 'no-store', redirect: 'error', signal: controller.signal,
+      });
+      check();
+      if (!response.ok || !response.body?.getReader) throw invalid();
+      const length = response.headers.get('Content-Length');
+      if (length !== null && Number(length) !== size) throw invalid();
+      const result = new Uint8Array(size);
+      reader = response.body.getReader();
+      let offset = 0;
+      while (true) {
+        const part = await reader.read();
+        check();
+        if (part.done) break;
+        if (!(part.value instanceof Uint8Array) || offset + part.value.length > size) throw invalid();
+        result.set(part.value, offset);
+        offset += part.value.length;
+      }
+      if (offset !== size) throw invalid();
+      return result;
+    } catch (_) {
+      controller.abort();
+      throw invalid();
+    } finally {
+      clearTimeout(timer);
+      if (reader) reader.releaseLock();
+    }
+  }
+
   async function restoreSession() {
     // Confirmação de convite e recuperação usam o endereço HTTPS configurado no painel.
     const fragment = new URLSearchParams(location.hash.slice(1));
@@ -157,7 +210,7 @@
 
   const cloud = global.OralCloud = {
     enabled: Boolean(config?.enabled), clinicId: null, request, login, signup, logout,
-    restoreSession, recover, password, config,
+    restoreSession, recover, password, config, downloadPatientAttachment,
     bindActor(userId) { requiredActor = userId; },
     get session() { return session; },
     get keep() { return keep; },

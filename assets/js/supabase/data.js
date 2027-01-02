@@ -155,13 +155,50 @@
   async function rpc(name, body) {
     return cloud().request('/rest/v1/rpc/' + name, { method: 'POST', body });
   }
+  // Optional server-owned top-level reference. Never trust a reference inside
+  // client-writable dados. Inline files and signed documents retain old behavior.
+  async function hydrateExternalAttachment(row, clinic, checkContext) {
+    if (!own(row, 'external_attachment')) return row;
+    const ref = row.external_attachment;
+    const invalid = () => fail('ATTACHMENT_INVALID', 'Anexo privado não pôde ser verificado. Nenhum arquivo parcial foi aceito.');
+    const hex = /^[0-9a-f]{64}$/;
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    const prefix = /^data:(image\/(jpeg|png|gif|webp)|application\/pdf|text\/plain)(;filename=[a-zA-Z0-9_.-]+)?;base64$/i;
+    if (!object(ref) || !object(row.dados) || row.slot !== 'arquivos' || row.kind !== 'object' ||
+        own(row.dados, 'data') || row.dados.assinaturaTipo || row.dados.sha256 ||
+        /assinad/i.test(String(row.dados.categoria || '')) || !uuid.test(clinic) ||
+        ref.version !== 1 || typeof ref.sha256 !== 'string' || ref.sha256.length !== 64 || !hex.test(ref.sha256) ||
+        !Number.isInteger(ref.bytes) || ref.bytes < 1 || ref.bytes > 10485760 ||
+        typeof ref.original_prefix !== 'string' || ref.original_prefix.trim() !== ref.original_prefix || !prefix.test(ref.original_prefix) ||
+        typeof ref.object_path !== 'string' || typeof row.id !== 'string' ||
+        (row.dados.photoSha256 && String(row.dados.photoSha256).toLowerCase() !== ref.sha256) ||
+        !global.crypto?.subtle || typeof cloud().downloadPatientAttachment !== 'function') throw invalid();
+    const digest = async value => Array.from(new Uint8Array(await global.crypto.subtle.digest('SHA-256', value)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    const identity = await digest(new TextEncoder().encode(row.id));
+    checkContext();
+    if (ref.object_path !== clinic + '/' + identity + '/' + ref.sha256) throw invalid();
+    const bytes = await cloud().downloadPatientAttachment(clinic, ref.object_path, ref.bytes);
+    checkContext();
+    if (!(bytes instanceof Uint8Array) || bytes.length !== ref.bytes || await digest(bytes) !== ref.sha256) throw invalid();
+    checkContext();
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
+    const restored = { ...row, dados: { ...row.dados, data: ref.original_prefix + ',' + btoa(binary) } };
+    delete restored.external_attachment;
+    return restored;
+  }
   async function rowChunks(clinic, revision, table, id, checkContext = () => {}) {
+    const context = captureReadContext();
+    const externalProtocol = table === 'patient_files' &&
+      state?.clinic === clinic && state.attachmentReadProtocol === 1;
+    const endpoint = externalProtocol ? 'clinic_row_chunk_external_v1' : 'clinic_row_chunk';
     let offset = 0;
     let bytes = 0;
     const parts = [];
     do {
       checkContext();
-      const part = await rpc('clinic_row_chunk', { p_clinic: clinic, p_revision: revision,
+      const part = await rpc(endpoint, { p_clinic: clinic, p_revision: revision,
         p_table: table, p_id: id, p_offset: offset });
       checkContext();
       if (part.revision !== revision || typeof part.text !== 'string' ||
@@ -174,6 +211,10 @@
     } while (offset !== null);
     const row = JSON.parse(parts.join(''));
     if (row.id !== id) throw fail('INVALID_RESPONSE', 'Identidade do registro inválida.');
+    if (table === 'patient_files' && own(row, 'external_attachment')) {
+      if (!externalProtocol) throw fail('ATTACHMENT_INVALID', 'Protocolo de anexo externo não negociado.');
+      return hydrateExternalAttachment(row, clinic, () => { context.check(); checkContext(); });
+    }
     return row;
   }
   async function pages(name, body, revision, table, checkContext = () => {}) {
@@ -223,6 +264,7 @@
       check();
       if (payload?.protocol !== 2 || !object(payload.access) || typeof payload.revision !== 'string')
         throw fail('INVALID_RESPONSE', 'Protocolo de leitura indisponível. Aplique a migration de leitura paginada.');
+      const attachmentReadProtocol = payload.attachment_read_protocol === 1 ? 1 : 0;
       payload.tables = {};
       const readableTables = tables.filter(name => name !== 'patient_files' && (full || !deferredPatientTables.has(name)));
       await mapWithConcurrency(readableTables, 4, async table => {
@@ -235,7 +277,7 @@
       check();
       const final = await rpc('clinic_load_start', { p_clinic: clinic });
       check();
-      if (final.revision !== payload.revision) throw fail('40001', 'A clínica mudou durante a leitura. Tente carregar novamente.');
+      if (final.revision !== payload.revision || (final.attachment_read_protocol === 1 ? 1 : 0) !== attachmentReadProtocol) throw fail('40001', 'A clínica mudou durante a leitura. Tente carregar novamente.');
       if (cloud().clinicId !== clinic) throw fail('CLINIC_CHANGED', 'A clínica mudou durante a leitura.');
       if (!payload || !object(payload.tables) || !object(payload.access) || typeof payload.revision !== 'string')
         throw fail('INVALID_RESPONSE', 'Resposta da clínica inválida.');
@@ -244,7 +286,7 @@
       // Detached JSON is essential: migrate mutates cl/hc/anam maps in place.
       const patients = new Map((payload.tables.patients || []).filter(row => row.kind === 'object')
         .map(row => [JSON.stringify(row.dados.id), row.id]));
-      state = { clinic, full, revision: payload.revision, baseline: flatten(snapshot(data)), access: payload.access,
+      state = { clinic, full, attachmentReadProtocol, revision: payload.revision, baseline: flatten(snapshot(data)), access: payload.access,
         patients, loadedPatientRoots: new Set(full ? patients.values() : []) };
       return data;
     });
@@ -626,7 +668,7 @@
   async function fullData(current, captured) {
       const clinic = current.clinic;
       let bytes = JSON.stringify(captured).length * 2;
-      if (bytes > 67108864) throw fail('EXPORT_TOO_LARGE', 'Backup grande exige exportação administrativa pg_dump. Nenhum arquivo parcial foi gerado.');
+      if (bytes > 67108864) throw fail('EXPORT_TOO_LARGE', 'Backup grande exige exportação administrativa completa do banco e do Storage. Nenhum arquivo parcial foi gerado.');
       const payload = { tables: { patients: [] } };
       for (const patient of captured.p || []) {
         const parent = current.patients.get(JSON.stringify(patient.id));
@@ -638,7 +680,7 @@
         for (const descriptor of descriptors) {
           const row = await rowChunks(clinic, current.revision, 'patient_files', descriptor.id);
           bytes += JSON.stringify(row).length * 2;
-          if (bytes > 67108864) throw fail('EXPORT_TOO_LARGE', 'Backup excede o limite seguro de memória. Use o backup administrativo pg_dump, que inclui os anexos. Nenhum backup parcial foi gerado.');
+          if (bytes > 67108864) throw fail('EXPORT_TOO_LARGE', 'Backup excede o limite seguro de memória. Use o backup administrativo completo do banco e do Storage. Nenhum backup parcial foi gerado.');
           payload.tables.patient_files.push(row);
         }
         payload.tables.patients.unshift({ id: 'export-patients', parent_id: null, slot: 'p', position: -1, kind: 'array', dados: null });
@@ -646,7 +688,7 @@
         if (restored?.[0]) Object.assign(patient, restored[0]);
       }
       const final = await rpc('clinic_load_start', { p_clinic: clinic });
-      if (final.revision !== current.revision) throw fail('40001', 'A clínica mudou durante o backup. Repita sem gravações simultâneas.');
+      if (final.revision !== current.revision || (final.attachment_read_protocol === 1 ? 1 : 0) !== (current.attachmentReadProtocol || 0)) throw fail('40001', 'A clínica mudou durante o backup. Repita sem gravações simultâneas.');
       loaded(clinic);
       return captured;
   }
@@ -697,7 +739,7 @@
         await write(']');
       }
       const final = await rpc('clinic_load_start', { p_clinic: clinic });
-      if (final.revision !== revision) throw fail('40001', 'Dados alterados durante o backup. Tente novamente sem gravações simultâneas.');
+      if (final.revision !== revision || (final.attachment_read_protocol === 1 ? 1 : 0) !== (current.attachmentReadProtocol || 0)) throw fail('40001', 'Dados alterados durante o backup. Tente novamente sem gravações simultâneas.');
       loaded(clinic);
       await write('}}');
       return bytes;
