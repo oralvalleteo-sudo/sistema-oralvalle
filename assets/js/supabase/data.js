@@ -155,7 +155,41 @@
   async function rpc(name, body) {
     return cloud().request('/rest/v1/rpc/' + name, { method: 'POST', body });
   }
+  // Optional server-owned top-level reference. Never trust a reference inside
+  // client-writable dados. Inline files and signed documents retain old behavior.
+  async function hydrateExternalAttachment(row, clinic, checkContext) {
+    if (!own(row, 'external_attachment')) return row;
+    const ref = row.external_attachment;
+    const invalid = () => fail('ATTACHMENT_INVALID', 'Anexo privado não pôde ser verificado. Nenhum arquivo parcial foi aceito.');
+    const hex = /^[0-9a-f]{64}$/;
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    const prefix = /^data:(image\/(jpeg|png|gif|webp)|application\/pdf|text\/plain)(;filename=[a-zA-Z0-9_.-]+)?;base64$/i;
+    if (!object(ref) || !object(row.dados) || row.slot !== 'arquivos' || row.kind !== 'object' ||
+        own(row.dados, 'data') || row.dados.assinaturaTipo || row.dados.sha256 ||
+        /assinad/i.test(String(row.dados.categoria || '')) || !uuid.test(clinic) ||
+        ref.version !== 1 || typeof ref.sha256 !== 'string' || ref.sha256.length !== 64 || !hex.test(ref.sha256) ||
+        !Number.isInteger(ref.bytes) || ref.bytes < 1 || ref.bytes > 10485760 ||
+        typeof ref.original_prefix !== 'string' || ref.original_prefix.trim() !== ref.original_prefix || !prefix.test(ref.original_prefix) ||
+        typeof ref.object_path !== 'string' || typeof row.id !== 'string' ||
+        (row.dados.photoSha256 && String(row.dados.photoSha256).toLowerCase() !== ref.sha256) ||
+        !global.crypto?.subtle || typeof cloud().downloadPatientAttachment !== 'function') throw invalid();
+    const digest = async value => Array.from(new Uint8Array(await global.crypto.subtle.digest('SHA-256', value)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    const identity = await digest(new TextEncoder().encode(row.id));
+    checkContext();
+    if (ref.object_path !== clinic + '/' + identity + '/' + ref.sha256) throw invalid();
+    const bytes = await cloud().downloadPatientAttachment(clinic, ref.object_path, ref.bytes);
+    checkContext();
+    if (!(bytes instanceof Uint8Array) || bytes.length !== ref.bytes || await digest(bytes) !== ref.sha256) throw invalid();
+    checkContext();
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
+    const restored = { ...row, dados: { ...row.dados, data: ref.original_prefix + ',' + btoa(binary) } };
+    delete restored.external_attachment;
+    return restored;
+  }
   async function rowChunks(clinic, revision, table, id, checkContext = () => {}) {
+    const context = captureReadContext();
     let offset = 0;
     let bytes = 0;
     const parts = [];
@@ -174,6 +208,9 @@
     } while (offset !== null);
     const row = JSON.parse(parts.join(''));
     if (row.id !== id) throw fail('INVALID_RESPONSE', 'Identidade do registro inválida.');
+    if (table === 'patient_files' && own(row, 'external_attachment')) {
+      return hydrateExternalAttachment(row, clinic, () => { context.check(); checkContext(); });
+    }
     return row;
   }
   async function pages(name, body, revision, table, checkContext = () => {}) {
