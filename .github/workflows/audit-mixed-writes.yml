@@ -1,0 +1,45 @@
+name: Auditoria de gravações simultâneas
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/audit_mixed_writes.py'
+      - 'tests/fixtures/db/mixed-production-functions.sql'
+      - '.github/workflows/audit-mixed-writes.yml'
+      - 'supabase/migrations/**'
+permissions:
+  contents: read
+jobs:
+  mixed-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: nexodent_mixed_audit
+          POSTGRES_PASSWORD: synthetic-mixed-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nexodent_mixed_audit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
+      - name: Testar concorrência, atomicidade, posições e reenvios com dados sintéticos
+        run: python scripts/audit_mixed_writes.py
+      - name: Salvar apenas métricas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-mixed-results
+          path: audit-mixed-results.json
+          if-no-files-found: warn
+          retention-days: 7

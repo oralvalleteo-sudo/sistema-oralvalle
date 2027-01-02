@@ -1,0 +1,11 @@
+# Auditoria de gravações simultâneas (01/01/2027, horário de Brasília)
+
+Teste em PostgreSQL 17 descartável no CI, sem acesso à produção. A fixture contém somente definições de funções obtidas do catálogo do banco de produção (inclusive clinic_apply_concurrent, que não estava reproduzido no repositório), com os mesmos controles de acesso exercitados. Não contém credenciais reais, prontuários ou registros de pacientes. A fixture nunca é uma migration de produção.
+
+4 clínicas, 500 identidades de edição fictícias, 1 identidade somente leitura, 100 pacientes iniciais por clínica. Rajadas de 25/100/250/500 clientes virtuais, até 32 sessões reais reutilizadas. Cada jornada realiza leitura, grava uma transação com paciente, consulta, venda, recebimento de R$ 123,45 e evolução não finalizada, e lê novamente. Posições de inserção são previamente distintas nesta carga para isolar a capacidade de gravação de conflitos de posição; a revisão inicial é compartilhada por clínica, permitindo testar rebase. As duas leituras usam transações separadas da escrita, como chamadas RPC independentes. Conferência após cada rajada de todos os registros, valor recebido, referências de paciente, venda, agenda, evolução e revisão.
+
+Cenários separados: 8 edições do mesmo registro (uma vencedora); transação com conflito não pode gravar nem uma linha independente; duas inclusões de IDs diferentes na mesma posição de cada coleção (pacientes, agenda, venda, recebimento e evolução) devem ser rejeitadas pelo índice único quando colidem, com reenvio manual em posição atualizada; 10 reenvios offline da mesma operação devem gerar um único recebimento de gravação, e alteração do mesmo identificador deve ser rejeitada. Verificações de acesso cruzado e perfil somente leitura.
+
+Escopo: funções de gravação e tabelas relacionais selecionadas, com trigger de auditoria do repositório, não todos os triggers/módulos de produção (CRM, laboratório, assinaturas, finalização clínica, gateway de pagamento, regras de agenda e UI não são exercitados). Não comprova capacidade máxima real de Supabase, nem latência HTTP ou adoção de retry automático pelo navegador. Colisões de posição são um problema de concorrência da inclusão em coleções, distinto de uma duplicidade de negócio por paciente/horário/valor.
+
+Métricas: GitHub Actions, artefato audit-mixed-results; não armazenar dumps.
