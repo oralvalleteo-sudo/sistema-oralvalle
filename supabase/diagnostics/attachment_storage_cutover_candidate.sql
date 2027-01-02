@@ -35,6 +35,9 @@ create function private.externalize_attachment_fixture(
 ) returns boolean language plpgsql security invoker set search_path=pg_catalog as $$
 declare f record; o record; r record; prefix text; content bytea;
 begin
+  -- Same lock order as the real write APIs: clinic revision before clinical row.
+  perform 1 from public.clinics where id=p_clinic for update;
+  if not found then return false; end if;
   select slot,kind,dados into f from public.patient_files
     where clinic_id=p_clinic and id=p_file for update;
   if not found or f.slot<>'arquivos' or f.kind<>'object' or f.dados is distinct from p_source
@@ -59,6 +62,7 @@ begin
   update public.patient_files set dados=dados-'data' where clinic_id=p_clinic and id=p_file;
   insert into private.attachment_storage_refs(clinic_id,file_id,sha256,object_path) values(p_clinic,p_file,p_digest,p_path);
   insert into private.attachment_externalization_fixture values(p_clinic,p_file,p_path,p_digest,prefix,octet_length(content),p_version);
+  update public.clinics set revision=revision+1 where id=p_clinic;
   return true;
 end $$;
 revoke all on function private.externalize_attachment_fixture(uuid,text,jsonb,text,text,text) from public,anon,authenticated,service_role;
@@ -69,6 +73,8 @@ create function private.restore_attachment_fixture(p_clinic uuid,p_file text,p_o
 returns boolean language plpgsql security invoker set search_path=pg_catalog as $$
 declare f record; r record; content bytea;
 begin
+  perform 1 from public.clinics where id=p_clinic for update;
+  if not found then return false; end if;
   select dados into f from public.patient_files where clinic_id=p_clinic and id=p_file for update;
   if not found then return false; end if;
   select * into r from private.attachment_externalization_fixture where clinic_id=p_clinic and file_id=p_file for update;
@@ -81,6 +87,7 @@ begin
      or r.original_prefix||','||replace(encode(content,'base64'),E'\n','')<>p_original->>'data' then return false; end if;
   delete from private.attachment_externalization_fixture where clinic_id=p_clinic and file_id=p_file;
   update public.patient_files set dados=p_original where clinic_id=p_clinic and id=p_file;
+  update public.clinics set revision=revision+1 where id=p_clinic;
   return true;
 end $$;
 revoke all on function private.restore_attachment_fixture(uuid,text,jsonb) from public,anon,authenticated,service_role;

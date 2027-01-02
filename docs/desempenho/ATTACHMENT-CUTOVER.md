@@ -11,3 +11,9 @@ Antes de executar qualquer transição real:
 5. Medir espaço físico e crescimento: retirar o conteúdo de uma linha libera espaço para reutilização pelo PostgreSQL, mas não garante redução imediata de tamanho medido do banco. Não rodar VACUUM FULL ou reescrita de tabela em produção sem capacidade, janela e validação.
 
 A triagem SQL preliminar deve retornar somente agregados ao operador autorizado; não é estimativa garantida de redução física nem validação byte a byte. Formatos não suportados, assinaturas, hashes divergentes e arquivos maiores ficam intactos. Não publique resultados de produção neste repositório.
+
+## Contrato de leitura e revisão (candidato isolado)
+
+O ensaio de protocolo usa PostgREST real na instância descartável: `clinic_load_start` informa a capacidade `attachment_read_protocol: 1`; somente o leitor que solicita explicitamente `clinic_row_chunk_external_v1` recebe a referência de nível superior emitida pelo registro privado. O download continua condicionado ao acesso Storage, ao hash, ao tamanho e ao contexto da conta/clínica. A chamada antiga `clinic_row_chunk` e o exportador legado `clinic_load` recusam os dados parcializados, não informam falsamente que o arquivo está ausente. Os caminhos de metadados, outros RPCs e todas as escritas devem ser revisados antes da implantação. Transição e reversão da fixture bloqueiam a revisão da clínica antes da linha; cada mudança aprovada incrementa a revisão na mesma transação. Leituras com revisão antiga são recusadas.
+
+Este arquivo SQL é um candidato de contrato, não autorização de implantação. O cliente precisa negociar a capacidade no carregamento e selecionar o endpoint explicitamente; sem capacidade, usa o protocolo atual. Não ativar o servidor ou mover dados reais antes da verificação de recuperação, da compatibilidade de todos os clientes, das escritas e da exportação administrativa.
