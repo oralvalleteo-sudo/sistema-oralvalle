@@ -394,12 +394,12 @@ test('revision checks are spread out, back off on failure, and pause when hidden
     LOCKED: false,
     disposed: false,
     vault: null,
-    OralCloudData: { currentRevision: () => '1' },
-    OralCloud: { clinicId: 'clinic', async request() {
+    OralCloudData: { currentRevision: () => '1', async revisionStatus() {
       calls++;
       if (failing) throw Error('Offline');
       return { revision: '1' };
     } },
+    OralCloud: { clinicId: 'clinic' },
   });
   vm.runInContext(polling + '\nstartSync("clinic");', context);
   const next = () => [...timers.entries()][0];
