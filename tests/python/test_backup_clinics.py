@@ -58,8 +58,12 @@ class Connection:
     def cursor(self, **kwargs):
         return Cursor()
 
-    def execute(self, query):
+    def execute(self, query, args=None):
         self.statements.append(query)
+        if query == 'select to_regclass(%s)':
+            return type('Result', (), {'fetchone': lambda self: (None,)})()
+        if args is not None:
+            raise AssertionError('unexpected query arguments')
 
     def transaction(self):
         return contextlib.nullcontext()
@@ -95,37 +99,56 @@ class ClinicBackupTests(unittest.TestCase):
             conn = Connection()
 
             def encrypt(command, **kwargs):
-                plain = Path(command[-1])
-                self.assertEqual(stat.S_IMODE(plain.stat().st_mode), 0o600)
+                self.assertEqual(command, ['age', '-r', 'age1synthetic'])
+                self.assertEqual(stat.S_IMODE(os.fstat(kwargs['stdout'].fileno()).st_mode), 0o600)
                 self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
-                payload = json.loads(plain.read_text())
-                self.assertEqual(payload['clinic_id'], CLINIC)
-                self.assertEqual(payload['row_counts']['public.patients'], 1)
-                self.assertEqual(payload['tables']['public.patients'][0]['clinic_id'], CLINIC)
-                self.assertEqual(kwargs['stderr'], subprocess.PIPE)
-                if encryption_fails:
-                    raise subprocess.CalledProcessError(1, command, stderr=b'synthetic-secret')
-                # Fake output tests packaging only, not cryptographic validity.
-                Path(command[command.index('-o') + 1]).write_bytes(b'synthetic-encrypted-output')
+                self.assertEqual(kwargs['stderr'], subprocess.DEVNULL)
+                self.assertEqual(set(kwargs['env']), {'PATH'})
+                self.assertTrue(kwargs['text'])
+                self.assertEqual(kwargs['encoding'], 'utf-8')
+                owner = self
+                class Input(io.StringIO):
+                    def close(self):
+                        if not self.closed:
+                            payload = json.loads(self.getvalue())
+                            owner.assertEqual(payload['clinic_id'], CLINIC)
+                            owner.assertEqual(payload['row_counts']['public.patients'], 1)
+                            owner.assertEqual(payload['tables']['public.patients'][0]['clinic_id'], CLINIC)
+                            owner.assertFalse(list(directory.glob('*.json')))
+                        super().close()
+                class Process:
+                    def __init__(self):
+                        self.stdin = Input()
+                        self.code = None
+                    def poll(self):
+                        return self.code
+                    def wait(self):
+                        self.code = 1 if encryption_fails else 0
+                        if not encryption_fails:
+                            kwargs['stdout'].write(b'synthetic-encrypted-output')
+                        return self.code
+                    def kill(self):
+                        self.code = 1
+                return Process()
 
             logs = io.StringIO()
-            with patch.object(m, 'DATABASE_URL', BASE), patch.object(m, 'AGE_RECIPIENT', 'age1synthetic'), patch.object(m, 'OUT_DIR', directory), patch.dict(os.environ, {'DATABASE_PASSWORD': 'synthetic-secret'}), patch.object(m, 'shutil_which', return_value='/fake/age'), patch.object(m.psycopg, 'connect', return_value=conn) as connect, patch.object(m.subprocess, 'run', side_effect=encrypt), contextlib.redirect_stdout(logs), contextlib.redirect_stderr(logs):
+            with patch.object(m, 'DATABASE_URL', BASE), patch.object(m, 'AGE_RECIPIENT', 'age1synthetic'), patch.object(m, 'OUT_DIR', directory), patch.dict(os.environ, {'DATABASE_PASSWORD': 'synthetic-secret'}), patch.object(m, 'shutil_which', return_value='/fake/age'), patch.object(m.psycopg, 'connect', return_value=conn) as connect, patch.object(m.subprocess, 'Popen', side_effect=encrypt), contextlib.redirect_stdout(logs), contextlib.redirect_stderr(logs):
                 result = m.run()
             self.assertEqual(result, 1 if encryption_fails else 0)
             self.assertFalse(list(directory.glob('*.json')))
+            self.assertFalse(list(directory.glob('*.partial')))
             self.assertNotIn('synthetic-secret', logs.getvalue())
             self.assertNotIn('Clínica sintética', logs.getvalue())
             self.assertNotIn(CLINIC, logs.getvalue())
             self.assertEqual(connect.call_args.kwargs['password'], 'synthetic-secret')
             self.assertIn('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY', conn.statements)
             self.assertIn('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', conn.statements)
-            if not encryption_fails:
-                self.assertEqual(len(list(directory.glob('*.json.age'))), 1)
+            self.assertEqual(len(list(directory.glob('*.json.age'))), 0 if encryption_fails else 1)
 
-    def test_success_uses_private_plaintext_and_removes_it(self):
+    def test_success_streams_without_plaintext(self):
         self.check_export()
 
-    def test_encryption_failure_removes_plaintext_and_hides_stderr(self):
+    def test_encryption_failure_removes_partial_and_hides_stderr(self):
         self.check_export(encryption_fails=True)
 
     def test_driver_error_never_prints_credentials_or_connection(self):
