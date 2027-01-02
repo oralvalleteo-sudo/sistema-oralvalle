@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "scripts"))
-from monitor_backups import evaluate
+from monitor_backups import evaluate, daily_schedule_problem
 
 
 class BackupMonitorTests(unittest.TestCase):
@@ -18,6 +18,21 @@ class BackupMonitorTests(unittest.TestCase):
 
     def result(self, runs=None):
         return evaluate([self.run] if runs is None else runs, self.prefixes, lambda _: self.items, self.now)
+
+    def test_daily_deadline(self):
+        scheduled = dict(self.run, created_at="2027-01-02T05:00:00Z", updated_at="2027-01-02T05:04:00Z")
+        self.assertIsNone(daily_schedule_problem([scheduled], self.now, 5, 0))
+        late = dict(scheduled, created_at="2027-01-02T11:50:21Z", updated_at="2027-01-02T11:52:06Z")
+        self.assertIn("após", daily_schedule_problem([late], self.now, 5, 0))
+        self.assertIn("não foi concluído", daily_schedule_problem([dict(scheduled,event="workflow_dispatch")], self.now, 5, 0))
+        self.assertIn("não foi concluído", daily_schedule_problem([dict(scheduled,status="in_progress")], self.now, 5, 0))
+
+    def test_before_daily_deadline_uses_previous_day(self):
+        now=self.now.replace(hour=6)
+        current=dict(self.run,created_at="2027-01-02T05:30:00Z",updated_at="2027-01-02T05:31:00Z")
+        previous=dict(self.run,created_at="2027-01-01T05:30:00Z",updated_at="2027-01-01T05:31:00Z")
+        self.assertIsNone(daily_schedule_problem([current,previous],now,5,30))
+        self.assertIn("não foi concluído",daily_schedule_problem([current],now,5,30))
 
     def test_healthy(self):
         self.assertIsNone(self.result())
