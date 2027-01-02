@@ -15,16 +15,21 @@ const row = (id,parent_id,slot,position,kind,dados) => ({id,parent_id,slot,posit
 const external = () => ({...row(id,parent,'arquivos',0,'object',{id:'fixture',nome:'fixture.pdf'}),
   external_attachment:{version:1,original_prefix:prefix,sha256:hash(payload),bytes:payload.length,object_path:path}});
 const marker = row(JSON.stringify([parent,'arquivos']),parent,'arquivos',-1,'array',null);
-function fixture(file = external(), binary = new Uint8Array(payload)) {
+function fixture(file = external(), binary = new Uint8Array(payload), capability = 1, rejectExternal = false) {
   let calls = 0, hold, entered, released;
+  const endpoints = [];
   const cloud = {enabled:true,clinicId:clinic,session:{user:{id:'user'}},
     request:async(url,{body})=>{
-      if(url.endsWith('clinic_load_start'))return {protocol:2,revision:'0',access:{patients:{read:true,admin:true,write:{p:true}}}};
+      if(url.endsWith('clinic_load_start'))return {protocol:2,attachment_read_protocol:capability,revision:'0',access:{patients:{read:true,admin:true,write:{p:true}}}};
       if(url.endsWith('clinic_load_page'))return {revision:'0',next:null,rows:body.p_table==='patients'?[
         row(JSON.stringify([null,'p']),null,'p',-1,'array',null),
         row(parent,null,'p',0,'object',{id:1,nome:'Synthetic'})]:[]};
       if(url.endsWith('clinic_files_page'))return {revision:'0',next:null,rows:[marker,{...file, external_attachment:undefined}]};
-      if(url.endsWith('clinic_row_chunk'))return {revision:'0',next:null,text:JSON.stringify(body.p_id===marker.id?marker:file)};
+      if(url.endsWith('clinic_row_chunk') || url.endsWith('clinic_row_chunk_external_v1')){
+        endpoints.push(url.split('/').at(-1));
+        if(rejectExternal && url.endsWith('clinic_row_chunk_external_v1'))throw Object.assign(Error('denied'),{code:'55000'});
+        return {revision:'0',next:null,text:JSON.stringify(body.p_id===marker.id?marker:file)};
+      }
       throw Error(url);
     },
     downloadPatientAttachment:async(c,p,n)=>{
@@ -34,7 +39,7 @@ function fixture(file = external(), binary = new Uint8Array(payload)) {
     }};
   const window={OralCloud:cloud,crypto:crypto.webcrypto,structuredClone};
   vm.runInNewContext(adapterCode,{window,Map,Set,WeakMap,Promise,JSON,console,Uint8Array,TextEncoder,btoa});
-  return {cloud,adapter:window.OralCloudData,calls:()=>calls,pause:()=>{hold=true;return new Promise(r=>entered=r);},release:()=>released()};
+  return {cloud,endpoints,adapter:window.OralCloudData,calls:()=>calls,pause:()=>{hold=true;return new Promise(r=>entered=r);},release:()=>released()};
 }
 test('private pointer: file viewer and both exports reconstruct exact original',async()=>{
   const f=fixture(), db=await f.adapter.load();
@@ -46,11 +51,13 @@ test('private pointer: file viewer and both exports reconstruct exact original',
   await f.adapter.exportToWritable(db,{write:async bytes=>parts.push(Buffer.from(bytes))});
   assert.equal(JSON.parse(Buffer.concat(parts)).data.p[0].arquivos[0].data,expected);
   assert.equal(f.calls(),3);
+  assert.ok(f.endpoints.length && f.endpoints.every(x=>x==='clinic_row_chunk_external_v1'));
 });
 test('inline attachment and client-writable marker do not cause a Storage fetch',async()=>{
   const inline=row(id,parent,'arquivos',0,'object',{data:expected,external_attachment:external().external_attachment});
-  const f=fixture(inline);await f.adapter.load();
+  const f=fixture(inline,undefined,null);await f.adapter.load();
   assert.equal((await f.adapter.file(1,id)).dados.data,expected);assert.equal(f.calls(),0);
+  assert.deepEqual(f.endpoints,['clinic_row_chunk']);
 });
 test('rejects path from other clinic, wrong identity, signatures and invalid or corrupted bytes',async()=>{
   for(const mutate of [
@@ -102,4 +109,23 @@ test('transport rejects truncated and excessive response without accepting parti
     const f=clientFixture(()=>new Response(bad));await f.client.login('fixture@example.invalid','fixture',false);f.client.clinicId=clinic;
     await assert.rejects(f.client.downloadPatientAttachment(clinic,path,payload.length),{code:'ATTACHMENT_INVALID'});
   }
+});
+
+test('unnegotiated or unsupported protocol rejects external descriptors without downloading or probing',async()=>{
+  for(const capability of [null,0,2,'1']){
+    const f=fixture(external(),undefined,capability);await f.adapter.load();
+    await assert.rejects(f.adapter.file(1,id),{code:'ATTACHMENT_INVALID'});
+    assert.equal(f.calls(),0);assert.deepEqual(f.endpoints,['clinic_row_chunk']);
+  }
+});
+test('negotiated endpoint failure never falls back to the old read RPC',async()=>{
+  const f=fixture(external(),undefined,1,true);await f.adapter.load();
+  await assert.rejects(f.adapter.file(1,id));
+  assert.equal(f.calls(),0);assert.deepEqual(f.endpoints,['clinic_row_chunk_external_v1']);
+});
+test('checkpoint preserves negotiated version',async()=>{
+  const f=fixture();await f.adapter.load();const saved=f.adapter.checkpoint();
+  f.adapter.reset();f.adapter.restoreCheckpoint(saved);
+  assert.equal((await f.adapter.file(1,id)).dados.data,expected);
+  assert.deepEqual(f.endpoints,['clinic_row_chunk_external_v1']);
 });

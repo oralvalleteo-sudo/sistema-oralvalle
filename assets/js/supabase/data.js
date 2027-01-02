@@ -190,12 +190,15 @@
   }
   async function rowChunks(clinic, revision, table, id, checkContext = () => {}) {
     const context = captureReadContext();
+    const externalProtocol = table === 'patient_files' &&
+      state?.clinic === clinic && state.attachmentReadProtocol === 1;
+    const endpoint = externalProtocol ? 'clinic_row_chunk_external_v1' : 'clinic_row_chunk';
     let offset = 0;
     let bytes = 0;
     const parts = [];
     do {
       checkContext();
-      const part = await rpc('clinic_row_chunk', { p_clinic: clinic, p_revision: revision,
+      const part = await rpc(endpoint, { p_clinic: clinic, p_revision: revision,
         p_table: table, p_id: id, p_offset: offset });
       checkContext();
       if (part.revision !== revision || typeof part.text !== 'string' ||
@@ -209,6 +212,7 @@
     const row = JSON.parse(parts.join(''));
     if (row.id !== id) throw fail('INVALID_RESPONSE', 'Identidade do registro inválida.');
     if (table === 'patient_files' && own(row, 'external_attachment')) {
+      if (!externalProtocol) throw fail('ATTACHMENT_INVALID', 'Protocolo de anexo externo não negociado.');
       return hydrateExternalAttachment(row, clinic, () => { context.check(); checkContext(); });
     }
     return row;
@@ -260,6 +264,7 @@
       check();
       if (payload?.protocol !== 2 || !object(payload.access) || typeof payload.revision !== 'string')
         throw fail('INVALID_RESPONSE', 'Protocolo de leitura indisponível. Aplique a migration de leitura paginada.');
+      const attachmentReadProtocol = payload.attachment_read_protocol === 1 ? 1 : 0;
       payload.tables = {};
       const readableTables = tables.filter(name => name !== 'patient_files' && (full || !deferredPatientTables.has(name)));
       await mapWithConcurrency(readableTables, 4, async table => {
@@ -272,7 +277,7 @@
       check();
       const final = await rpc('clinic_load_start', { p_clinic: clinic });
       check();
-      if (final.revision !== payload.revision) throw fail('40001', 'A clínica mudou durante a leitura. Tente carregar novamente.');
+      if (final.revision !== payload.revision || (final.attachment_read_protocol === 1 ? 1 : 0) !== attachmentReadProtocol) throw fail('40001', 'A clínica mudou durante a leitura. Tente carregar novamente.');
       if (cloud().clinicId !== clinic) throw fail('CLINIC_CHANGED', 'A clínica mudou durante a leitura.');
       if (!payload || !object(payload.tables) || !object(payload.access) || typeof payload.revision !== 'string')
         throw fail('INVALID_RESPONSE', 'Resposta da clínica inválida.');
@@ -281,7 +286,7 @@
       // Detached JSON is essential: migrate mutates cl/hc/anam maps in place.
       const patients = new Map((payload.tables.patients || []).filter(row => row.kind === 'object')
         .map(row => [JSON.stringify(row.dados.id), row.id]));
-      state = { clinic, full, revision: payload.revision, baseline: flatten(snapshot(data)), access: payload.access,
+      state = { clinic, full, attachmentReadProtocol, revision: payload.revision, baseline: flatten(snapshot(data)), access: payload.access,
         patients, loadedPatientRoots: new Set(full ? patients.values() : []) };
       return data;
     });
@@ -663,7 +668,7 @@
   async function fullData(current, captured) {
       const clinic = current.clinic;
       let bytes = JSON.stringify(captured).length * 2;
-      if (bytes > 67108864) throw fail('EXPORT_TOO_LARGE', 'Backup grande exige exportação administrativa pg_dump. Nenhum arquivo parcial foi gerado.');
+      if (bytes > 67108864) throw fail('EXPORT_TOO_LARGE', 'Backup grande exige exportação administrativa completa do banco e do Storage. Nenhum arquivo parcial foi gerado.');
       const payload = { tables: { patients: [] } };
       for (const patient of captured.p || []) {
         const parent = current.patients.get(JSON.stringify(patient.id));
@@ -675,7 +680,7 @@
         for (const descriptor of descriptors) {
           const row = await rowChunks(clinic, current.revision, 'patient_files', descriptor.id);
           bytes += JSON.stringify(row).length * 2;
-          if (bytes > 67108864) throw fail('EXPORT_TOO_LARGE', 'Backup excede o limite seguro de memória. Use o backup administrativo pg_dump, que inclui os anexos. Nenhum backup parcial foi gerado.');
+          if (bytes > 67108864) throw fail('EXPORT_TOO_LARGE', 'Backup excede o limite seguro de memória. Use o backup administrativo completo do banco e do Storage. Nenhum backup parcial foi gerado.');
           payload.tables.patient_files.push(row);
         }
         payload.tables.patients.unshift({ id: 'export-patients', parent_id: null, slot: 'p', position: -1, kind: 'array', dados: null });
@@ -683,7 +688,7 @@
         if (restored?.[0]) Object.assign(patient, restored[0]);
       }
       const final = await rpc('clinic_load_start', { p_clinic: clinic });
-      if (final.revision !== current.revision) throw fail('40001', 'A clínica mudou durante o backup. Repita sem gravações simultâneas.');
+      if (final.revision !== current.revision || (final.attachment_read_protocol === 1 ? 1 : 0) !== (current.attachmentReadProtocol || 0)) throw fail('40001', 'A clínica mudou durante o backup. Repita sem gravações simultâneas.');
       loaded(clinic);
       return captured;
   }
@@ -734,7 +739,7 @@
         await write(']');
       }
       const final = await rpc('clinic_load_start', { p_clinic: clinic });
-      if (final.revision !== revision) throw fail('40001', 'Dados alterados durante o backup. Tente novamente sem gravações simultâneas.');
+      if (final.revision !== revision || (final.attachment_read_protocol === 1 ? 1 : 0) !== (current.attachmentReadProtocol || 0)) throw fail('40001', 'Dados alterados durante o backup. Tente novamente sem gravações simultâneas.');
       loaded(clinic);
       await write('}}');
       return bytes;
