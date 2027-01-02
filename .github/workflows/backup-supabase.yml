@@ -4,6 +4,9 @@ on:
   schedule:
     - cron: '0 5 * * *'
   workflow_dispatch:
+  push:
+    branches: [ops/verify-storage-backup-20270102]
+    paths: ['.github/workflows/backup-supabase.yml']
 
 permissions:
   contents: read
