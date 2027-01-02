@@ -1,176 +1,62 @@
-name: Backup criptografado do Supabase
-
+name: Diagnostico seguro do Storage
 on:
-  schedule:
-    - cron: '0 5 * * *'
-  workflow_dispatch:
   push:
     branches: [ops/verify-storage-backup-20270102]
     paths: ['.github/workflows/backup-supabase.yml']
-
 permissions:
   contents: read
-
-concurrency:
-  group: backup-supabase
-  cancel-in-progress: false
-
 jobs:
-  backup:
+  diagnose:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    outputs:
-      storage_fingerprint: ${{ steps.storage_inventory.outputs.fingerprint }}
-
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Testar tratamento seguro da conexao
-        run: |
-          python3 -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
-          python3 -m unittest discover -s tests/python -v
-
-      - name: Verificar configuracao
+      - run: python3 -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
+      - name: Validar credencial e metadados sem revelar dados
         env:
           DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
           DATABASE_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
-        run: |
-          test -n "$DATABASE_URL" || {
-            echo 'Falta SUPABASE_DB_URL'
-            exit 1
-          }
-
-          test -n "$AGE_RECIPIENT" || {
-            echo 'Falta BACKUP_AGE_RECIPIENT'
-            exit 1
-          }
-
-          case "$AGE_RECIPIENT" in
-            age1*) ;;
-            *)
-              echo 'BACKUP_AGE_RECIPIENT invalido'
-              exit 1
-              ;;
-          esac
-
-      - name: Conferir conexao sem mostrar senha
-        env:
-          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
-          DATABASE_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: |
-          python3 scripts/backup_connection.py --check
-
-      - name: Instalar ferramentas
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq age
-
-          echo "Versao do PostgreSQL usado no backup:"
-          docker run --rm postgres:17 pg_dump --version
-
-          echo "Versao do age:"
-          age --version
-
-      - name: Registrar inventário do Storage antes do dump
-        id: storage_inventory
-        continue-on-error: true
-        env:
-          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
-          DATABASE_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: |
-          set -euo pipefail
-          fingerprint="$(python3 scripts/backup_storage.py fingerprint)"
-          [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]]
-          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
-
-      - name: Exportar e criptografar banco
-        env:
-          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
-          DATABASE_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
-        run: |
-          set -euo pipefail
-          umask 077
-
-          mkdir -p "$RUNNER_TEMP/backup"
-
-          DUMP="$RUNNER_TEMP/backup/oralvalle.dump"
-
-          OUT="$RUNNER_TEMP/backup/oralvalle-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
-
-          echo "Iniciando exportacao do banco..."
-
-          trap 'rm -f "$DUMP"' EXIT
-          python3 scripts/backup_connection.py
-
-          test -s "$DUMP"
-
-          bash scripts/verify_backup_dump.sh "$DUMP"
-
-          echo "Exportacao e verificacao do dump concluidas."
-          echo "Criptografando backup..."
-
-          age \
-            -r "$AGE_RECIPIENT" \
-            -o "$OUT" \
-            "$DUMP"
-
-          test -s "$OUT"
-
-          rm -f "$DUMP"
-
-          echo "Backup criptografado gerado."
-
-          echo "BACKUP_FILE=$OUT" >> "$GITHUB_ENV"
-
-      - name: Guardar backup criptografado por 30 dias
-        uses: actions/upload-artifact@v4
-        with:
-          name: supabase-backup-${{ github.run_id }}
-          path: ${{ env.BACKUP_FILE }}
-          retention-days: 30
-          if-no-files-found: error
-
-  storage:
-    name: Backup criptografado dos arquivos privados
-    needs: backup
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Instalar ferramentas e testar recuperação sintética
-        run: |
-          python3 -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq age
-          python3 -m unittest discover -s tests/python -p test_backup_storage.py -v
-
-      - name: Confirmar configuração e exportar os objetos
-        env:
-          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
-          DATABASE_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
           STORAGE_BACKUP_KEY: ${{ secrets.SUPABASE_STORAGE_BACKUP_KEY }}
-          EXPECTED_STORAGE_FINGERPRINT: ${{ needs.backup.outputs.storage_fingerprint }}
         run: |
-          set -euo pipefail
-          umask 077
-          mkdir -p "$RUNNER_TEMP/storage-backup"
-          OUT="$RUNNER_TEMP/storage-backup/nexodent-storage-${GITHUB_RUN_ID}.tar.age"
-          python3 scripts/backup_storage.py export "$OUT"
-          test -s "$OUT"
-          echo "STORAGE_BACKUP_FILE=$OUT" >> "$GITHUB_ENV"
-
-      - name: Guardar somente o arquivo criptografado por 30 dias
-        uses: actions/upload-artifact@v4
-        with:
-          name: supabase-storage-backup-${{ github.run_id }}
-          path: ${{ env.STORAGE_BACKUP_FILE }}
-          retention-days: 30
-          if-no-files-found: error
+          python3 - <<'PY'
+          import os, sys
+          from urllib.error import HTTPError
+          sys.path.insert(0, "scripts")
+          import backup_storage as m
+          key=os.environ.get("STORAGE_BACKUP_KEY", "")
+          try:
+              m.headers(key)
+              print("DIAGNOSTIC: key_format_ok")
+          except Exception:
+              print("DIAGNOSTIC: invalid_key_format" if key else "DIAGNOSTIC: missing_key")
+              sys.exit(1)
+          try:
+              snapshot=m.inventory()
+              print("DIAGNOSTIC: inventory_ok")
+          except Exception:
+              print("DIAGNOSTIC: inventory_failed")
+              sys.exit(1)
+          try:
+              for obj in snapshot["objects"]:
+                  size=m.declared_size(obj)
+                  with m.fetch_object(obj,key) as response:
+                      length=response.headers.get("Content-Length")
+                      etag=m.clean_etag(obj["metadata"].get("eTag") or obj["metadata"].get("etag"))
+                      actual=m.clean_etag(response.headers.get("ETag"))
+                      if length is not None and int(length)!=size:
+                          print("DIAGNOSTIC: size_mismatch"); sys.exit(1)
+                      if etag and etag!=actual:
+                          print("DIAGNOSTIC: etag_mismatch"); sys.exit(1)
+                      if response.headers.get("Content-Encoding","identity").lower()!="identity":
+                          print("DIAGNOSTIC: encoding_mismatch"); sys.exit(1)
+              print("DIAGNOSTIC: object_headers_verified")
+          except HTTPError as e:
+              print("DIAGNOSTIC: storage_http_"+str(int(e.code)))
+              sys.exit(1)
+          except Exception:
+              print("DIAGNOSTIC: storage_request_failed")
+              sys.exit(1)
+          PY
