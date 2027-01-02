@@ -151,12 +151,12 @@ def percentile95(samples):
     return round(ordered[(95 * len(ordered) + 99) // 100 - 1], 2)
 
 
-def pooled_burst(clients):
-    """All virtual clients arrive at once; only MAX_POOL database sessions exist.
+def pooled_burst(clients, max_pool=MAX_POOL):
+    """All virtual clients arrive at once; only max_pool database sessions exist.
     Each client has its own authenticated identity and performs ROUNDS transactions.
     Wall-clock measures include connection-pool queue wait, not real HTTP/network latency.
     """
-    sessions = min(clients, MAX_POOL)
+    sessions = min(clients, max_pool)
     waiting = queue.Queue()
     for index in range(clients):
         waiting.put(index)
@@ -254,6 +254,32 @@ def write_results(results, bursts):
     }, indent=2) + "\n")
 
 
+def pool_sweep():
+    """Constrained synthetic CPU/RAM; model alternative connection budgets."""
+    results = []
+    for sessions in (5, 15, 30):
+        for clients in BURST_LEVELS:
+            result = pooled_burst(clients, sessions)
+            result["target_p95_ms"] = 2000  # provisional UX budget, not a SLA
+            result["within_target"] = (result["errors"] == 0 and
+                                       result["successful_users"] == clients and
+                                       result["user_completion_p95_ms"] <= 2000)
+            print("POOL_BUDGET " + json.dumps(result), flush=True)
+            results.append(result)
+            Path("audit-pool-results.json").write_text(json.dumps({
+                "environment": "isolated PostgreSQL CI with 1 CPU and 512 MiB container limit",
+                "clinics": CLINICS, "patients_per_clinic": PATIENTS,
+                "virtual_users": USERS, "rounds_per_client": ROUNDS,
+                "workload": "clinic_load_start + clinic_query_page patients (50)",
+                "target": "all three read transactions including pool wait, p95 <= 2000 ms",
+                "note": "not Supabase hardware, not HTTP/end-to-end, not a production capacity guarantee",
+                "results": results,
+            }, indent=2) + "\n")
+            assert result["errors"] == 0, "Pooled burst failed"
+            assert result["successful_users"] == clients, "Incomplete workload"
+            assert result["successful_transactions"] == clients * ROUNDS, "Incomplete transactions"
+
+
 def verify_recovery():
     with connect(RECOVERY) as conn:
         assert conn.execute("select count(*) from public.clinics").fetchone()[0] == CLINICS
@@ -265,10 +291,17 @@ def verify_recovery():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--verify-recovery", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--verify-recovery", action="store_true")
+    modes.add_argument("--pool-sweep", action="store_true")
     args = parser.parse_args()
     if args.verify_recovery:
         verify_recovery()
+    elif args.pool_sweep:
+        PATIENTS = 10000
+        seed()
+        isolation()
+        pool_sweep()
     else:
         seed()
         isolation()
