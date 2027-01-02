@@ -1,0 +1,49 @@
+name: Monitor de saúde dos backups
+on:
+  schedule:
+    - cron: '27 */6 * * *'
+  workflow_run:
+    workflows: ['Backup criptografado do Supabase', 'Backup individual criptografado por clínica']
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/monitor_backups.py'
+      - 'tests/python/test_monitor_backups.py'
+      - '.github/workflows/backup-health.yml'
+permissions:
+  contents: read
+jobs:
+  test-monitor:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m unittest discover -s tests/python -p test_monitor_backups.py -v
+  monitor:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: test-monitor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: nexodent-backup-health
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 scripts/monitor_backups.py
+        env:
+          GH_TOKEN: ${{ github.token }}
