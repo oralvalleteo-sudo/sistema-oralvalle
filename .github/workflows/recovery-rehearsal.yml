@@ -1,0 +1,79 @@
+name: Ensaio isolado de recuperação
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/verify_recovery_pair.py'
+      - 'scripts/backup_storage.py'
+      - '.github/workflows/recovery-rehearsal.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restaurar backup fictício e testar rejeição de arquivo corrompido
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+          docker pull postgres:17
+          tmp=$(mktemp -d)
+          trap 'docker rm -f recovery-source recovery-target >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+          for name in recovery-source recovery-target; do
+            docker run -d --name "$name" --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+            for i in {1..40}; do
+              if docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then break; fi
+              sleep 1
+            done
+            docker exec "$name" pg_isready -h 127.0.0.1 -U postgres
+          done
+          docker exec -i recovery-source psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id int PRIMARY KEY);
+          CREATE TABLE public.clinics (id int PRIMARY KEY);
+          CREATE TABLE public.patients (id int PRIMARY KEY, clinic_id int REFERENCES clinics);
+          CREATE TABLE public.patient_files (id int PRIMARY KEY, patient_id int REFERENCES patients, payload text);
+          CREATE TABLE public.clinic_members (clinic_id int REFERENCES clinics, user_id int REFERENCES auth.users);
+          INSERT INTO auth.users VALUES (1),(2);
+          INSERT INTO clinics VALUES (1),(2);
+          INSERT INTO patients VALUES (1,1),(2,2);
+          INSERT INTO patient_files VALUES (1,1,'synthetic-A'),(2,2,'synthetic-B');
+          INSERT INTO clinic_members VALUES(1,1),(2,2);
+          SQL
+          docker exec recovery-source pg_dump -U postgres -Fc --no-owner --no-acl > "$tmp/source.dump"
+          age-keygen -o "$tmp/test.key" >/dev/null 2>&1
+          recipient=$(age-keygen -y "$tmp/test.key")
+          age -r "$recipient" -o "$tmp/database.dump.age" "$tmp/source.dump"
+          export TMP_FIXTURE="$tmp" TEST_RECIPIENT="$recipient"
+          python - <<'PY'
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          sys.path.insert(0, "tests/python")
+          from test_backup_storage import StorageBackupTests
+          from backup_storage import encrypt_snapshot
+          fixture = StorageBackupTests()
+          fixture.setUp()
+          encrypt_snapshot(Path(os.environ["TMP_FIXTURE"]) / "storage.tar.age", os.environ["TEST_RECIPIENT"], fixture.snapshot, fixture.fetch, lambda: True)
+          PY
+          python scripts/verify_recovery_pair.py --identity "$tmp/test.key" --database "$tmp/database.dump.age" --storage "$tmp/storage.tar.age"
+          age -d -i "$tmp/test.key" "$tmp/database.dump.age" | docker exec -i recovery-target pg_restore -U postgres --no-owner --no-acl --exit-on-error --single-transaction -d postgres
+          result=$(docker exec recovery-target psql -U postgres -Atc "select string_agg(c.id::text || ':' || f.payload, ',' order by c.id) from clinics c join patients p on p.clinic_id=c.id join patient_files f on f.patient_id=p.id")
+          test "$result" = '1:synthetic-A,2:synthetic-B'
+          echo 'Restauração sintética: dois registros clínicos reconstruídos corretamente.'
+          cp "$tmp/storage.tar.age" "$tmp/corrupt.tar.age"
+          truncate -s -12 "$tmp/corrupt.tar.age"
+          if python scripts/verify_recovery_pair.py --identity "$tmp/test.key" --database "$tmp/database.dump.age" --storage "$tmp/corrupt.tar.age"; then
+            echo 'ERRO: arquivo truncado foi aceito.'
+            exit 1
+          fi
+          echo 'Arquivo truncado corretamente rejeitado.'
