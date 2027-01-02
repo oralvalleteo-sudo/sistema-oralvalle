@@ -1,0 +1,62 @@
+name: Auditoria de capacidade e recuperação isoladas
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/audit_capacity.py'
+      - '.github/workflows/audit-capacity.yml'
+      - 'supabase/migrations/**'
+permissions:
+  contents: read
+jobs:
+  synthetic-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: nexodent_audit
+          POSTGRES_PASSWORD: synthetic-audit-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nexodent_audit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
+      - name: Medir consultas e testar isolamento com dados fictícios
+        run: python scripts/audit_capacity.py
+      - name: Ensaiar dump, criptografia e restauração em banco sintético separado
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+          temp=$(mktemp -d)
+          trap 'rm -rf "$temp"' EXIT
+          docker exec "$POSTGRES_CONTAINER" pg_dump -U postgres -Fc -d nexodent_audit > "$temp/fixture.dump"
+          age-keygen -o "$temp/identity.txt"
+          age -r "$(age-keygen -y "$temp/identity.txt")" -o "$temp/fixture.dump.age" "$temp/fixture.dump"
+          rm "$temp/fixture.dump"
+          age -d -i "$temp/identity.txt" -o "$temp/recovered.dump" "$temp/fixture.dump.age"
+          docker exec "$POSTGRES_CONTAINER" createdb -U postgres nexodent_restore_audit
+          docker exec -i "$POSTGRES_CONTAINER" pg_restore -U postgres --exit-on-error -d nexodent_restore_audit < "$temp/recovered.dump"
+          python scripts/audit_capacity.py --verify-recovery
+      - name: Salvar apenas métricas sintéticas (sem dumps ou chaves)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-capacity-results
+          path: audit-capacity-results.json
+          if-no-files-found: warn
+          retention-days: 7
