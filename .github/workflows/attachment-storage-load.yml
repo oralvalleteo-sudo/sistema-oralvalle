@@ -1,0 +1,58 @@
+name: Carga multiclínica dos anexos (isolado)
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/audit_attachment_storage_load.py'
+      - 'scripts/audit_attachment_storage_concurrency.py'
+      - 'supabase/diagnostics/attachment_storage_sync_candidate.sql'
+      - '.github/workflows/attachment-storage-load.yml'
+permissions:
+  contents: read
+jobs:
+  local-storage-http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      - name: Preparar instância Supabase local sem conexão à produção
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/nexodent-storage-test"
+          cd "$RUNNER_TEMP/nexodent-storage-test"
+          supabase --version
+          supabase init --help >/dev/null
+          supabase start --help >/dev/null
+          supabase status --help >/dev/null
+          supabase init
+          supabase start -x realtime,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/storage-start.log" 2>&1
+          supabase status -o json > "$RUNNER_TEMP/storage-local.json" 2>/dev/null
+          echo "Instância descartável inicializada."
+      - run: python -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
+      - name: Exercitar API real e permissões com dados fictícios
+        run: python scripts/audit_attachment_storage_http.py "$RUNNER_TEMP/storage-local.json"
+      - name: Simular 100, 500 e 1000 chegadas de anexos com 16 trabalhadores
+        run: python scripts/audit_attachment_storage_load.py "$RUNNER_TEMP/storage-local.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: attachment-load-results
+          path: attachment-load-results.json
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Descartar instância e configuração local
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/nexodent-storage-test"
+          supabase stop --no-backup >/dev/null 2>&1 || true
+          rm -f "$RUNNER_TEMP/storage-local.json" "$RUNNER_TEMP/storage-start.log"
