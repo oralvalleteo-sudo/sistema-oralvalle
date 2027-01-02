@@ -14,11 +14,18 @@ const sharedPreviews=new Map(),photoReads=new Map();
 // Leituras em curso não ocupam as três vagas de fotos já carregadas.
 const pendingPhotos=new Map();
 let priorityPhoto=null;
-let photoContext='', lastViewed=null;
+let photoContext='', photoEpoch=0, lastViewed=null;
 function ensurePhotoContext(){
  const current=String(window.OralCloud?.clinicId||'local')+':'+String(window.OralCloud?.session?.user?.id||'local');
  if(current===photoContext)return;
- photoContext=current;cache.clear();previews.clear();uploadedThumbs.clear();sharedPreviews.clear();photoReads.clear();pendingPhotos.clear();priorityPhoto=null;lastViewed=null;previewQueue.length=0;previewPending.clear();
+ resetPhotoCache();
+ photoContext=current;
+}
+function resetPhotoCache(){
+ photoEpoch++;
+ photoContext='';
+ window.NexoPhotoZoom?.close?.();
+ cache.clear();previews.clear();uploadedThumbs.clear();sharedPreviews.clear();photoReads.clear();pendingPhotos.clear();priorityPhoto=null;lastViewed=null;previewQueue.length=0;previewPending.clear();
  for(const observer of previewObservers)observer.disconnect();
  previewObservers.clear();
 }
@@ -67,7 +74,7 @@ async function sharedPreview(job){
 }
 
 const key=(p,scope='ortho')=>
- String(window.OralCloud?.clinicId||'local')+':'+String(window.OralCloud?.session?.user?.id||'local')+':'+String(p.id)+':'+scope;
+ String(photoEpoch)+':'+String(window.OralCloud?.clinicId||'local')+':'+String(window.OralCloud?.session?.user?.id||'local')+':'+String(p.id)+':'+scope;
 
 const category=scope=>({
  patient:'Imagem clínica',
@@ -98,7 +105,7 @@ function isOwnPhoto(f,scope){
 
 function mini(data){
  return new Promise(resolve=>{
-  if(!data||!data.startsWith('data:image/'))return resolve('');
+  if(typeof data!=='string'||!/^data:image\/(jpeg|png|webp|gif);base64,/i.test(data))return resolve('');
   const im=new Image();
   im.onload=()=>{
    try{
@@ -107,7 +114,11 @@ function mini(data){
     c.width=Math.max(1,Math.round(im.width*scale));
     c.height=Math.max(1,Math.round(im.height*scale));
     c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-    resolve(c.toDataURL('image/jpeg',.58));
+    for(const quality of [.58,.45,.3]){
+     const thumb=c.toDataURL('image/jpeg',quality);
+     if(thumb.length<=32768&&thumb.startsWith('data:image/jpeg;base64,'))return resolve(thumb);
+    }
+    resolve('');
    }catch(_){resolve('');}
   };
   im.onerror=()=>resolve('');
@@ -597,7 +608,7 @@ document.addEventListener('click',async e=>{
  });
 });
 
-window.NexoOrthoPhotos={gallery};
+window.NexoOrthoPhotos={gallery,thumbnail:mini,reset:resetPhotoCache};
 
 })();
 
@@ -736,5 +747,5 @@ window.NexoOrthoPhotos={gallery};
   openZoom(im.src,im.alt);
  },true);
 
- window.NexoPhotoZoom={open:openZoom};
+ window.NexoPhotoZoom={open:openZoom,close:()=>open?.querySelector('[data-z="close"]')?.click()};
 })();

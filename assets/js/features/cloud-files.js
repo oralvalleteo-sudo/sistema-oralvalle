@@ -38,6 +38,11 @@
     if (cur()?.id === patient.id) render();
   }
   async function upload(patient, files, category) {
+    const token = generation, clinic = OralCloud.clinicId, user = OralCloud.session?.user?.id;
+    const checkContext = () => {
+      if (token !== generation || OralCloud.clinicId !== clinic || OralCloud.session?.user?.id !== user)
+        throw new Error('A clínica ou conta mudou durante o envio.');
+    };
     for (const file of files) {
       const data = await new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -45,8 +50,16 @@
         reader.onerror = () => reject(new Error('Não foi possível ler ' + file.name));
         reader.readAsDataURL(file);
       });
+      checkContext();
+      // Somente a miniatura é convertida. Os bytes arquivados ficam exatamente
+      // como foram lidos do arquivo escolhido; PDFs e assinaturas não são tratados.
+      let thumb = '';
+      if (['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        try { thumb = await window.NexoOrthoPhotos?.thumbnail(data) || ''; } catch (_) {}
+      }
+      checkContext();
       await append(patient, { id: uid(), nome: file.name, tipo: file.type,
-        categoria: category, data, dataEnvio: hojeBR() });
+        categoria: category, data, ...(thumb ? { thumb } : {}), dataEnvio: hojeBR() });
     }
     toast('Arquivo(s) confirmado(s) no Supabase.');
   }
@@ -397,5 +410,5 @@
     } catch (error) { report(error); }
   };
   window.OralCloudFiles = Object.freeze({ append, upload, signatureReady, signature,
-    reset() { generation++; cache.clear(); backupText = ''; preparedBackup = ''; urls.forEach(url => URL.revokeObjectURL(url)); urls.clear(); } });
+    reset() { generation++; window.NexoOrthoPhotos?.reset?.(); cache.clear(); backupText = ''; preparedBackup = ''; urls.forEach(url => URL.revokeObjectURL(url)); urls.clear(); } });
 })();

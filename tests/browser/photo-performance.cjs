@@ -7,6 +7,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright'),fs=require
   window.messages=[];window.savedPhotos=[];window.toast=(message)=>messages.push(message);window.uid=()=>String(savedPhotos.length+1);window.hojeBR=()=> '01/01/2027';window.OralCloudSync={fileOperation:async(_patient,_op,{file})=>savedPhotos.push(file)};window.OralCloudData={files:async()=>Array.from({length:60},(_,i)=>({id:'photo-'+i,slot:'arquivos',position:i,dados:{id:'photo-'+i,tipo:'image/png',categoria:'Imagem clínica'}})),file:async(_,id)=>{photoReads.push(id);return {dados:{data:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='}};}};
  });
  await page.addScriptTag({content:fs.readFileSync('assets/js/features/ortho-photos.js','utf8')});
+ const generated=await page.evaluate(async()=>{const c=document.createElement('canvas');c.width=1200;c.height=800;const ctx=c.getContext('2d');ctx.fillStyle='blue';ctx.fillRect(0,0,c.width,c.height);const original=c.toDataURL('image/png');const thumb=await NexoOrthoPhotos.thumbnail(original);return {thumb,originalLength:original.length,unsupported:await NexoOrthoPhotos.thumbnail('data:application/pdf;base64,YQ==')};});
+ assert.match(generated.thumb,/^data:image\/jpeg;base64,/);assert.ok(generated.thumb.length<=32768);assert.equal(generated.unsupported,'');
  await page.evaluate(()=>document.getElementById('gallery').innerHTML=NexoOrthoPhotos.gallery(db.p[0],'patient'));
  await page.waitForFunction(()=>document.querySelector('[data-ortho-index="0"] img')?.src.startsWith('data:image/jpeg'));
  await page.waitForTimeout(200);const initial=await page.evaluate(()=>photoReads.length);assert.ok(initial>0&&initial<15,`initial reads ${initial}`);
@@ -34,5 +36,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright'),fs=require
  await page.waitForFunction(()=>messages.some(s=>s.includes('1 repetida(s) ignorada(s)')));
  assert.equal(await page.evaluate(()=>savedPhotos.length),1);
  assert.deepEqual(errors,[]);
+ // Redefinição da sessão (inclusive a mesma conta) invalida os originais em memória.
+ await page.locator('[data-ortho-index="55"]').click();
+ await page.waitForFunction(()=>document.querySelector('.nz-stage img')?.src.startsWith('data:image/png'));
+ await page.evaluate(()=>NexoOrthoPhotos.reset());
+ assert.equal(await page.locator('.nz-overlay').count(),0);
  console.log(`Galeria com 60 fotos antigas: ${initial} originais solicitados na abertura, ${total} após rolar até a foto 56; demais fotos aguardam a aproximação da tela.`);
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});

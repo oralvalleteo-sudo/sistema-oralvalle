@@ -1,0 +1,7 @@
+# Build 526 — anexos e fotografias
+
+- Uma imagem JPEG/PNG/WebP nova enviada pela tela Documentos recebe uma miniatura JPEG de até 32.768 caracteres, quando o navegador consegue gerá-la. O campo data permanece igual ao arquivo original lido; PDF e outros formatos continuam sem conversão. Galeria mantém seu comportamento anterior de otimizar novas fotos para JPEG, não necessariamente o original da câmera.
+- Downloads simultâneos do mesmo arquivo são agrupados por clínica, conta, paciente, identificador, geração de sessão e barreira de gravação. A permissão e a revisão continuam verificadas; o limite global de três leituras independentes permanece. Não há cache persistente de originais nesse adaptador. Cada consumidor recebe uma cópia independente.
+- Ao redefinir a sessão, limpa-se também a galeria em memória e fecha-se o zoom. Leituras obsoletas não devem ser usadas após redefinição, inclusive para a mesma conta.
+- Resultado do teste local sintético: oito solicitações simultâneas do mesmo anexo geraram uma chamada de leitura, em vez de oito. Testes também cobrem novas chamadas depois de concluir a leitura, gravação e reset, preservação do original e falha de geração de miniatura sem perda do envio.
+- Não há backfill de arquivos existentes, migração de Storage, redução medida do tamanho físico do banco, alteração de políticas ou mudança visual. O ganho de tráfego depende de duplicidade de solicitações e da presença de miniaturas. Nenhum dado real foi usado nos testes.
