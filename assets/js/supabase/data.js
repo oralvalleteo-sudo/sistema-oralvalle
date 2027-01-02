@@ -676,6 +676,36 @@
   async function salesForPeriod(from, to, options = {}) {
     return queryPage({ ...options, table: 'sales', from, to, limit: options.limit || 100 });
   }
+  // O polling precisa apenas da revisão; o login e a recarga continuam
+  // a obter a matriz completa de acesso de clinic_load_start.
+  let revisionFallback = null;
+  async function revisionStatus() {
+    const c = cloud(), clinic = c.clinicId, user = c.session?.user?.id, epoch = fileListEpoch;
+    const key = JSON.stringify([clinic, user, epoch]);
+    const check = () => {
+      if (epoch !== fileListEpoch || cloud().clinicId !== clinic || cloud().session?.user?.id !== user)
+        throw fail('CLINIC_CHANGED', 'A clínica ou conta mudou durante a sincronização.');
+    };
+    let result;
+    if (revisionFallback !== key) {
+      try {
+        result = await rpc('clinic_revision_status', { p_clinic: clinic });
+      } catch (error) {
+        check();
+        // Compatibilidade de publicação: somente função ausente no cache da API.
+        // Negação, sessão inválida, timeout e demais falhas não têm fallback.
+        if (error?.code !== 'PGRST202') throw error;
+        revisionFallback = key;
+      }
+    }
+    if (revisionFallback === key && result === undefined) {
+      result = await rpc('clinic_load_start', { p_clinic: clinic });
+    }
+    check();
+    if (typeof result?.revision !== 'string' || !/^\d+$/.test(result.revision))
+      throw fail('INVALID_RESPONSE', 'Revisão de sincronização inválida.');
+    return { revision: result.revision };
+  }
   function currentRevision() { return state?.revision || null; }
   function checkpoint() {
     const current = loaded(cloud().clinicId);
@@ -689,7 +719,7 @@
       loadedPatientRoots: new Set(value.loadedPatientRoots) };
   }
 
-  function reset() { state = null; fileListEpoch++; fileLists.clear(); fileDownloads.clear(); }
+  function reset() { state = null; fileListEpoch++; fileLists.clear(); fileDownloads.clear(); revisionFallback = null; }
   async function members() {
     const c = cloud(), clinic = c.clinicId;
     const result = await c.request('/rest/v1/rpc/clinic_members_list', { method: 'POST', body: { p_clinic: clinic } });
@@ -737,5 +767,5 @@
   }
   global.OralCloudData = Object.freeze({ load, loadPatient, patientLoaded, save, prepareDefaults, members, updateMember, pendingUsers, decideUser,
     snapshot, files, file, changeFile, exportData, exportToWritable, restoreData, queryPage, searchPatients,
-    appointmentsForRange, salesForPeriod, currentRevision, checkpoint, restoreCheckpoint, reset });
+    appointmentsForRange, salesForPeriod, currentRevision, revisionStatus, checkpoint, restoreCheckpoint, reset });
 })(window);
